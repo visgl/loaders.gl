@@ -42,7 +42,7 @@ export function parseCubeLUT(text: string, strict = false): ColorLUT {
     switch (keyword) {
       case 'TITLE': {
         const match = /^TITLE\s+"([^"]*)"$/.exec(line);
-        if (!match) throw new Error('LUT: invalid title');
+        if (!match || (strict && match[1].includes('\t'))) throw new Error('LUT: invalid title');
         title = match[1];
         break;
       }

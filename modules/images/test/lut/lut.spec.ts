@@ -105,6 +105,7 @@ test.each([
   'LUT_1D_SIZE 2\r\n0 0 0\r\n1 1 1',
   'LUT_1D_SIZE 2\n0 0 0\n1e38 1 1',
   'TITLE "ü"\nLUT_1D_SIZE 2\n0 0 0\n1 1 1',
+  'TITLE "tab\twithin title"\nLUT_1D_SIZE 2\n0 0 0\n1 1 1',
   '#' + 'a'.repeat(250) + '\nLUT_1D_SIZE 2\n0 0 0\n1 1 1',
   'LUT_1D_SIZE 2\n0 0 0 # inline\n1 1 1',
   'LUT_1D_SIZE 2\nLUT_3D_SIZE 2',
