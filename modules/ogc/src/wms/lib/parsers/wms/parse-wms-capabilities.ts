@@ -259,9 +259,12 @@ function extractLayer(xmlLayer: any): WMSLayer {
     keywords: getXMLStringArray(xmlLayer.KeywordList?.Keyword)
   };
 
-  // WMS 1.3.0 changes SRS to CRS
-  // One <CRS> element parses as a string, more than one as an array.
-  const crs = getXMLStringArray(xmlLayer?.CRS || xmlLayer?.SRS);
+  // WMS 1.3.0 uses one identifier per CRS element. WMS 1.1.1 also allows lists within SRS elements.
+  const crs = xmlLayer?.CRS
+    ? getXMLStringArray(xmlLayer.CRS)
+    : getXMLStringArray(xmlLayer?.SRS)
+        .flatMap(identifiers => identifiers.split(/\s+/))
+        .filter(Boolean);
   if (crs.length > 0) {
     layer.crs = crs;
   }

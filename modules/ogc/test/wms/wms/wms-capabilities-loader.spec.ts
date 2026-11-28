@@ -2,9 +2,9 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) vis.gl contributors
 
-import {expect, test} from 'vitest';
+import {beforeAll, describe, expect, test} from 'vitest';
 // import {validateLoader} from 'test/common/conformance';
-import {WMSCapabilitiesLoader} from '@loaders.gl/ogc/wms';
+import {WMSCapabilitiesLoader, type WMSCapabilities} from '@loaders.gl/ogc/wms';
 import {load} from '@loaders.gl/core';
 const WMS_ANALYSES_URL = '@loaders.gl/ogc/wms/test/data/wms/get-capabilities/analyses.xml';
 const WMS_DMSP_URL = '@loaders.gl/ogc/wms/test/data/wms/get-capabilities/dmsp.xml';
@@ -107,4 +107,27 @@ test('WMSCapabilitiesLoader#inherited-crs.xml compares CRS spellings when it mer
     'EPSG:4326',
     'urn:ogc:def:crs:EPSG::3857'
   ]);
+});
+
+describe('WMSCapabilitiesLoader#inherited-srs.xml', () => {
+  /** Parsed WMS 1.1.1 capabilities shared by the SRS assertions. */
+  let capabilities: WMSCapabilities;
+
+  beforeAll(async () => {
+    capabilities = await load(
+      '@loaders.gl/ogc/wms/test/data/wms/get-capabilities/inherited-srs.xml',
+      WMSCapabilitiesLoader,
+      {wms: {inheritedLayerProps: true}}
+    );
+  });
+
+  test.each([
+    ['space-separated', ['EPSG:4326', 'EPSG:4258', 'EPSG:3035']],
+    ['repeated', ['EPSG:4326', 'EPSG:4258', 'EPSG:3035']],
+    ['newline-separated', ['EPSG:4326', 'EPSG:4258', 'EPSG:3035']],
+    ['empty', ['EPSG:4326']]
+  ])('inherits and merges %s SRS values', (layerName, expectedCRS) => {
+    const layer = capabilities.layers[0].layers?.find(candidate => candidate.name === layerName);
+    expect(layer?.crs).toEqual(expectedCRS);
+  });
 });

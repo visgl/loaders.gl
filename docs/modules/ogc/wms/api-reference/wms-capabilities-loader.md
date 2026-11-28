@@ -74,6 +74,10 @@ const data = await load(url, WMSCapabilitiesLoader, options);
 
 ## Parsed Data Format
 
+For WMS 1.1.1, a layer's `crs` array accepts identifiers from repeated `<SRS>` elements
+and whitespace-separated lists within an `<SRS>` element. WMS 1.3.0 uses one identifier
+per `<CRS>` element.
+
 ```typescript
 /** All capabilities of a WMS service - response to a WMS `GetCapabilities` data structure extracted from XML */
 export type WMSCapabilities = {

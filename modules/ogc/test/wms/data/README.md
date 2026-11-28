@@ -32,6 +32,8 @@ OGC license: https://www.ogc.org/license
   EPSG:3857, one child layer adds EPSG:25832, and one child layer lists no CRS. One child layer
   spells EPSG:3857 as a URN and adds EPSG:3035. It tests the
   WMS 1.3.0 inheritance of CRS and BoundingBox values (Table 7).
+- get-capabilities `inherited-srs.xml` is hand-written. It exercises both WMS 1.1.1 SRS
+  encodings, whitespace handling, and inheritance.
 - get-capabilities `analyses.xml`, `dmsp.xml`, `forecasts.xml`, `obs.xml`, `wwa.xml` were copied from from https://github.com/w8r/wms-capabilities under OpenLayers license:
 
 ## OpenLayers license
