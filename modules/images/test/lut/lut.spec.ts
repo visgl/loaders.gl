@@ -15,6 +15,103 @@ test('cube preserves domains, title, HDR samples and red-fastest order', () => {
   expect(Array.from(result.data)).toEqual([0, 0, 0, 2, 3, 4]);
 });
 
+test('combined Cube files preserve separate shaper and cube stages and ranges', async () => {
+  const cubeSamples = ['0 0 0', '1 0 0', '0 1 0', '1 1 0', '0 0 1', '1 0 1', '0 1 1', '1 1 2'];
+  const input = [
+    'TITLE "scene # grade"',
+    'LUT_1D_SIZE 2',
+    'LUT_1D_INPUT_RANGE -1 3',
+    'LUT_3D_SIZE 2',
+    'LUT_3D_INPUT_RANGE 0 2',
+    '0 0 0',
+    '0.25 1 2',
+    ...cubeSamples
+  ].join('\r\n');
+  const result = await CubeLUTLoaderWithParser.parse(new TextEncoder().encode(input).buffer);
+  expect(result).toMatchObject({
+    dimension: 3,
+    size: 2,
+    title: 'scene # grade',
+    domainMinimum: [0, 0, 0],
+    domainMaximum: [2, 2, 2],
+    shaper: {
+      dimension: 1,
+      size: 2,
+      domainMinimum: [-1, -1, -1],
+      domainMaximum: [3, 3, 3],
+      data: new Float32Array([0, 0, 0, 0.25, 1, 2])
+    }
+  });
+  expect(result.data).toEqual(
+    Float32Array.from(cubeSamples.flatMap(row => row.split(' ').map(Number)))
+  );
+});
+
+test('standalone Cube files accept matching Resolve input ranges', () => {
+  const result = CubeLUTLoaderWithParser.parseTextSync(
+    'LUT_1D_SIZE 2\nLUT_1D_INPUT_RANGE -3 4\n0 0 0\n1 1 1'
+  );
+  expect(result.domainMinimum).toEqual([-3, -3, -3]);
+  expect(result.domainMaximum).toEqual([4, 4, 4]);
+  expect(result.shaper).toBeUndefined();
+});
+
+test('strict Adobe Cube reads independent domains, decimals, comments, and both table dimensions', () => {
+  const options = {lut: {strict: true}};
+  const oneDimensional = [
+    'DOMAIN_MAX 1 2 3',
+    '# Comments may appear between records.',
+    'TITLE "Channel # response"',
+    '\tLUT_1D_SIZE\t3 ',
+    '+0 -0 0.',
+    '',
+    '.5 1E+0 1.5e0',
+    '# Another comment',
+    '1 2 1e37'
+  ].join('\n');
+  const cube = [
+    'LUT_3D_SIZE 2',
+    '0 0 0',
+    '1 0 0',
+    '0 .75 0',
+    '1 .75 0',
+    '0 .25 1',
+    '1 .25 1',
+    '0 1 1',
+    '1 1 1'
+  ].join('\n');
+  const curves = CubeLUTLoaderWithParser.parseTextSync(oneDimensional, options);
+  expect(curves.title).toBe('Channel # response');
+  expect(curves.domainMinimum).toEqual([0, 0, 0]);
+  expect(curves.domainMaximum).toEqual([1, 2, 3]);
+  expect(curves.data[8]).toBe(Math.fround(1e37));
+  expect(CubeLUTLoaderWithParser.parseTextSync(cube, options).data.slice(12, 15)).toEqual(
+    new Float32Array([0, 0.25, 1])
+  );
+});
+
+test('strict Adobe Cube accepts the maximum supported shaper sample count', () => {
+  const input = 'LUT_1D_SIZE 65536\n' + '0 0 0\n'.repeat(65536);
+  expect(CubeLUTLoaderWithParser.parseTextSync(input, {lut: {strict: true}}).data.length).toBe(
+    65536 * 3
+  );
+});
+
+test.each([
+  'LUT_1D_SIZE 65537',
+  'LUT_3D_SIZE 257',
+  'LUT_1D_SIZE 2.0\n0 0 0\n1 1 1',
+  'LUT_1D_SIZE 2\r\n0 0 0\r\n1 1 1',
+  'LUT_1D_SIZE 2\n0 0 0\n1e38 1 1',
+  'TITLE "ü"\nLUT_1D_SIZE 2\n0 0 0\n1 1 1',
+  '#' + 'a'.repeat(250) + '\nLUT_1D_SIZE 2\n0 0 0\n1 1 1',
+  'LUT_1D_SIZE 2\n0 0 0 # inline\n1 1 1',
+  'LUT_1D_SIZE 2\nLUT_3D_SIZE 2',
+  'LUT_1D_SIZE 2\nLUT_1D_INPUT_RANGE 0 1\n0 0 0\n1 1 1'
+])('strict Adobe Cube rejects nonconforming syntax %#', input => {
+  expect(() => CubeLUTLoaderWithParser.parseTextSync(input, {lut: {strict: true}})).toThrow(/LUT/);
+});
+
 test('grid-first 3dl explicitly scales and reorders asymmetric samples', () => {
   const rows: string[] = [];
   for (let red = 0; red < 2; red++)
@@ -46,6 +143,9 @@ test('image LUT decodes explicitly arranged opaque tiles', () => {
 test.each([
   'LUT_3D_SIZE 2\n0 0 0',
   'LUT_1D_SIZE 2\nLUT_3D_SIZE 2',
+  'LUT_1D_SIZE 2\nLUT_3D_INPUT_RANGE 0 1\n0 0 0\n1 1 1',
+  'LUT_1D_SIZE 2\nLUT_1D_INPUT_RANGE 1 0\n0 0 0\n1 1 1',
+  'LUT_1D_SIZE 2\nDOMAIN_MIN 0 0 0\nLUT_1D_INPUT_RANGE 0 1\n0 0 0\n1 1 1',
   'LUT_1D_SIZE 2\n0 0 0\nNaN 1 1',
   'LUT_1D_SIZE 2\nDOMAIN_MAX 0 1 1\n0 0 0\n1 1 1',
   'LUT_1D_SIZE 2\n0 0 0\n1e100 0 0'
