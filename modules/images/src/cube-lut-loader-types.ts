@@ -27,6 +27,7 @@ export const CubeLUTLoader = {
   extensions: ['cube'],
   mimeTypes: ['application/x-cube-lut'],
   text: true,
+  binary: true,
   dataType: null as unknown as ColorLUT,
   batchType: null as never,
   options: {},

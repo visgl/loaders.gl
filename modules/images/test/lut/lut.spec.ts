@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) vis.gl contributors
 import {test, expect} from 'vitest';
+import {load, parse, parseSync} from '@loaders.gl/core/api';
 import {CubeLUTLoaderWithParser} from '../../src/cube-lut-loader';
 import {ThreeDLLUTLoaderWithParser} from '../../src/3dl-lut-loader';
 import {parseImageLUT} from '../../src/lut/parse-image-lut';
@@ -110,6 +111,21 @@ test.each([
   'LUT_1D_SIZE 2\nLUT_1D_INPUT_RANGE 0 1\n0 0 0\n1 1 1'
 ])('strict Adobe Cube rejects nonconforming syntax %#', input => {
   expect(() => CubeLUTLoaderWithParser.parseTextSync(input, {lut: {strict: true}})).toThrow(/LUT/);
+});
+
+test('strict Adobe Cube preserves BOM bytes through core loading and parsing', async () => {
+  const text = '\uFEFFLUT_1D_SIZE 2\n0 0 0\n1 1 1';
+  const data = new TextEncoder().encode(text).buffer;
+  const options = {lut: {strict: true}};
+  expect(parseSync(data, CubeLUTLoaderWithParser).size).toBe(2);
+  expect(() => parseSync(data, CubeLUTLoaderWithParser, options)).toThrow(/invalid Adobe line/);
+  await expect(parse(data, CubeLUTLoaderWithParser, options)).rejects.toThrow(/invalid Adobe line/);
+  await expect(parse(new Response(data), CubeLUTLoaderWithParser, options)).rejects.toThrow(
+    /invalid Adobe line/
+  );
+  await expect(load(new Blob([data]), CubeLUTLoaderWithParser, options)).rejects.toThrow(
+    /invalid Adobe line/
+  );
 });
 
 test('grid-first 3dl explicitly scales and reorders asymmetric samples', () => {
