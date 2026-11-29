@@ -93,6 +93,8 @@ test('Tile3DSourceLayer#initializes and retries traversal with cached viewports'
   }) as any;
   const updateTileset = vi.fn();
   layer._updateTileset = updateTileset;
+  // Deck supplies this context before invoking the layer lifecycle.
+  layer.context = {normalizedColors: false};
 
   layer.initializeState();
   layer.state = {
