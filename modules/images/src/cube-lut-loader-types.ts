@@ -9,6 +9,8 @@ export type CubeLUTLoaderOptions = LoaderOptions & {
   lut?: {
     /** Required for 3dl: integer output encoding bit depth. */
     outputBitDepth?: number;
+    /** Require Adobe Cube 1.0 syntax without Resolve extensions. Defaults to false. */
+    strict?: boolean;
   };
 };
 /** Loads the parser-bearing LUT implementation. */
@@ -25,6 +27,7 @@ export const CubeLUTLoader = {
   extensions: ['cube'],
   mimeTypes: ['application/x-cube-lut'],
   text: true,
+  binary: true,
   dataType: null as unknown as ColorLUT,
   batchType: null as never,
   options: {},
