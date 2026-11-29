@@ -69,8 +69,8 @@ export type OGCAPILoaderOptions = DataSourceOptions & {
     /** Opt-in bounded pagination for getFeatures(); omitted keeps the single-page behavior. */
     pagination?: FeaturePaginationOptions;
     /**
-     * Axis order for every CRS: of the Features `bbox` for its `bbox-crs`, and of the Tiles
-     * `pointOfOrigin`. Overrides the built-in table of latitude-first and northing-first EPSG CRSs
+     * Axis order for a Features `bbox` when `bbox-crs` is sent, or for a Tiles `pointOfOrigin`.
+     * Overrides the built-in table of latitude-first and northing-first EPSG CRSs
      * (see `getServiceCRSAxisOrder`), and for Tiles also the declared `orderedAxes`.
      */
     axisOrder?: ServiceCRSAxisOrder;
@@ -700,14 +700,14 @@ function isSameTileGridKey(
   );
 }
 
-/** Converts the loaders.gl nested bounding box into the OGC comma-separated form. */
+/** Flattens the bounding box, using CRS84 longitude-first order when no bbox CRS is sent. */
 function flattenBoundingBox(
   boundingBox: GetFeaturesParameters['boundingBox'],
   requestCrs?: GetFeaturesParameters['requestCrs'],
   axisOrder?: ServiceCRSAxisOrder
 ): number[] {
   const values = [boundingBox[0][0], boundingBox[0][1], boundingBox[1][0], boundingBox[1][1]];
-  if (getServiceCRSAxisOrder(requestCrs, {axisOrder}) === 'yx') {
+  if (requestCrs && getServiceCRSAxisOrder(requestCrs, {axisOrder}) === 'yx') {
     return [values[1], values[0], values[3], values[2]];
   }
   return values;

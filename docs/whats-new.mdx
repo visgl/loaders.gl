@@ -61,9 +61,10 @@ for stable v4 migrations.
 - **Service CRS identifiers and axis order.** [OGC sources](./modules/ogc/wms/api-reference/crs-and-tile-grids.md)
   read EPSG codes, EPSG URNs and URIs (also versioned), and all CRS84 spellings. WMS 1.3.0, WMTS,
   WFS, OGC API Features and OGC API Tiles use the authority axis order for a built-in table of
-  latitude-first and northing-first EPSG CRSs, such as EPSG:4258 and EPSG:3035. Set `axisOrder` to override it. CRS84
-  WMTS matrix sets get degree resolutions. IAU and ESRI codes keep their authority. WMS layers merge
-  inherited CRS lists. WMS 1.1.1 capabilities accept repeated `<SRS>` elements and
+  latitude-first and northing-first EPSG CRSs, such as EPSG:4258 and EPSG:3035. Set `axisOrder` to
+  override it. For OGC API Features, the override applies only when the request includes `bbox-crs`.
+  CRS84 WMTS matrix sets get degree resolutions. IAU and ESRI codes keep their authority. WMS
+  layers merge inherited CRS lists. WMS 1.1.1 capabilities accept repeated `<SRS>` elements and
   whitespace-separated identifiers within a single `<SRS>` element.
 - **Documents and images.** [Documents](./modules/documents/README.md) groups text and
   structured formats. [Images](./modules/images/README.md) adds OpenEXR, color lookup

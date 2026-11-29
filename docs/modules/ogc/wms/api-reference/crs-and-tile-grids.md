@@ -95,9 +95,9 @@ getServiceCRSAxisOrder('EPSG:4326', {axisOrder: 'xy'}); // 'xy'
 
 The table is not complete. If a service uses a CRS that is not in the table, set the `axisOrder`
 option of the source: `wms.axisOrder`, `wmts.axisOrder`, `wfs.axisOrder` or
-`'ogc-api'.axisOrder`. The option applies to every CRS of that source. For OGC API Tiles, it
-also overrides the declared `orderedAxes`. `convertOGCTileMatrixSetToTileGrid` takes the same
-`axisOrder` option. A later math.gl authority
+`'ogc-api'.axisOrder`. For OGC API Features, the override applies only when the request includes
+`bbox-crs`. For OGC API Tiles, it also overrides the declared `orderedAxes`.
+`convertOGCTileMatrixSetToTileGrid` takes the same `axisOrder` option. A later math.gl authority
 axis-order query will replace the built-in table.
 
 Built-in units: all CRS84 forms and the geographic CRSs of the table use degrees. Web Mercator

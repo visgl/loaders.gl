@@ -192,3 +192,29 @@ test('OGCAPIFeaturesSource axisOrder option overrides the built-in axis order', 
   });
   expect(requestURL).toContain('bbox=5%2C47%2C15%2C55&');
 });
+
+test.each([
+  ['with a yx override and no bbox CRS', 'yx', undefined, '5,47,15,55'],
+  ['with a yx override and an explicit bbox CRS', 'yx', 'EPSG:3857', '47,5,55,15'],
+  ['with no override or bbox CRS', undefined, undefined, '5,47,15,55']
+] as const)('OGCAPIFeaturesSource#getFeatures sends bbox %s', async (_, axisOrder, requestCrs, bbox) => {
+  const source = OGCAPIFeaturesLoader.createDataSourceSync(OGC_API_URL, {
+    'ogc-api': {collectionId: 'roads', axisOrder}
+  });
+  let requestURL = '';
+  source.fetch = async url => {
+    requestURL = String(url);
+    return new Response(JSON.stringify({type: 'FeatureCollection', features: []}));
+  };
+  await source.getFeatures({
+    layers: 'roads',
+    boundingBox: [
+      [5, 47],
+      [15, 55]
+    ],
+    requestCrs
+  });
+  const {searchParams} = new URL(requestURL);
+  expect(searchParams.get('bbox')).toBe(bbox);
+  expect(searchParams.get('bbox-crs')).toBe(requestCrs ?? null);
+});
