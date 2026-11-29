@@ -1,4 +1,4 @@
-import {SourceLayer} from '@loaders.gl/deck-layers';
+import {SourceLayer} from '@deck.gl-community/layers/source-layers';
 import {COORDINATE_SYSTEM} from '@loaders.gl/tiles-3d/api';
 import {I3SLoader} from '@loaders.gl/tiles-3d/i3s';
 

@@ -6,7 +6,7 @@ import {
   SidebarPanelContainer,
   type Panel
 } from '@deck.gl-community/panels';
-import {Panel as PanelHost} from '@deck.gl-community/react';
+import {Panel as PanelHost} from '@deck.gl-community/react/legacy';
 
 /** Renders a panels-module definition through its official React adapter. */
 export function ExamplePanelHost({

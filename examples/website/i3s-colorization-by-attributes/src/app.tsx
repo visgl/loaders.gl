@@ -7,7 +7,7 @@ import 'maplibre-gl/dist/maplibre-gl.css';
 
 import DeckGL from '@deck.gl/react';
 import {ViewState, FlyToInterpolator} from '@deck.gl/core';
-import {SourceDataDrivenTile3DLayer} from '@loaders.gl/deck-layers';
+import {SourceDataDrivenTile3DLayer} from '@deck.gl-community/layers/source-layers';
 
 import {COORDINATE_SYSTEM} from '@loaders.gl/tiles-3d/api';
 import {I3SLoader} from '@loaders.gl/tiles-3d/i3s';

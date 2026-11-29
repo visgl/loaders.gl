@@ -9,7 +9,7 @@ import DeckGL from '@deck.gl/react';
 import {MapController} from '@deck.gl/core';
 import type {MapViewState} from '@deck.gl/core';
 
-import {SourceLayer} from '@loaders.gl/deck-layers';
+import {SourceLayer} from '@deck.gl-community/layers/source-layers';
 import type {RasterBoundingBox, RasterData} from '@loaders.gl/core/loader-utils';
 import {GeoZarrLoader} from '@loaders.gl/scientific/zarr/bundled';
 import {type GeoZarrSourceMetadata} from '@loaders.gl/scientific/zarr';

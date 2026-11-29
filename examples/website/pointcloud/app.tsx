@@ -19,7 +19,7 @@ import {ColumnPanel, CustomPanel} from '@deck.gl-community/panels';
 import {SidebarPanelWidget} from '@deck.gl-community/widgets';
 
 import {load, loadInBatches} from '@loaders.gl/core';
-import {MeshArrowPointCloudLayer, SplatLayer} from '@loaders.gl/deck-layers';
+import {MeshArrowPointCloudLayer, SplatLayer} from '@deck.gl-community/layers/source-layers';
 import type {Mesh} from '@loaders.gl/core/schema';
 import {convertTableToMesh, isArrowTable} from '@loaders.gl/core/schema-utils';
 import {DracoLoader} from '@loaders.gl/scene/draco';

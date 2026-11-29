@@ -5,7 +5,7 @@ import {MapController} from '@deck.gl/core';
 import {Ellipsoid} from '@math.gl/geospatial/ellipsoid';
 import type {MapViewState} from '@deck.gl/core';
 import DeckGL from '@deck.gl/react';
-import {SourceLayer} from '@loaders.gl/deck-layers';
+import {SourceLayer} from '@deck.gl-community/layers/source-layers';
 import {createArchiveSource} from './archive-source';
 import type {ArchiveFormat} from './archive-source';
 import type {Tileset3D} from '@loaders.gl/tiles-3d/tileset';

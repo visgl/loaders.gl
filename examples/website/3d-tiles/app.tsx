@@ -11,7 +11,7 @@ import styled from 'styled-components';
 import {luma} from '@luma.gl/core';
 import DeckGL from '@deck.gl/react';
 import {MapController} from '@deck.gl/core';
-import {Tile3DSourceLayer} from '@loaders.gl/deck-layers';
+import {Tile3DSourceLayer} from '@deck.gl-community/layers/source-layers';
 import {StatsWidget} from 'probe.gl/stats-widget';
 import {createDeckFullscreenWidget, createDeckStatsWidget} from '../shared/create-deck-stats-widget';
 

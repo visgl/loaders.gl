@@ -4,7 +4,7 @@ Load and render Gaussian splat datasets in the browser.
 
 Supported formats: PLY.
 
-This is a standalone web app using `@loaders.gl/pointclouds/ply` and `@loaders.gl/deck-layers`.
+This is a standalone web app using `@loaders.gl/pointclouds/ply` and `@deck.gl-community/layers/source-layers`.
 
 ### Usage
 

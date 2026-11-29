@@ -14,7 +14,7 @@ import type {PointCloudBoundingVolume} from '@loaders.gl/tiles-3d/point-cloud';
 import type {PointCloudTileset} from '@loaders.gl/tiles-3d/api';
 import {COPCLoader} from '@loaders.gl/tiles-3d/copc/bundled';
 import {PotreeLoader} from '@loaders.gl/tiles-3d/potree';
-import {SourceLayer} from '@loaders.gl/deck-layers';
+import {SourceLayer} from '@deck.gl-community/layers/source-layers';
 import {ExampleUrlInputCard, type UrlOption} from '../shared/url-input-card';
 
 import {

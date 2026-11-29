@@ -1,5 +1,5 @@
 import {loadArcGISModules} from '@deck.gl/arcgis';
-import {SourceLayer} from '@loaders.gl/deck-layers';
+import {SourceLayer} from '@deck.gl-community/layers/source-layers';
 import {I3SLoader} from '@loaders.gl/tiles-3d/i3s';
 
 // Tileset entry point: Indexed 3D layer file url
