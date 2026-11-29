@@ -3,7 +3,7 @@
 // Copyright (c) vis.gl contributors
 
 import React, {useCallback, useEffect, useId, useState} from 'react';
-import DeckGL from '@deck.gl/react';
+import DeckGL from '@deck.gl/react/legacy';
 import {OrbitView} from '@deck.gl/core';
 import {ScenegraphLayer} from '@deck.gl/mesh-layers';
 import type {GLTFScenegraphs} from '@luma.gl/engine/gltf';

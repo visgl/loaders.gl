@@ -5,7 +5,7 @@ import Map from 'react-map-gl/maplibre';
 import * as maplibregl from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 
-import DeckGL from '@deck.gl/react';
+import DeckGL from '@deck.gl/react/legacy';
 import {ViewState, MapController, FlyToInterpolator} from '@deck.gl/core';
 import {SourceDataDrivenTile3DLayer} from '@deck.gl-community/layers/source-layers';
 

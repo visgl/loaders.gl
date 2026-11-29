@@ -4,7 +4,7 @@
 
 import type {Color, Position} from '@deck.gl/core';
 import {PathLayer, ScatterplotLayer} from '@deck.gl/layers';
-import {DeckGL} from '@deck.gl/react';
+import {DeckGL} from '@deck.gl/react/legacy';
 import {load} from '@loaders.gl/core';
 import {GTFSLoader, type GTFSData, type GTFSRow} from '@loaders.gl/scientific/gtfs';
 import {

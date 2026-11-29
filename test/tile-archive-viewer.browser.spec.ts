@@ -22,7 +22,7 @@ vi.mock('@deck.gl-community/layers/source-layers', () => ({
     }
   }
 }));
-vi.mock('@deck.gl/react', () => ({
+vi.mock('@deck.gl/react/legacy', () => ({
   default: (props: any) => {
     layerMock.viewState = props.initialViewState;
     return null;

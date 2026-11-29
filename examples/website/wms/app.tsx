@@ -5,7 +5,7 @@
 import React, {useMemo, useState} from 'react';
 import {createRoot} from 'react-dom/client';
 
-import DeckGL from '@deck.gl/react';
+import DeckGL from '@deck.gl/react/legacy';
 import {MapController, type PickingInfo} from '@deck.gl/core';
 import ArcGISMap, {type ArcGISMapViewState} from '../shared/arcgis-map';
 
