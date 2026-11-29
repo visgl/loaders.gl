@@ -116,3 +116,23 @@ test('experimental terrain example keeps the loaders.gl runtime compatible with 
     if (name.startsWith('@loaders.gl/')) expect(dependency, name).toBe(version);
   }
 });
+
+test.each([
+  "export {LERCLoaderWithParser} from '@loaders.gl/raster/lerc/bundled';",
+  "module.exports = require('@loaders.gl/raster/lerc/bundled');"
+])('browser bundles of the LERC parser have no Node decoder imports (%s)', async contents => {
+  const result = await build({
+    stdin: {contents, resolveDir: process.cwd()},
+    bundle: true,
+    platform: 'browser',
+    format: 'esm',
+    write: false,
+    metafile: true,
+    tsconfigRaw: {},
+    logLevel: 'silent'
+  });
+  const inputs = Object.keys(result.metafile!.inputs);
+  expect(inputs.some(input => input.endsWith('/lerc/lerc-browser.mjs'))).toBe(true);
+  expect(inputs.some(input => /node_modules\/lerc\//.test(input))).toBe(false);
+  expect(result.outputFiles[0].text).not.toMatch(/createRequire|import\(["']module["']\)/);
+});

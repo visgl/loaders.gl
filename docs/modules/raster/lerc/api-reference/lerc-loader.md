@@ -63,6 +63,8 @@ There are two major versions, known as "Lerc1" and "Lerc2".
 
 ## Usage
 
+Browser bundles use the decoder and WebAssembly binary shipped with `@loaders.gl/raster`. Node.js consumers should install the optional `lerc` peer dependency.
+
 ```typescript
 import {LERCLoader} from '@loaders.gl/raster/lerc';
 import {load} from '@loaders.gl/core';
