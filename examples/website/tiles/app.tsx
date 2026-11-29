@@ -14,11 +14,11 @@ import {ArrowTableTileLoader, TileJSONLoader} from '@loaders.gl/tiles/mvt';
 import {MVTLoaderWithParser} from '@loaders.gl/tiles/mvt-loader';
 import {GeoJSONLoader} from '@loaders.gl/tables/geojson/bundled';
 
-import DeckGL from '@deck.gl/react';
+import DeckGL from '@deck.gl/react/legacy';
 import {MapView} from '@deck.gl/core';
 import {ColumnPanel, CustomPanel} from '@deck.gl-community/panels';
 import {SidebarPanelWidget} from '@deck.gl-community/widgets';
-import {SourceLayer} from '@loaders.gl/deck-layers';
+import {SourceLayer} from '@deck.gl-community/layers/source-layers';
 import {createDeckFullscreenWidget, createDeckStatsWidget} from '../shared/create-deck-stats-widget';
 import {
   createExampleSourcePanel,

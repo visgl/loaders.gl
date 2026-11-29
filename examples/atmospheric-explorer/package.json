@@ -8,9 +8,9 @@
     "test": "vitest run grid.spec.ts"
   },
   "dependencies": {
-    "@deck.gl-community/panels": "10.0.0-alpha.1",
-    "@deck.gl/core": "patch:@deck.gl/core@npm%3A10.0.0-alpha.1#~/.yarn/patches/@deck.gl-core-npm-10.0.0-alpha.1-f95ab2d406.patch",
-    "@deck.gl/layers": "10.0.0-alpha.1",
+    "@deck.gl-community/panels": "10.0.0-alpha.4",
+    "@deck.gl/core": "10.0.0-alpha.3",
+    "@deck.gl/layers": "10.0.0-alpha.3",
     "@loaders.gl/core": "workspace:*",
     "@loaders.gl/scientific": "workspace:*",
     "icechunk-js": "^0.6.0",

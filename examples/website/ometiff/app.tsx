@@ -6,9 +6,9 @@ import React, {useEffect, useMemo, useRef, useState} from 'react';
 import {createRoot} from 'react-dom/client';
 import {OrthographicView} from '@deck.gl/core';
 import type {BitmapBoundingBox} from '@deck.gl/layers';
-import DeckGL from '@deck.gl/react';
+import DeckGL from '@deck.gl/react/legacy';
 
-import {SourceLayer} from '@loaders.gl/deck-layers';
+import {SourceLayer} from '@deck.gl-community/layers/source-layers';
 import type {RasterData} from '@loaders.gl/core/loader-utils';
 import type {OMETiffSourceLoaderMetadata} from '@loaders.gl/raster/geotiff';
 import {OMETiffLoader} from '@loaders.gl/raster/geotiff';

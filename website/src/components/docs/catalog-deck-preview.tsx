@@ -22,7 +22,7 @@ export function CatalogDeckPreview({table, bounds, overlay}: {table: Table; boun
         const [{Deck, MapView, WebMercatorViewport}, {DeckPanel}, {GeoArrowLayer, getGeoArrowGeometryColumn}, {ScatterplotLayer}] = await Promise.all([
           import('@deck.gl/core'),
           import('@deck.gl-community/widgets'),
-          import('@loaders.gl/deck-layers'),
+          import('@deck.gl-community/layers/source-layers'),
           import('@deck.gl/layers')
         ]);
         if (cancelled || !root.current) return;
