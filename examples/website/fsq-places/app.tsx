@@ -11,9 +11,9 @@ import {
   type MapViewState,
   type PickingInfo
 } from '@deck.gl/core';
-import {DeckGL} from '@deck.gl/react';
+import {DeckGL} from '@deck.gl/react/legacy';
 import {FullscreenWidget} from '@deck.gl/widgets';
-import {GeoArrowLayer} from '@loaders.gl/deck-layers';
+import {GeoArrowLayer} from '@deck.gl-community/layers/source-layers';
 import {ParquetDatasetSource} from '@loaders.gl/tables/parquet/bundled';
 import {type ParquetDatasetTelemetry} from '@loaders.gl/tables/parquet';
 import type {ParquetPredicate} from '@loaders.gl/tables/parquet';

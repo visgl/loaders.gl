@@ -210,7 +210,7 @@ export async function hasCatalogMapData(asset: CatalogPreviewAsset, signal: Abor
   const preview = await readParquetPreview(asset.href, signal);
   const table = preview.table;
   if (!table) return false;
-  const {getGeoArrowGeometryColumn} = await import('@loaders.gl/deck-layers');
+  const {getGeoArrowGeometryColumn} = await import('@deck.gl-community/layers/source-layers');
   try {
     getGeoArrowGeometryColumn(table);
     return true;

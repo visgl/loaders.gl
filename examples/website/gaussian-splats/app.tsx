@@ -5,7 +5,7 @@
 import {Table, type RecordBatch} from 'apache-arrow';
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {createRoot} from 'react-dom/client';
-import DeckGL from '@deck.gl/react';
+import DeckGL from '@deck.gl/react/legacy';
 import {
   FirstPersonView,
   type FirstPersonViewState,
@@ -14,7 +14,7 @@ import {
 } from '@deck.gl/core';
 import {webgpuAdapter} from '@luma.gl/core/webgpu';
 import {loadInBatches} from '@loaders.gl/core';
-import {SplatLayer} from '@loaders.gl/deck-layers';
+import {SplatLayer} from '@deck.gl-community/layers/source-layers';
 import {PLYLoader} from '@loaders.gl/pointclouds/ply';
 import {FullscreenWidget, _StatsWidget as StatsWidget} from '@deck.gl/widgets';
 import {ExampleUrlInputCard, type UrlOption} from '../shared/url-input-card';

@@ -4,7 +4,7 @@ import {createRoot} from 'react-dom/client';
 import {Map} from 'react-map-gl/maplibre';
 import 'maplibre-gl/dist/maplibre-gl.css';
 
-import {DeckGL} from '@deck.gl/react';
+import {DeckGL} from '@deck.gl/react/legacy';
 import {MapViewState} from '@deck.gl/core';
 import {PotreeLoader} from '@loaders.gl/tiles-3d/potree/bundled';
 
