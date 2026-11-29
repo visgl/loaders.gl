@@ -4,9 +4,9 @@
 
 import React, {useCallback, useMemo, useRef, useState} from 'react';
 import {createRoot} from 'react-dom/client';
-import DeckGL from '@deck.gl/react';
+import DeckGL from '@deck.gl/react/legacy';
 import {MapController, type MapViewState} from '@deck.gl/core';
-import {SourceLayer} from '@loaders.gl/deck-layers';
+import {SourceLayer} from '@deck.gl-community/layers/source-layers';
 import {GeoTIFFLoaderWithParser} from '@loaders.gl/raster/geotiff/bundled';
 import type {
   RangeRequestEvent,

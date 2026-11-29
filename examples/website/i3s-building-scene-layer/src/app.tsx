@@ -5,9 +5,9 @@ import Map from 'react-map-gl/maplibre';
 import * as maplibregl from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 
-import DeckGL from '@deck.gl/react';
+import DeckGL from '@deck.gl/react/legacy';
 import {ViewState, MapController, FlyToInterpolator} from '@deck.gl/core';
-import {SourceDataDrivenTile3DLayer} from '@loaders.gl/deck-layers';
+import {SourceDataDrivenTile3DLayer} from '@deck.gl-community/layers/source-layers';
 
 import {BuildingSceneSublayer, I3SBuildingSceneLayerLoader, I3SLoader} from '@loaders.gl/tiles-3d/i3s';
 import {COORDINATE_SYSTEM} from '@loaders.gl/tiles-3d/api';

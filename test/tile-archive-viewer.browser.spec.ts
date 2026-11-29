@@ -14,7 +14,7 @@ import {GLTFWriter} from '@loaders.gl/scene/gltf/bundled';
 import {createArchiveSource} from '../examples/website/i3s-slpk/src/archive-source';
 
 const layerMock = vi.hoisted(() => ({selections: [] as any[], viewState: null as any}));
-vi.mock('@loaders.gl/deck-layers', () => ({
+vi.mock('@deck.gl-community/layers/source-layers', () => ({
   SourceLayer: class {
     /** Captures example handoff while format-owner tests cover renderer internals. */
     constructor(properties: any) {
@@ -22,7 +22,7 @@ vi.mock('@loaders.gl/deck-layers', () => ({
     }
   }
 }));
-vi.mock('@deck.gl/react', () => ({
+vi.mock('@deck.gl/react/legacy', () => ({
   default: (props: any) => {
     layerMock.viewState = props.initialViewState;
     return null;

@@ -8,13 +8,13 @@ import {Map} from 'react-map-gl/maplibre';
 import * as maplibregl from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 
-import DeckGL from '@deck.gl/react';
+import DeckGL from '@deck.gl/react/legacy';
 import {FlyToInterpolator, LinearInterpolator, OrbitView, TerrainController} from '@deck.gl/core';
 import type {PointCloudBoundingVolume} from '@loaders.gl/tiles-3d/point-cloud';
 import type {PointCloudTileset} from '@loaders.gl/tiles-3d/api';
 import {COPCLoader} from '@loaders.gl/tiles-3d/copc/bundled';
 import {PotreeLoader} from '@loaders.gl/tiles-3d/potree';
-import {SourceLayer} from '@loaders.gl/deck-layers';
+import {SourceLayer} from '@deck.gl-community/layers/source-layers';
 import {ExampleUrlInputCard, type UrlOption} from '../shared/url-input-card';
 
 import {

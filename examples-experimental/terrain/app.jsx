@@ -5,7 +5,7 @@
 /* eslint-disable max-statements */
 import React from 'react';
 import {createRoot} from 'react-dom/client';
-import DeckGL from '@deck.gl/react';
+import DeckGL from '@deck.gl/react/legacy';
 
 import {TerrainLayer} from '@deck.gl/geo-layers';
 import {TerrainLoaderWithParser as TerrainLoader} from '@loaders.gl/raster/terrain/bundled';

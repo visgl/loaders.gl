@@ -251,7 +251,6 @@ const config = {
             '@loaders.gl/core': resolve('../modules/core/src'),
             '@loaders.gl/crypto': resolve('../modules/crypto/src'),
             '@loaders.gl/tables/csv': resolve('../modules/tables/src/csv'),
-            '@loaders.gl/deck-layers': resolve('../modules/deck-layers/src'),
             '@loaders.gl/geospatial/flatgeobuf': resolve('../modules/geospatial/src/flatgeobuf'),
             '@loaders.gl/geospatial/geopackage': resolve('../modules/geospatial/src/geopackage'),
             '@loaders.gl/raster': resolve('../modules/raster/src'),

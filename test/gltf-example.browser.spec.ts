@@ -8,7 +8,7 @@ import {createRoot} from 'react-dom/client';
 import GLTFDemo from '../examples/website/gltf/demo';
 
 // Exercise selector/loader behavior without creating a GPU device in the fast suite.
-vi.mock('@deck.gl/react', () => ({default: () => null}));
+vi.mock('@deck.gl/react/legacy', () => ({default: () => null}));
 
 // Keep the interactive sample test offline; the bundled choices survive an unavailable gallery.
 vi.mock('../examples/website/gltf/components/examples', async importOriginal => ({
