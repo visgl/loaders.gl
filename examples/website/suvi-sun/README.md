@@ -13,7 +13,7 @@ It uses `FITSLoader` from `@loaders.gl/scientific/fits` and deck.gl.
 - `getFITSWCS` gives the image corners in arcseconds. The image has solar north up.
 - A grid of 15° heliographic lines and the limb come from the header values.
 - Each channel has a log-scale colour map. Each colour map gets lighter from dim to bright.
-- Marks on the time slider show the flare peaks from NOAA SWPC.
+- Marks on the time slider show the flare peaks from NOAA SWPC. Labels show only for M and X class flares. The tooltip of each mark shows the class, also for B and C class flares.
 
 The NOAA servers send CORS headers. The example needs no key and no proxy.
 

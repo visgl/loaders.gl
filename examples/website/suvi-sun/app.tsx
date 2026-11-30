@@ -471,7 +471,7 @@ function TimeSlider(props: {
           const major = mark.label.startsWith('M') || mark.label.startsWith('X');
           return (
             <button
-              key={`${mark.label}-${mark.index}`}
+              key={`${mark.label}-${mark.peak.getTime()}-${mark.index}`}
               type="button"
               title={`${mark.label} flare, peak ${formatTime(mark.peak)}`}
               onClick={() => onIndexChange(mark.index)}

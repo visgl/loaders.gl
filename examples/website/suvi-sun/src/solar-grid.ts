@@ -21,7 +21,9 @@ export type SolarGeometry = {
   crota: number;
 };
 
+/** Radians per degree. */
 const DEGREES = Math.PI / 180;
+/** Arcseconds per radian. */
 const ARCSEC_PER_RADIAN = (180 / Math.PI) * 3600;
 
 /**
@@ -47,13 +49,15 @@ export function getAngularRadius(geometry: SolarGeometry): number {
  * Converts a point on the solar surface to helioprojective coordinates.
  *
  * The method follows Thompson (2006), "Coordinate systems for solar image data",
- * Astronomy & Astrophysics 449, 791:
- * - Eq. (12): heliographic (Stonyhurst) longitude and latitude to heliocentric Cartesian
+ * Astronomy & Astrophysics 449, 791. Section 2.1 defines Stonyhurst heliographic coordinates,
+ * section 3.1 heliocentric-cartesian and section 4.1 helioprojective-cartesian coordinates.
+ * Section 7 (Coordinate Conversions) gives the two conversions:
+ * - Heliographic (Stonyhurst) longitude and latitude to heliocentric Cartesian
  *   x, y, z, with the observer latitude B0 and longitude L0, at radius rsun.
  *   x = R cos(lat) sin(lon - L0)
  *   y = R (sin(lat) cos(B0) - cos(lat) cos(lon - L0) sin(B0))
  *   z = R (sin(lat) sin(B0) + cos(lat) cos(lon - L0) cos(B0))
- * - Eq. (15): heliocentric Cartesian to helioprojective, with observer distance D.
+ * - Heliocentric Cartesian to helioprojective, with observer distance D.
  *   Tx = atan2(x, D - z), Ty = asin(y / sqrt(x^2 + y^2 + (D - z)^2))
  *
  * The exact limb plane is z = R^2 / D. This code uses z >= 0 (the plane through the Sun centre),

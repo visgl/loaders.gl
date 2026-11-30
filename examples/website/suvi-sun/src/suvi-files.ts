@@ -15,6 +15,10 @@ export const SUVI_ROOT =
 /** One file in the archive with the start time of its exposure. */
 export type SUVIFile = {url: string; start: Date};
 
+/**
+ * Matches the link of one SUVI L2 composite FITS file in an NCEI directory listing.
+ * Groups: the link, then the start year, month, day, hour, minute and second (UTC).
+ */
 const FILE_PATTERN =
   /href="([^"]*dn_suvi-l2-ci[^"]*_s(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})Z_e[^"]*_v[^"]*\.fits)"/g;
 
