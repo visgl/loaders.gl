@@ -22,6 +22,36 @@ export type FITSImage = {
   compressed: boolean;
 };
 
+/** Default largest pixel count of one image: 2 ** 28 pixels. */
+export const DEFAULT_FITS_MAX_PIXELS = 2 ** 28;
+
+/** Options of `decodeFITSImage`. */
+export type FITSImageDecodeOptions = {
+  /** Index of the HDU, used in error messages. Default 0. */
+  hduIndex?: number;
+  /** Largest pixel count to allocate. Default `DEFAULT_FITS_MAX_PIXELS`. */
+  maxPixels?: number;
+};
+
+/**
+ * Checks a pixel count against the `fits.maxPixels` limit before an allocation.
+ * @param pixelCount Number of pixels of the image.
+ * @param hduIndex Index of the HDU, used in error messages.
+ * @param maxPixels Largest pixel count.
+ * @throws Error when the pixel count is larger than `maxPixels`.
+ */
+export function checkFITSPixelCount(
+  pixelCount: number,
+  hduIndex: number,
+  maxPixels: number = DEFAULT_FITS_MAX_PIXELS
+): void {
+  if (pixelCount > maxPixels) {
+    throw new Error(
+      `FITS HDU ${hduIndex}: image of ${pixelCount} pixels is larger than fits.maxPixels ${maxPixels}`
+    );
+  }
+}
+
 /** Valid BITPIX values (FITS Standard 4.0, section 4.4.1.1). */
 const BITPIX_VALUES = [8, 16, 32, 64, -32, -64];
 
@@ -95,16 +125,23 @@ export function getFITSDataSize(header: FITSHeader): number {
  * Applies BSCALE, BZERO and BLANK as the FITS Standard describes.
  * @param bytes The data bytes of the HDU, big-endian.
  * @param header The header of the HDU.
+ * @param options HDU index for error messages and the `maxPixels` limit.
  * @returns The image.
- * @throws Error when BITPIX is not valid or the bytes are too short.
+ * @throws Error when BITPIX is not valid, the bytes are too short, or the image has more
+ * pixels than `maxPixels`.
  */
-export function decodeFITSImage(bytes: Uint8Array, header: FITSHeader): FITSImage {
+export function decodeFITSImage(
+  bytes: Uint8Array,
+  header: FITSHeader,
+  options: FITSImageDecodeOptions = {}
+): FITSImage {
   const bitpix = header.getNumber('BITPIX');
   if (bitpix === undefined || !BITPIX_VALUES.includes(bitpix)) {
     throw new Error(`FITS BITPIX ${bitpix} is not valid`);
   }
   const shape = getFITSShape(header);
   const count = shape.reduce((product, length) => product * length, 1);
+  checkFITSPixelCount(count, options.hduIndex ?? 0, options.maxPixels);
   const size = Math.abs(bitpix) / 8;
   if (bytes.length < count * size) {
     throw new Error(`FITS image needs ${count * size} bytes, has ${bytes.length}`);

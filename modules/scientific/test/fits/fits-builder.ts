@@ -106,15 +106,19 @@ export type CompressedImageOptions = {
   /** Image height (ZNAXIS2). One tile per row. */
   height: number;
   /** Pixel values in FITS order. */
-  values: Float32Array;
+  values: ArrayLike<number>;
   /** ZCMPTYPE. Other strings are written as is, with GZIP_1 data. */
   cmp: 'GZIP_1' | 'GZIP_2' | 'NOCOMPRESS' | string;
-  /** Quantization of the float values. Absent: lossless float32 tiles. */
+  /** ZBITPIX of the image. Default -32. Quantization needs a float ZBITPIX. */
+  bitpix?: 16 | -32 | -64;
+  /** Quantization of the float values. Absent: lossless tiles. */
   quantize?: {
     mode: 'NO_DITHER' | 'SUBTRACTIVE_DITHER_1';
     scale: number;
     zero: number;
     dither0?: number;
+    /** Write ZSCALE and ZZERO as keywords instead of columns. */
+    asKeywords?: boolean;
   };
   /** Pixel indexes stored as the null value -2147483647. Needs `quantize`. */
   nulls?: number[];
@@ -122,6 +126,10 @@ export type CompressedImageOptions = {
   fallbackRows?: number[];
   /** Write 1QB descriptors instead of 1PB. */
   useQDescriptors?: boolean;
+  /** ZBLANK of an integer image: one keyword value, or one value per row in a 1J column. */
+  integerBlank?: number | number[];
+  /** Point all rows at the heap bytes of row 1. */
+  shareFirstRow?: boolean;
 };
 
 const NULL_VALUE = -2147483647;
@@ -161,6 +169,8 @@ export function makeTestRandomValues(): Float64Array {
   return values;
 }
 
+const BITPIX_TYPES = {16: 'int16', [-32]: 'float32', [-64]: 'float64'} as const;
+
 /**
  * Builds a tile compressed image HDU (a BINTABLE with ZIMAGE = T) with one tile per row.
  * @returns An HDU for `buildFITS`.
@@ -169,8 +179,12 @@ export async function buildCompressedImageHDU(
   options: CompressedImageOptions
 ): Promise<{cards: string[]; data: Uint8Array}> {
   const {width, height, values, cmp, quantize, nulls = [], fallbackRows = []} = options;
+  const bitpix = options.bitpix ?? -32;
+  const rawType = BITPIX_TYPES[bitpix];
   const random = makeTestRandomValues();
   const hasFallback = fallbackRows.length > 0;
+  const hasScaleColumns = Boolean(quantize && !quantize.asKeywords);
+  const hasBlankColumn = Array.isArray(options.integerBlank);
   const descriptorSize = options.useQDescriptors ? 16 : 8;
   const descriptorCode = options.useQDescriptors ? 'Q' : 'P';
   const heapParts: Uint8Array[] = [];
@@ -184,19 +198,29 @@ export async function buildCompressedImageHDU(
   };
 
   for (let row = 0; row < height; row++) {
-    const rowValues = Array.from(values.subarray(row * width, (row + 1) * width));
+    const rowValues = Array.from({length: width}, (_, column) => values[row * width + column]);
     if (fallbackRows.includes(row)) {
-      const fallback = addToHeap(await gzipBytes(bigEndian('float32', rowValues)));
+      const fallback = addToHeap(await gzipBytes(bigEndian(rawType, rowValues)));
       rows.push({data: [0, 0], fallback});
       continue;
     }
+    if (options.shareFirstRow && row > 0) {
+      rows.push({data: rows[0].data, fallback: [0, 0]});
+      continue;
+    }
     let tileBytes: Uint8Array;
-    const size = 4;
+    let size = Math.abs(bitpix) / 8;
     if (quantize) {
-      let randomIndex = Math.floor(random[(row + (quantize.dither0 ?? 1) - 1) % 10000] * 500);
+      size = 4;
+      let seedIndex = (row + (quantize.dither0 ?? 1) - 1) % 10000;
+      let randomIndex = Math.floor(random[seedIndex] * 500);
       const integers = rowValues.map((value, column) => {
         const offset = random[randomIndex];
         randomIndex++;
+        if (randomIndex === 10000) {
+          seedIndex = (seedIndex + 1) % 10000;
+          randomIndex = Math.floor(random[seedIndex] * 500);
+        }
         if (nulls.includes(row * width + column)) {
           return NULL_VALUE;
         }
@@ -207,7 +231,7 @@ export async function buildCompressedImageHDU(
       });
       tileBytes = bigEndian('int32', integers);
     } else {
-      tileBytes = bigEndian('float32', rowValues);
+      tileBytes = bigEndian(rawType, rowValues);
     }
     if (cmp === 'GZIP_2') {
       tileBytes = await gzipBytes(shuffleBytes(tileBytes, size));
@@ -217,7 +241,8 @@ export async function buildCompressedImageHDU(
     rows.push({data: addToHeap(tileBytes), fallback: [0, 0]});
   }
 
-  const rowLength = descriptorSize * (hasFallback ? 2 : 1) + (quantize ? 16 : 0);
+  const rowLength =
+    descriptorSize * (hasFallback ? 2 : 1) + (hasScaleColumns ? 16 : 0) + (hasBlankColumn ? 4 : 0);
   const table = new Uint8Array(rowLength * height);
   const view = new DataView(table.buffer);
   rows.forEach((row, index) => {
@@ -236,9 +261,13 @@ export async function buildCompressedImageHDU(
     if (hasFallback) {
       writeDescriptor(row.fallback);
     }
-    if (quantize) {
+    if (quantize && hasScaleColumns) {
       view.setFloat64(at, quantize.scale, false);
       view.setFloat64(at + 8, quantize.zero, false);
+      at += 16;
+    }
+    if (hasBlankColumn) {
+      view.setInt32(at, (options.integerBlank as number[])[index], false);
     }
   });
 
@@ -246,8 +275,11 @@ export async function buildCompressedImageHDU(
   if (hasFallback) {
     columns.push(['GZIP_COMPRESSED_DATA', `1${descriptorCode}B`]);
   }
-  if (quantize) {
+  if (hasScaleColumns) {
     columns.push(['ZSCALE', '1D'], ['ZZERO', '1D']);
+  }
+  if (hasBlankColumn) {
+    columns.push(['ZBLANK', '1J']);
   }
   const cards = [
     card('XTENSION', 'BINTABLE'),
@@ -264,7 +296,7 @@ export async function buildCompressedImageHDU(
     ]),
     card('ZIMAGE', true),
     card('ZCMPTYPE', cmp),
-    card('ZBITPIX', -32),
+    card('ZBITPIX', bitpix),
     card('ZNAXIS', 2),
     card('ZNAXIS1', width),
     card('ZNAXIS2', height),
@@ -272,6 +304,8 @@ export async function buildCompressedImageHDU(
     card('ZTILE2', 1),
     ...(quantize ? [card('ZQUANTIZ', quantize.mode)] : []),
     ...(quantize?.dither0 !== undefined ? [card('ZDITHER0', quantize.dither0)] : []),
+    ...(quantize?.asKeywords ? [card('ZSCALE', quantize.scale), card('ZZERO', quantize.zero)] : []),
+    ...(typeof options.integerBlank === 'number' ? [card('ZBLANK', options.integerBlank)] : []),
     card('EXTNAME', 'COMPRESSED_IMAGE'),
     card('CDELT1', 2.5)
   ];

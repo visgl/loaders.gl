@@ -292,3 +292,145 @@ test('FITS places 2 x 2 tiles with smaller edge tiles in an int16 image', async 
   expect(decoded.compressed).toBe(true);
   expect(Array.from(decoded.data as Int16Array)).toEqual(image.flat().map(value => value + 10));
 });
+
+// Fix round 1
+
+test('FITS rejects rows that share one small gzip range', async () => {
+  const width = 1280;
+  const height = 1000;
+  const hdu = await buildCompressedImageHDU({
+    width,
+    height,
+    values: new Float32Array(width * height),
+    cmp: 'GZIP_1',
+    shareFirstRow: true
+  });
+  const file = buildFITS([PRIMARY, hdu]);
+  await expect(FITSLoaderWithParser.parse(file)).rejects.toThrow(
+    /FITS HDU 1: image needs 5120000 bytes, compressed data allows at most \d+/
+  );
+});
+
+test('FITS decodes a SUVI size image with the default maxPixels', async () => {
+  const size = 1280;
+  const values = new Float32Array(size * size).map((_, index) => Math.sin(index / 1000) * 100);
+  const quantize = {mode: 'NO_DITHER' as const, scale: 0.01, zero: 0};
+  const hdu = await buildCompressedImageHDU({
+    width: size,
+    height: size,
+    values,
+    cmp: 'GZIP_2',
+    quantize
+  });
+  const image = (await FITSLoaderWithParser.parse(buildFITS([PRIMARY, hdu]))).hdus[1].image!;
+  expect(image.shape).toEqual([size, size]);
+  expect(Number(image.data[size * size - 1])).toBeCloseTo(values[size * size - 1], 2);
+});
+
+test('FITS rejects a compressed image larger than fits.maxPixels', async () => {
+  const file = await buildFile();
+  await expect(FITSLoaderWithParser.parse(file, {fits: {maxPixels: 11}})).rejects.toThrow(
+    'FITS HDU 1: image of 12 pixels is larger than fits.maxPixels 11'
+  );
+});
+
+test('FITS rejects an uncompressed image larger than fits.maxPixels', async () => {
+  const file = buildFITS([
+    {
+      cards: [
+        card('SIMPLE', true),
+        card('BITPIX', 8),
+        card('NAXIS', 2),
+        card('NAXIS1', 3),
+        card('NAXIS2', 2)
+      ],
+      data: new Uint8Array(6)
+    }
+  ]);
+  await expect(FITSLoaderWithParser.parse(file, {fits: {maxPixels: 5}})).rejects.toThrow(
+    'FITS HDU 0: image of 6 pixels is larger than fits.maxPixels 5'
+  );
+  const result = await FITSLoaderWithParser.parse(file, {fits: {maxPixels: 6}});
+  expect(result.hdus[0].image!.shape).toEqual([2, 3]);
+});
+
+test('FITS decodes GZIP_2 int16 images losslessly', async () => {
+  const values = [1, -2, 300, -32768, 32767, 0, 7, 8, 9, 10, 11, -12];
+  const file = await buildFile({cmp: 'GZIP_2', bitpix: 16, values});
+  const image = (await FITSLoaderWithParser.parse(file)).hdus[1].image!;
+  expect(image.data).toBeInstanceOf(Int16Array);
+  expect(image.bitpix).toBe(16);
+  expect(Array.from(image.data as Int16Array)).toEqual(values);
+});
+
+test('FITS decodes GZIP_2 float64 images losslessly', async () => {
+  const values = Array.from({length: 12}, (_, index) => Math.PI * (index - 5) * 1e-7);
+  const file = await buildFile({cmp: 'GZIP_2', bitpix: -64, values});
+  const image = (await FITSLoaderWithParser.parse(file)).hdus[1].image!;
+  expect(image.data).toBeInstanceOf(Float64Array);
+  expect(Array.from(image.data as Float64Array)).toEqual(values);
+});
+
+test('FITS reads ZSCALE and ZZERO keywords', async () => {
+  const quantize = {mode: 'NO_DITHER' as const, scale: 0.01, zero: 5, asKeywords: true};
+  const file = await buildFile({cmp: 'GZIP_2', quantize});
+  const image = (await FITSLoaderWithParser.parse(file)).hdus[1].image!;
+  VALUES.forEach((value, index) => {
+    expect(Number(image.data[index])).toBeCloseTo(Math.round((value - 5) / 0.01) * 0.01 + 5, 4);
+  });
+});
+
+test('FITS removes dither from a tile with more than 10000 pixels', async () => {
+  const width = 12000;
+  const values = new Float32Array(width).map((_, index) => Math.cos(index / 7) * 50);
+  const quantize = {mode: 'SUBTRACTIVE_DITHER_1' as const, scale: 0.5, zero: 1, dither0: 5};
+  const hdu = await buildCompressedImageHDU({width, height: 1, values, cmp: 'GZIP_2', quantize});
+  const image = (await FITSLoaderWithParser.parse(buildFITS([PRIMARY, hdu]))).hdus[1].image!;
+  let largestError = 0;
+  values.forEach((value, index) => {
+    largestError = Math.max(largestError, Math.abs(Number(image.data[index]) - value));
+  });
+  expect(largestError).toBeLessThanOrEqual(0.25 + 1e-5);
+});
+
+test('FITS maps the ZBLANK keyword of an integer image to BLANK', async () => {
+  const values = [1, -5, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
+  const file = await buildFile({cmp: 'GZIP_1', bitpix: 16, values, integerBlank: -5});
+  const result = await FITSLoaderWithParser.parse(file, {fits: {hdus: [0]}});
+  expect(result.hdus[1].header.get('BLANK')).toBe(-5);
+  const decoded = (await FITSLoaderWithParser.parse(file)).hdus[1];
+  expect(decoded.header.get('BLANK')).toBe(-5);
+  expect(Array.from(decoded.image!.data as Int16Array)).toEqual(values);
+});
+
+test('FITS applies a ZBLANK column of an integer image per tile', async () => {
+  const values = [1, -1, 3, 4, 5, -2, -1, 8, -3, 10, 11, 12];
+  const file = await buildFile({cmp: 'GZIP_2', bitpix: 16, values, integerBlank: [-1, -2, -3]});
+  const decoded = (await FITSLoaderWithParser.parse(file)).hdus[1];
+  expect(decoded.header.get('BLANK')).toBe(-1);
+  // Row 2 has ZBLANK -2 and row 3 has ZBLANK -3: those pixels become the image BLANK -1.
+  expect(Array.from(decoded.image!.data as Int16Array)).toEqual([
+    1, -1, 3, 4, 5, -1, -1, 8, -1, 10, 11, 12
+  ]);
+});
+
+test.each([
+  ['ZPCOUNT', -1],
+  ['ZPCOUNT', 1.5],
+  ['ZGCOUNT', 0]
+])('FITS rejects %s %s', async (key, value) => {
+  const file = await buildFile({}, cards => [...cards, card(key, value)]);
+  await expect(FITSLoaderWithParser.parse(file)).rejects.toThrow(
+    `FITS HDU 1: ${key} ${value} is not valid`
+  );
+});
+
+test('FITS accepts a duplicate TTYPE in the last column', async () => {
+  const quantize = {mode: 'NO_DITHER' as const, scale: 0.01, zero: 5};
+  const file = await buildFile({cmp: 'GZIP_1', quantize}, cards => [
+    ...replaceCard('TTYPE3', 'ZSCALE')(cards),
+    card('ZZERO', 5)
+  ]);
+  const image = (await FITSLoaderWithParser.parse(file)).hdus[1].image!;
+  expect(Number(image.data[0])).toBeCloseTo(Math.round((VALUES[0] - 5) / 0.01) * 0.01 + 5, 4);
+});

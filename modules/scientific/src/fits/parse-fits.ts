@@ -3,7 +3,13 @@
 
 import type {LoaderOptions} from '@loaders.gl/core/loader-utils';
 import {parseFITSHeader, type FITSHeader} from './fits-header';
-import {decodeFITSImage, getFITSDataSize, validateFITSHeader, type FITSImage} from './fits-image';
+import {
+  DEFAULT_FITS_MAX_PIXELS,
+  decodeFITSImage,
+  getFITSDataSize,
+  validateFITSHeader,
+  type FITSImage
+} from './fits-image';
 import {
   decodeCompressedImage,
   mapFITSCompressedImageHeader,
@@ -36,6 +42,11 @@ export type FITSLoaderOptions = LoaderOptions & {
   fits?: {
     /** HDU indexes to decode. All headers are returned. Default: all HDUs. */
     hdus?: number[];
+    /**
+     * Largest pixel count of one decoded image. Larger images throw before any allocation.
+     * Default: 2 ** 28 pixels.
+     */
+    maxPixels?: number;
   };
 };
 
@@ -52,6 +63,7 @@ export async function parseFITS(
 ): Promise<FITSData> {
   const bytes = new Uint8Array(arrayBuffer);
   const selected = options?.fits?.hdus;
+  const maxPixels = options?.fits?.maxPixels ?? DEFAULT_FITS_MAX_PIXELS;
   const hdus: FITSHDU[] = [];
   let offset = 0;
 
@@ -87,14 +99,20 @@ export async function parseFITS(
       // A BINTABLE with ZIMAGE = T holds a tile compressed image.
       if (isSelected) {
         const {tableBytes, heapBytes} = splitFITSBinaryTable(dataBytes, header, index);
-        ({header, image} = await decodeCompressedImage(tableBytes, heapBytes, header, index));
+        ({header, image} = await decodeCompressedImage(
+          tableBytes,
+          heapBytes,
+          header,
+          index,
+          maxPixels
+        ));
       } else {
         header = mapFITSCompressedImageHeader(header, index);
       }
       hdus.push({index, type: 'image', header, image});
     } else {
       if (isSelected && (type === 'primary' || type === 'image') && size > 0) {
-        image = decodeFITSImage(dataBytes, header);
+        image = decodeFITSImage(dataBytes, header, {hduIndex: index, maxPixels});
       }
       hdus.push({index, type, header, image});
     }

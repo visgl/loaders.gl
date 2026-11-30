@@ -5,7 +5,13 @@
 // Convention (Pence et al., registered FITS convention) and FITS Standard 4.0, section 7.3.
 
 import {FITSHeader, type FITSCard} from './fits-header';
-import {decodeFITSImage, type FITSImage} from './fits-image';
+import {
+  DEFAULT_FITS_MAX_PIXELS,
+  checkFITSPixelCount,
+  decodeFITSImage,
+  validateFITSHeader,
+  type FITSImage
+} from './fits-image';
 
 /** Number of values in the dither random table. */
 const RANDOM_COUNT = 10000;
@@ -18,6 +24,8 @@ const DEFAULT_NULL_VALUE = -2147483647;
 const MAX_DEFLATE_RATIO = 1032;
 /** Extra output bytes that the bound above allows for small tiles. */
 const DEFLATE_SLACK = 1024;
+/** Size of the input slices that gunzip writes to the decompression stream. */
+const GUNZIP_SLICE_SIZE = 16 * 1024;
 /** Valid ZBITPIX values. */
 const BITPIX_VALUES = [8, 16, 32, 64, -32, -64];
 /** Supported compression types. */
@@ -174,20 +182,29 @@ export function splitFITSBinaryTable(
  * Maps the header of a compressed image table to the header of the image.
  * `ZBITPIX` becomes `BITPIX` and `ZNAXISn` becomes `NAXISn`. The tile, compression and
  * table keywords are removed. WCS and all other keywords are kept in their order.
+ * For an integer image, a `ZBLANK` keyword becomes `BLANK` when `BLANK` is absent.
  * @param header The header of the BINTABLE HDU with `ZIMAGE = T`.
  * @param hduIndex Index of the HDU, used in error messages.
  * @returns The image header.
- * @throws Error when ZBITPIX, ZNAXIS or ZNAXISn is not valid.
+ * @throws Error when ZBITPIX, ZNAXIS, ZNAXISn, ZPCOUNT or ZGCOUNT is not valid.
  */
 export function mapFITSCompressedImageHeader(header: FITSHeader, hduIndex: number): FITSHeader {
   const {bitpix, axes} = readImageAxes(header, hduIndex);
+  const parameterCount = header.getNumber('ZPCOUNT');
+  if (header.has('ZPCOUNT') && !isCount(parameterCount)) {
+    throw new Error(`FITS HDU ${hduIndex}: ZPCOUNT ${header.get('ZPCOUNT')} is not valid`);
+  }
+  const groupCount = header.getNumber('ZGCOUNT');
+  if (header.has('ZGCOUNT') && (!isCount(groupCount) || (groupCount as number) < 1)) {
+    throw new Error(`FITS HDU ${hduIndex}: ZGCOUNT ${header.get('ZGCOUNT')} is not valid`);
+  }
   const cards: FITSCard[] = [
     {key: 'XTENSION', value: header.getString('ZTENSION') ?? 'IMAGE'},
     {key: 'BITPIX', value: bitpix},
     {key: 'NAXIS', value: axes.length},
     ...axes.map((length, axis) => ({key: `NAXIS${axis + 1}`, value: length})),
-    {key: 'PCOUNT', value: header.getNumber('ZPCOUNT') ?? 0},
-    {key: 'GCOUNT', value: header.getNumber('ZGCOUNT') ?? 1}
+    {key: 'PCOUNT', value: parameterCount ?? 0},
+    {key: 'GCOUNT', value: groupCount ?? 1}
   ];
   if (header.has('ZHECKSUM')) {
     cards.push({key: 'CHECKSUM', value: header.get('ZHECKSUM') ?? null});
@@ -204,39 +221,45 @@ export function mapFITSCompressedImageHeader(header: FITSHeader, hduIndex: numbe
       cards.push(card);
     }
   }
-  return new FITSHeader(cards);
+  const blank = header.getNumber('ZBLANK');
+  if (bitpix > 0 && blank !== undefined && !header.has('BLANK')) {
+    cards.push({key: 'BLANK', value: blank});
+  }
+  const imageHeader = new FITSHeader(cards);
+  validateFITSHeader(imageHeader, hduIndex);
+  return imageHeader;
 }
 
 /**
  * Decodes a tile compressed image (FITS Tiled Image Compression Convention).
  * Supports `ZCMPTYPE` `GZIP_1`, `GZIP_2` and `NOCOMPRESS`, and `ZQUANTIZ` absent,
- * `NONE`, `NO_DITHER` and `SUBTRACTIVE_DITHER_1`. All table values are checked before use.
+ * `NONE` (lossless), `NO_DITHER` and `SUBTRACTIVE_DITHER_1`. `SUBTRACTIVE_DITHER_1` requires
+ * `ZDITHER0` (an integer from 1 to 10000). All table values are checked before use.
  * @param tableBytes The main table bytes (NAXIS1 x NAXIS2).
  * @param heapBytes The heap bytes, starting at THEAP.
  * @param header The header of the BINTABLE HDU with `ZIMAGE = T`.
  * @param hduIndex Index of the HDU, used in error messages.
+ * @param maxPixels Largest pixel count of the image. Larger images throw before allocation.
  * @returns The image header and the image.
- * @throws Error when a value is not valid or not supported, or when a tile is damaged.
+ * @throws Error when a value is not valid or not supported, when a tile is damaged, or when the
+ * image is larger than `maxPixels` or than the compressed data allows.
  */
 export async function decodeCompressedImage(
   tableBytes: Uint8Array,
   heapBytes: Uint8Array,
   header: FITSHeader,
-  hduIndex: number = 0
+  hduIndex: number = 0,
+  maxPixels: number = DEFAULT_FITS_MAX_PIXELS
 ): Promise<{header: FITSHeader; image: FITSImage}> {
   const prefix = `FITS HDU ${hduIndex}`;
-  const imageHeader = mapFITSCompressedImageHeader(header, hduIndex);
+  let imageHeader = mapFITSCompressedImageHeader(header, hduIndex);
   const layout = readLayout(header, hduIndex);
-  const columns = readColumns(header, hduIndex);
+  const {columns, rowWidth: columnWidth} = readColumns(header, hduIndex);
   const rowLength = header.getNumber('NAXIS1') as number;
   const rowCount = header.getNumber('NAXIS2') as number;
   if (header.getNumber('BITPIX') !== 8 || header.getNumber('NAXIS') !== 2) {
     throw new Error(`${prefix}: a compressed image table needs BITPIX 8 and NAXIS 2`);
   }
-  const columnWidth = [...columns.values()].reduce(
-    (sum, column) => Math.max(sum, column.offset + getColumnWidth(column)),
-    0
-  );
   if (columnWidth !== rowLength) {
     throw new Error(
       `${prefix}: NAXIS1 ${rowLength} does not match the column widths ${columnWidth}`
@@ -259,6 +282,7 @@ export async function decodeCompressedImage(
   if (!Number.isSafeInteger(pixelCount * imageWordSize)) {
     throw new Error(`${prefix}: image size ${pixelCount} pixels is not valid`);
   }
+  checkFITSPixelCount(pixelCount, hduIndex, maxPixels);
 
   const dataColumn = getDescriptorColumn(columns, 'COMPRESSED_DATA', hduIndex);
   const fallbackColumn = getDescriptorColumn(columns, 'GZIP_COMPRESSED_DATA', hduIndex);
@@ -312,6 +336,32 @@ export async function decodeCompressedImage(
     sources.push({bytes, isFallback, expectedLength});
   }
 
+  // Rows can point at the same heap bytes. Bound the total output by the unique gzip input.
+  const gzipSources = sources.filter(
+    source => source.isFallback || layout.compression !== 'NOCOMPRESS'
+  );
+  const neededLength = gzipSources.reduce((sum, source) => sum + source.expectedLength, 0);
+  const uniqueLength = getUniqueByteCount(
+    gzipSources.map(source => source.bytes),
+    heapBytes
+  );
+  const allowedLength = uniqueLength * MAX_DEFLATE_RATIO + gzipSources.length * DEFLATE_SLACK;
+  if (neededLength > allowedLength) {
+    throw new Error(
+      `${prefix}: image needs ${neededLength} bytes, compressed data allows at most ${allowedLength}`
+    );
+  }
+
+  // An integer image with a ZBLANK column: map each tile's null value to one image BLANK.
+  const isIntegerImage = layout.bitpix > 0;
+  let imageBlank: number | undefined;
+  if (isIntegerImage && blankColumn && rowCount > 0) {
+    imageBlank = imageHeader.getNumber('BLANK') ?? readScalar(table, 0, blankColumn);
+    if (!imageHeader.has('BLANK')) {
+      imageHeader = new FITSHeader([...imageHeader.cards, {key: 'BLANK', value: imageBlank}]);
+    }
+  }
+
   let floatData: Float32Array | Float64Array | null = null;
   let rawBytes: Uint8Array | null = null;
   try {
@@ -340,6 +390,10 @@ export async function decodeCompressedImage(
     const tilePixelCount = expectedLength / wordSize;
 
     if (rawBytes) {
+      if (imageBlank !== undefined && blankColumn) {
+        const rowBlank = readScalar(table, row * rowLength, blankColumn);
+        replaceIntegerValue(tileView, wordSize, rowBlank, imageBlank);
+      }
       forEachTileRun(geometry, row, (imageStart, tileStart, length) => {
         rawBytes!.set(
           tileBytes.subarray(tileStart * wordSize, (tileStart + length) * wordSize),
@@ -379,7 +433,7 @@ export async function decodeCompressedImage(
   }
 
   if (rawBytes) {
-    const image = decodeFITSImage(rawBytes, imageHeader);
+    const image = decodeFITSImage(rawBytes, imageHeader, {hduIndex, maxPixels});
     return {header: imageHeader, image: {...image, compressed: true}};
   }
   return {
@@ -510,8 +564,15 @@ function hasColumn(header: FITSHeader, name: string): boolean {
   return false;
 }
 
-/** Reads and checks TFIELDS, TTYPEn and TFORMn. Returns the columns by upper case name. */
-function readColumns(header: FITSHeader, hduIndex: number): Map<string, Column> {
+/**
+ * Reads and checks TFIELDS, TTYPEn and TFORMn.
+ * Returns the columns by upper case name (the first column wins for a repeated name), and
+ * the sum of all column widths.
+ */
+function readColumns(
+  header: FITSHeader,
+  hduIndex: number
+): {columns: Map<string, Column>; rowWidth: number} {
   const prefix = `FITS HDU ${hduIndex}`;
   const fieldCount = header.getNumber('TFIELDS');
   if (!isCount(fieldCount) || (fieldCount as number) > 999) {
@@ -534,7 +595,7 @@ function readColumns(header: FITSHeader, hduIndex: number): Map<string, Column> 
       columns.set(name, column);
     }
   }
-  return columns;
+  return {columns, rowWidth: offset};
 }
 
 /** Parses TFORMn (FITS Standard 4.0, section 7.3.2). */
@@ -749,9 +810,57 @@ function unshuffleBytes(bytes: Uint8Array, size: number): Uint8Array {
   return result;
 }
 
+/** Returns the number of heap bytes that the ranges cover. Shared bytes count once. */
+function getUniqueByteCount(ranges: Uint8Array[], heap: Uint8Array): number {
+  const intervals = ranges
+    .filter(range => range.length > 0)
+    .map(range => [
+      range.byteOffset - heap.byteOffset,
+      range.byteOffset - heap.byteOffset + range.length
+    ])
+    .sort((left, right) => left[0] - right[0]);
+  let total = 0;
+  let end = -1;
+  for (const [start, stop] of intervals) {
+    if (start >= end) {
+      total += stop - start;
+      end = stop;
+    } else if (stop > end) {
+      total += stop - end;
+      end = stop;
+    }
+  }
+  return total;
+}
+
+/** Replaces the integer words equal to `from` with `to` in a big-endian tile. */
+function replaceIntegerValue(view: DataView, size: number, from: number, to: number): void {
+  if (from === to) {
+    return;
+  }
+  const count = view.byteLength / size;
+  for (let index = 0; index < count; index++) {
+    const at = index * size;
+    switch (size) {
+      case 1:
+        if (view.getUint8(at) === from) view.setUint8(at, to);
+        break;
+      case 2:
+        if (view.getInt16(at, false) === from) view.setInt16(at, to, false);
+        break;
+      case 4:
+        if (view.getInt32(at, false) === from) view.setInt32(at, to, false);
+        break;
+      default:
+        if (view.getBigInt64(at, false) === BigInt(from)) view.setBigInt64(at, BigInt(to), false);
+    }
+  }
+}
+
 /**
  * Decompresses gzip data to exactly `expectedLength` bytes.
- * Stops and throws as soon as the stream gives more bytes than expected.
+ * Writes the input in 16 KiB slices and reads the output while it writes, so little output
+ * is held before the length check. Stops and throws as soon as the output is too long.
  * @param label Start of error messages, naming the HDU and the row.
  */
 async function gunzipExact(
@@ -760,10 +869,17 @@ async function gunzipExact(
   label: string
 ): Promise<Uint8Array> {
   const result = new Uint8Array(expectedLength);
-  const stream = new Blob([bytes as Uint8Array<ArrayBuffer>])
-    .stream()
-    .pipeThrough(new DecompressionStream('gzip'));
-  const reader = stream.getReader();
+  const stream = new DecompressionStream('gzip');
+  const writer = stream.writable.getWriter();
+  const reader = stream.readable.getReader();
+  const writing = (async () => {
+    for (let start = 0; start < bytes.length; start += GUNZIP_SLICE_SIZE) {
+      await writer.write(bytes.slice(start, start + GUNZIP_SLICE_SIZE));
+    }
+    await writer.close();
+  })();
+  // Errors of the write side also reach the read side. Do not leave this promise unhandled.
+  writing.catch(() => {});
   let length = 0;
   let isTooLong = false;
   try {
