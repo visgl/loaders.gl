@@ -124,6 +124,11 @@ const sidebars = {
     },
     {
       type: 'category',
+      label: 'Space Science Formats',
+      items: ['space/suvi-sun']
+    },
+    {
+      type: 'category',
       label: 'Trace Formats',
       items: ['traces/chrome-trace']
     },

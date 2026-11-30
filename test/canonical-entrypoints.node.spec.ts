@@ -117,6 +117,7 @@ const canonicalEntrypoints: Record<string, string[]> = {
     '@loaders.gl/scene/usd'
   ],
   scientific: [
+    '@loaders.gl/scientific/fits',
     '@loaders.gl/scientific/netcdf',
     '@loaders.gl/scientific/npy',
     '@loaders.gl/scientific/nrrd',
