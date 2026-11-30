@@ -242,6 +242,9 @@
       "require": "./dist/terrain/api.cjs"
     }
   },
+  "browser": {
+    "lerc": "./src/lerc/libs/lerc/lerc-browser.mjs"
+  },
   "sideEffects": false,
   "files": [
     "src",
