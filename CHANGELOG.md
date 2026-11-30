@@ -14,7 +14,7 @@
 
 ### v5.0.2
 
-- Move eager Arrow helpers off the query entry point (#4650).
+- Move eager Arrow helpers off the query entry point (#4650). See the [5.0.1 to 5.0.2 import migration](docs/upgrade-guide.md#updating-from-501-to-502).
 - Read GDAL CRS metadata in GeoZarr and cache chunks across raster pans (#4656, #4651).
 - Read individual native GeoTIFF tiles or GeoZarr chunks with `readRasterTile` (#4648).
 - Reject nonpositive WMTS scale denominators (#4659).
