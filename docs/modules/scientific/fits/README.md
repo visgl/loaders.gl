@@ -74,6 +74,19 @@ Integers above 2^53 in headers lose precision. FITS complex values return as tex
 
 The function reads the matrix in this order: `CDi_j`, then `PCi_j` with `CDELTi`, then `CROTA2` or `CROTA`, then identity.
 
+A missing `CDi_j` key is 0. A missing or non-numeric `CDELTi` is 1.
+
+`CROTA2` (or `CROTA` when `CROTA2` is absent) uses the legacy definition with the CDELT ratio terms (Calabretta and Greisen 2002, section 6.1). The rotation angle is in degrees.
+
+| Matrix term | Value |
+| --- | --- |
+| `pc[0][0]` | `cos(CROTA2)` |
+| `pc[0][1]` | `-sin(CROTA2) x CDELT2 / CDELT1` |
+| `pc[1][0]` | `sin(CROTA2) x CDELT1 / CDELT2` |
+| `pc[1][1]` | `cos(CROTA2)` |
+
+When `CDELT1` or `CDELT2` is 0, the ratio terms use 1.
+
 ## Options
 
 | Option | Default | Meaning |

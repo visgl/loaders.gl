@@ -103,3 +103,84 @@ test('returns null without two axes or CTYPE1', () => {
   expect(getFITSWCS(headerOf([card('NAXIS', 0), card('CTYPE1', 'X')]))).toBeNull();
   expect(getFITSWCS(headerOf([card('NAXIS', 2)]))).toBeNull();
 });
+
+test('builds the legacy CROTA2 matrix with CDELT ratio terms', () => {
+  const header = headerOf([
+    card('NAXIS', 2),
+    card('CTYPE1', 'X'),
+    card('CTYPE2', 'Y'),
+    card('CDELT1', -2),
+    card('CDELT2', 1),
+    card('CROTA2', 30)
+  ]);
+  const wcs = getFITSWCS(header)!;
+  const cos = Math.cos(Math.PI / 6);
+  const sin = Math.sin(Math.PI / 6);
+  expect(wcs.cdelt).toEqual([-2, 1]);
+  expect(wcs.pc[0][0]).toBeCloseTo(cos, 12);
+  // -sin x CDELT2 / CDELT1 = -0.5 x 1 / -2 = 0.25
+  expect(wcs.pc[0][1]).toBeCloseTo(0.25, 12);
+  expect(wcs.pc[0][1]).toBeCloseTo(-sin * (1 / -2), 12);
+  // sin x CDELT1 / CDELT2 = 0.5 x -2 / 1 = -1
+  expect(wcs.pc[1][0]).toBeCloseTo(-1, 12);
+  expect(wcs.pc[1][1]).toBeCloseTo(cos, 12);
+});
+
+test('uses CROTA when CROTA2 is absent, and CROTA2 wins over CROTA', () => {
+  const base = [card('NAXIS', 2), card('CTYPE1', 'X'), card('CTYPE2', 'Y')];
+  const onlyCrota = getFITSWCS(headerOf([...base, card('CROTA', 90)]))!;
+  expect(onlyCrota.pc[0][1]).toBeCloseTo(-1, 12);
+  expect(onlyCrota.pc[1][0]).toBeCloseTo(1, 12);
+  const both = getFITSWCS(headerOf([...base, card('CROTA', 90), card('CROTA2', 0)]))!;
+  expect(both.pc).toEqual([
+    [1, -0],
+    [0, 1]
+  ]);
+});
+
+test('guards a CDELT of 0 in the CROTA2 ratio terms', () => {
+  const header = headerOf([
+    card('NAXIS', 2),
+    card('CTYPE1', 'X'),
+    card('CTYPE2', 'Y'),
+    card('CDELT1', 0),
+    card('CDELT2', 2),
+    card('CROTA2', 90)
+  ]);
+  const wcs = getFITSWCS(header)!;
+  for (const row of wcs.pc) {
+    for (const value of row) {
+      expect(Number.isFinite(value)).toBe(true);
+    }
+  }
+  expect(wcs.pc[0][1]).toBeCloseTo(-1, 12);
+  expect(wcs.pc[1][0]).toBeCloseTo(1, 12);
+});
+
+test('a partial CD matrix uses 0 for the missing keys', () => {
+  const header = headerOf([
+    card('NAXIS', 2),
+    card('CTYPE1', 'X'),
+    card('CTYPE2', 'Y'),
+    card('CD1_1', 0.5)
+  ]);
+  expect(getFITSWCS(header)!.pc).toEqual([
+    [0.5, 0],
+    [0, 0]
+  ]);
+});
+
+test('a CDELT that is not a number falls back to 1', () => {
+  const header = headerOf([
+    card('NAXIS', 2),
+    card('CTYPE1', 'X'),
+    card('CTYPE2', 'Y'),
+    card('CDELT1', 'abc'),
+    card('CDELT2', 3),
+    card('CROTA2', 90)
+  ]);
+  const wcs = getFITSWCS(header)!;
+  expect(wcs.cdelt).toEqual([1, 3]);
+  expect(wcs.pc[0][1]).toBeCloseTo(-3, 12);
+  expect(wcs.pc[1][0]).toBeCloseTo(1 / 3, 12);
+});
