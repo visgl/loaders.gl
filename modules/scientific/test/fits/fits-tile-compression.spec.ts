@@ -1,0 +1,294 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) vis.gl contributors
+import {test, expect} from 'vitest';
+import {FITSLoaderWithParser} from '../../src/fits-loader';
+import {getFITSRandomValues} from '../../src/fits/fits-tile-compression';
+import {
+  bigEndian,
+  buildCompressedImageHDU,
+  buildFITS,
+  card,
+  type CompressedImageOptions
+} from './fits-builder';
+
+const PRIMARY = {cards: [card('SIMPLE', true), card('BITPIX', 8), card('NAXIS', 0)]};
+const VALUES = new Float32Array([
+  1.234, 5.5, 7.01, -3.3, 0, 12.345, 9.99, 4.444, 100.1, 2.2, -8.75, 6.66
+]);
+
+/** Builds a FITS file with a primary HDU and one compressed image HDU. */
+async function buildFile(
+  options: Partial<CompressedImageOptions> = {},
+  patch?: (cards: string[]) => string[]
+) {
+  const hdu = await buildCompressedImageHDU({
+    width: 4,
+    height: 3,
+    values: VALUES,
+    cmp: 'GZIP_1',
+    ...options
+  });
+  return buildFITS([PRIMARY, {cards: patch ? patch(hdu.cards) : hdu.cards, data: hdu.data}]);
+}
+
+/** Replaces the card of one key. */
+function replaceCard(key: string, value: string | number | boolean) {
+  return (cards: string[]) =>
+    cards.map(text => (text.startsWith(key.padEnd(8, ' ')) ? card(key, value) : text));
+}
+
+test('FITS decodes GZIP_2 NO_DITHER tile compressed images', async () => {
+  const quantize = {mode: 'NO_DITHER' as const, scale: 0.01, zero: 5};
+  const result = await FITSLoaderWithParser.parse(await buildFile({cmp: 'GZIP_2', quantize}));
+  const hdu = result.hdus[1];
+  expect(hdu.type).toBe('image');
+  const image = hdu.image!;
+  expect(image.data).toBeInstanceOf(Float32Array);
+  expect(image.shape).toEqual([3, 4]);
+  expect(image.compressed).toBe(true);
+  expect(image.bitpix).toBe(-32);
+  VALUES.forEach((value, index) => {
+    const expected = Math.round((value - 5) / 0.01) * 0.01 + 5;
+    expect(image.data[index]).toBeCloseTo(expected, 4);
+  });
+  expect(hdu.header.get('XTENSION')).toBe('IMAGE');
+  expect(hdu.header.get('BITPIX')).toBe(-32);
+  expect(hdu.header.get('NAXIS')).toBe(2);
+  expect(hdu.header.get('NAXIS1')).toBe(4);
+  expect(hdu.header.get('NAXIS2')).toBe(3);
+  expect(hdu.header.get('CDELT1')).toBe(2.5);
+  expect(hdu.header.get('EXTNAME')).toBe('COMPRESSED_IMAGE');
+  for (const key of [
+    'TTYPE1',
+    'TFORM1',
+    'TFIELDS',
+    'ZIMAGE',
+    'ZBITPIX',
+    'ZTILE1',
+    'ZCMPTYPE',
+    'ZQUANTIZ'
+  ]) {
+    expect(hdu.header.has(key)).toBe(false);
+  }
+});
+
+test('FITS decodes GZIP_1 lossless float32 images exactly', async () => {
+  const image = (await FITSLoaderWithParser.parse(await buildFile({cmp: 'GZIP_1'}))).hdus[1].image!;
+  expect(Array.from(image.data as Float32Array)).toEqual(Array.from(VALUES));
+});
+
+test('FITS decodes GZIP_1 images with 1QB descriptors', async () => {
+  const file = await buildFile({cmp: 'GZIP_1', useQDescriptors: true});
+  const image = (await FITSLoaderWithParser.parse(file)).hdus[1].image!;
+  expect(Array.from(image.data as Float32Array)).toEqual(Array.from(VALUES));
+});
+
+test('FITS decodes NOCOMPRESS images exactly', async () => {
+  const image = (await FITSLoaderWithParser.parse(await buildFile({cmp: 'NOCOMPRESS'}))).hdus[1]
+    .image!;
+  expect(Array.from(image.data as Float32Array)).toEqual(Array.from(VALUES));
+});
+
+test('FITS decodes the quantized null value as NaN', async () => {
+  const quantize = {mode: 'NO_DITHER' as const, scale: 0.01, zero: 5};
+  const file = await buildFile({cmp: 'GZIP_2', quantize, nulls: [6]});
+  const image = (await FITSLoaderWithParser.parse(file)).hdus[1].image!;
+  expect(Number.isNaN(image.data[6])).toBe(true);
+  expect(Number.isNaN(image.data[5])).toBe(false);
+});
+
+test('FITS uses the ZBLANK keyword as the quantized null value', async () => {
+  const quantize = {mode: 'NO_DITHER' as const, scale: 0.01, zero: 5};
+  const file = await buildFile({cmp: 'GZIP_1', quantize, nulls: [2]}, cards => [
+    ...cards,
+    card('ZBLANK', -2147483647)
+  ]);
+  const image = (await FITSLoaderWithParser.parse(file)).hdus[1].image!;
+  expect(Number.isNaN(image.data[2])).toBe(true);
+});
+
+test('FITS removes SUBTRACTIVE_DITHER_1 dither', async () => {
+  const quantize = {mode: 'SUBTRACTIVE_DITHER_1' as const, scale: 0.5, zero: 1, dither0: 1};
+  const image = (await FITSLoaderWithParser.parse(await buildFile({cmp: 'GZIP_2', quantize})))
+    .hdus[1].image!;
+  VALUES.forEach((value, index) => {
+    expect(Math.abs(Number(image.data[index]) - value)).toBeLessThanOrEqual(0.25 + 1e-5);
+  });
+});
+
+test('FITS SUBTRACTIVE_DITHER_1 uses ZDITHER0 for the tile start', async () => {
+  const quantize = {mode: 'SUBTRACTIVE_DITHER_1' as const, scale: 0.5, zero: 1, dither0: 9999};
+  const image = (await FITSLoaderWithParser.parse(await buildFile({cmp: 'GZIP_1', quantize})))
+    .hdus[1].image!;
+  VALUES.forEach((value, index) => {
+    expect(Math.abs(Number(image.data[index]) - value)).toBeLessThanOrEqual(0.25 + 1e-5);
+  });
+});
+
+test('FITS random table matches the Park-Miller check value', () => {
+  const values = getFITSRandomValues();
+  expect(values.length).toBe(10000);
+  expect(Math.round(values[9999] * 2147483647)).toBe(1043618065);
+  expect(values[0]).toBeCloseTo(16807 / 2147483647, 15);
+});
+
+test('FITS reads GZIP_COMPRESSED_DATA when COMPRESSED_DATA is empty', async () => {
+  const quantize = {mode: 'NO_DITHER' as const, scale: 0.01, zero: 5};
+  const file = await buildFile({cmp: 'GZIP_2', quantize, fallbackRows: [1]});
+  const image = (await FITSLoaderWithParser.parse(file)).hdus[1].image!;
+  expect(Array.from((image.data as Float32Array).subarray(4, 8))).toEqual(
+    Array.from(VALUES.subarray(4, 8))
+  );
+  expect(image.data[0]).toBeCloseTo(Math.round((VALUES[0] - 5) / 0.01) * 0.01 + 5, 4);
+});
+
+test('FITS maps the header of a compressed HDU that is not selected', async () => {
+  const result = await FITSLoaderWithParser.parse(await buildFile(), {fits: {hdus: [0]}});
+  expect(result.hdus[1].type).toBe('image');
+  expect(result.hdus[1].image).toBeNull();
+  expect(result.hdus[1].header.get('NAXIS1')).toBe(4);
+});
+
+test('FITS rejects RICE_1', async () => {
+  await expect(FITSLoaderWithParser.parse(await buildFile({cmp: 'RICE_1'}))).rejects.toThrow(
+    /RICE_1 is not supported/
+  );
+});
+
+test('FITS rejects SUBTRACTIVE_DITHER_2', async () => {
+  const quantize = {mode: 'NO_DITHER' as const, scale: 0.01, zero: 5};
+  const file = await buildFile({quantize}, replaceCard('ZQUANTIZ', 'SUBTRACTIVE_DITHER_2'));
+  await expect(FITSLoaderWithParser.parse(file)).rejects.toThrow(
+    'FITS HDU 1: ZQUANTIZ SUBTRACTIVE_DITHER_2 is not supported'
+  );
+});
+
+test.each([
+  ['ZNAXIS', 0, /HDU 1: ZNAXIS 0 is not valid/],
+  ['ZNAXIS', 1000, /HDU 1: ZNAXIS 1000 is not valid/],
+  ['ZNAXIS1', -4, /HDU 1: ZNAXIS1 -4 is not valid/],
+  ['ZNAXIS1', 1.5, /HDU 1: ZNAXIS1 1.5 is not valid/],
+  ['ZTILE1', 0, /HDU 1: ZTILE1 0 is not valid/],
+  ['ZTILE2', 2, /HDU 1: tile count 2 does not match 3 table rows/],
+  ['ZBITPIX', 12, /HDU 1: ZBITPIX 12 is not valid/],
+  ['TFORM1', '1PJ', /HDU 1: TFORM1 1PJ is not supported/],
+  ['TFORM1', '2PB', /HDU 1: TFORM1 2PB is not supported/],
+  ['TFORM1', '1Z', /HDU 1: TFORM1 1Z is not valid/],
+  ['TFIELDS', 2, /HDU 1: TFIELDS 2 is not valid/],
+  ['NAXIS1', 7, /HDU 1: NAXIS1 7 does not match/],
+  ['ZDITHER0', 0, /HDU 1: ZDITHER0 0 is not valid/]
+])('FITS rejects %s %s', async (key, value, error) => {
+  const quantize = {mode: 'SUBTRACTIVE_DITHER_1' as const, scale: 0.5, zero: 1, dither0: 1};
+  const file = await buildFile(key === 'ZDITHER0' ? {quantize} : {}, replaceCard(key, value));
+  await expect(FITSLoaderWithParser.parse(file)).rejects.toThrow(error);
+});
+
+/** Builds a file and changes the bytes of its table. */
+async function buildPatchedFile(patch: (view: DataView, tableOffset: number) => void) {
+  const file = await buildFile({cmp: 'GZIP_1'});
+  // Primary header: 1 block. Compressed header: 1 block. Table starts after 2 blocks.
+  patch(new DataView(file), 2880 * 2);
+  return file;
+}
+
+test('FITS rejects a descriptor outside the heap', async () => {
+  const file = await buildPatchedFile((view, at) => view.setInt32(at + 4, 1_000_000, false));
+  await expect(FITSLoaderWithParser.parse(file)).rejects.toThrow(
+    /HDU 1: row 1 COMPRESSED_DATA descriptor .* is outside the heap/
+  );
+});
+
+test('FITS rejects a negative descriptor count', async () => {
+  const file = await buildPatchedFile((view, at) => view.setInt32(at, -1, false));
+  await expect(FITSLoaderWithParser.parse(file)).rejects.toThrow(/HDU 1: row 1 COMPRESSED_DATA/);
+});
+
+test('FITS rejects a tile with the wrong length', async () => {
+  const hdu = await buildCompressedImageHDU({width: 4, height: 3, values: VALUES, cmp: 'GZIP_1'});
+  const file = buildFITS([
+    PRIMARY,
+    {cards: replaceCard('ZNAXIS1', 3)(replaceCard('ZTILE1', 3)(hdu.cards)), data: hdu.data}
+  ]);
+  await expect(FITSLoaderWithParser.parse(file)).rejects.toThrow(
+    /HDU 1: row 1 decompresses to more than 12 bytes/
+  );
+});
+
+test('FITS rejects a NOCOMPRESS tile with the wrong length', async () => {
+  const hdu = await buildCompressedImageHDU({
+    width: 4,
+    height: 3,
+    values: VALUES,
+    cmp: 'NOCOMPRESS'
+  });
+  const file = buildFITS([
+    PRIMARY,
+    {cards: replaceCard('ZNAXIS1', 5)(replaceCard('ZTILE1', 5)(hdu.cards)), data: hdu.data}
+  ]);
+  await expect(FITSLoaderWithParser.parse(file)).rejects.toThrow(
+    /HDU 1: row 1 has 16 bytes, expected 20/
+  );
+});
+
+test('FITS rejects a tile that is not gzip data', async () => {
+  const hdu = await buildCompressedImageHDU({
+    width: 4,
+    height: 3,
+    values: VALUES,
+    cmp: 'NOCOMPRESS'
+  });
+  const file = buildFITS([
+    PRIMARY,
+    {cards: replaceCard('ZCMPTYPE', 'GZIP_1')(hdu.cards), data: hdu.data}
+  ]);
+  await expect(FITSLoaderWithParser.parse(file)).rejects.toThrow(/HDU 1: row 1/);
+});
+
+test('FITS places 2 x 2 tiles with smaller edge tiles in an int16 image', async () => {
+  // 3 x 3 image with 2 x 2 tiles: 4 tiles of 2x2, 1x2, 2x1 and 1x1 pixels.
+  const image = [
+    [1, 2, 3],
+    [4, 5, 6],
+    [7, 8, 9]
+  ];
+  const tiles = [[1, 2, 4, 5], [3, 6], [7, 8], [9]];
+  const heap = bigEndian('int16', tiles.flat());
+  const table = new Uint8Array(8 * tiles.length);
+  const view = new DataView(table.buffer);
+  let heapOffset = 0;
+  tiles.forEach((tile, row) => {
+    view.setInt32(row * 8, tile.length * 2, false);
+    view.setInt32(row * 8 + 4, heapOffset, false);
+    heapOffset += tile.length * 2;
+  });
+  const data = new Uint8Array(table.length + heap.length);
+  data.set(table);
+  data.set(heap, table.length);
+  const cards = [
+    card('XTENSION', 'BINTABLE'),
+    card('BITPIX', 8),
+    card('NAXIS', 2),
+    card('NAXIS1', 8),
+    card('NAXIS2', 4),
+    card('PCOUNT', heap.length),
+    card('GCOUNT', 1),
+    card('TFIELDS', 1),
+    card('TTYPE1', 'COMPRESSED_DATA'),
+    card('TFORM1', '1PB'),
+    card('ZIMAGE', true),
+    card('ZCMPTYPE', 'NOCOMPRESS'),
+    card('ZBITPIX', 16),
+    card('ZNAXIS', 2),
+    card('ZNAXIS1', 3),
+    card('ZNAXIS2', 3),
+    card('ZTILE1', 2),
+    card('ZTILE2', 2),
+    card('BZERO', 10)
+  ];
+  const result = await FITSLoaderWithParser.parse(buildFITS([PRIMARY, {cards, data}]));
+  const decoded = result.hdus[1].image!;
+  expect(decoded.shape).toEqual([3, 3]);
+  expect(decoded.bitpix).toBe(16);
+  expect(decoded.compressed).toBe(true);
+  expect(Array.from(decoded.data as Int16Array)).toEqual(image.flat().map(value => value + 10));
+});

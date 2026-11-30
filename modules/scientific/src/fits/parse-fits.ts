@@ -4,6 +4,11 @@
 import type {LoaderOptions} from '@loaders.gl/core/loader-utils';
 import {parseFITSHeader, type FITSHeader} from './fits-header';
 import {decodeFITSImage, getFITSDataSize, validateFITSHeader, type FITSImage} from './fits-image';
+import {
+  decodeCompressedImage,
+  mapFITSCompressedImageHeader,
+  splitFITSBinaryTable
+} from './fits-tile-compression';
 
 /** Size of one FITS block in bytes. */
 const BLOCK_SIZE = 2880;
@@ -58,7 +63,8 @@ export async function parseFITS(
     if (index > 0 && isPadding(bytes, offset)) {
       break;
     }
-    const {header, dataOffset} = parseFITSHeader(bytes, offset);
+    const {header: hduHeader, dataOffset} = parseFITSHeader(bytes, offset);
+    let header = hduHeader;
     if (index === 0 && header.get('SIMPLE') !== true) {
       throw new Error('FITS file does not start with SIMPLE = T');
     }
@@ -76,11 +82,22 @@ export async function parseFITS(
 
     let image: FITSImage | null = null;
     const isSelected = !selected || selected.includes(index);
-    if (isSelected && (type === 'primary' || type === 'image') && size > 0) {
-      image = decodeFITSImage(bytes.subarray(dataOffset, dataOffset + size), header);
+    const dataBytes = bytes.subarray(dataOffset, dataOffset + size);
+    if (type === 'bintable' && header.get('ZIMAGE') === true) {
+      // A BINTABLE with ZIMAGE = T holds a tile compressed image.
+      if (isSelected) {
+        const {tableBytes, heapBytes} = splitFITSBinaryTable(dataBytes, header, index);
+        ({header, image} = await decodeCompressedImage(tableBytes, heapBytes, header, index));
+      } else {
+        header = mapFITSCompressedImageHeader(header, index);
+      }
+      hdus.push({index, type: 'image', header, image});
+    } else {
+      if (isSelected && (type === 'primary' || type === 'image') && size > 0) {
+        image = decodeFITSImage(dataBytes, header);
+      }
+      hdus.push({index, type, header, image});
     }
-    // A BINTABLE with ZIMAGE = T holds a tile compressed image. A later step decodes it here.
-    hdus.push({index, type, header, image});
 
     const nextOffset = dataOffset + Math.ceil(size / BLOCK_SIZE) * BLOCK_SIZE;
     if (nextOffset <= offset) {
