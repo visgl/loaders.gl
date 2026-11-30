@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Hand-written, trimmed WMS 1.1.1 capabilities. See ../../README.md. -->
+<WMT_MS_Capabilities version="1.1.1">
+  <Service><Name>OGC:WMS</Name><Title>Inherited SRS test service</Title></Service>
+  <Capability>
+    <Request><GetMap><Format>image/png</Format></GetMap></Request>
+    <Layer>
+      <Title>Root</Title>
+      <SRS>EPSG:4326</SRS>
+      <Layer>
+        <Name>space-separated</Name>
+        <Title>Space-separated SRS</Title>
+        <SRS>EPSG:4258 EPSG:3035</SRS>
+      </Layer>
+      <Layer>
+        <Name>repeated</Name>
+        <Title>Repeated SRS</Title>
+        <SRS>EPSG:4258</SRS>
+        <SRS>EPSG:3035</SRS>
+      </Layer>
+      <Layer>
+        <Name>newline-separated</Name>
+        <Title>Newline-separated SRS with a duplicate</Title>
+        <SRS>EPSG:4258
+          EPSG:3035 EPSG:4326</SRS>
+      </Layer>
+      <Layer>
+        <Name>empty</Name>
+        <Title>Empty and whitespace-only SRS</Title>
+        <SRS/>
+        <SRS> </SRS>
+      </Layer>
+    </Layer>
+  </Capability>
+</WMT_MS_Capabilities>
