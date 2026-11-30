@@ -50,6 +50,8 @@ See the [package source and license inventory](https://github.com/visgl/loaders.
 
 * [NRRD](https://loaders.gl/next/docs/modules/scientific/nrrd.md)
 
+* [FITS](https://loaders.gl/next/docs/modules/scientific/fits.md)
+
 * [VTK](https://loaders.gl/next/docs/modules/scientific/vtk.md)
 
 * [NumPy NPY](https://loaders.gl/next/docs/modules/scientific/formats/npy.md)
@@ -60,7 +62,7 @@ See the [package source and license inventory](https://github.com/visgl/loaders.
 
 ## Package exports[​](#package-exports "Direct link to Package exports")
 
-All exported subpaths (<!-- -->47<!-- -->)
+All exported subpaths (<!-- -->50<!-- -->)
 
 These are the package's public exports, including format entry points, parsers, writers, sources, and worker assets.
 
@@ -72,6 +74,9 @@ These are the package's public exports, including format entry points, parsers, 
 |                                                                                                                                       | `@loaders.gl/scientific/ais`                      |
 |                                                                                                                                       | `@loaders.gl/scientific/ais/bundled`              |
 |                                                                                                                                       | `@loaders.gl/scientific/ais/parser`               |
+|                                                                                                                                       | `@loaders.gl/scientific/fits`                     |
+|                                                                                                                                       | `@loaders.gl/scientific/fits/bundled`             |
+|                                                                                                                                       | `@loaders.gl/scientific/fits/parser`              |
 |                                                                                                                                       | `@loaders.gl/scientific/grib2`                    |
 |                                                                                                                                       | `@loaders.gl/scientific/gtfs`                     |
 |                                                                                                                                       | `@loaders.gl/scientific/gtfs-realtime`            |

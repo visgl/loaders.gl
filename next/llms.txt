@@ -671,6 +671,7 @@ Scientific array sources and parsers for NPY, NetCDF, Zarr, HDF5, GRIB2, and VTK
 - [🧪 AISLoader](https://loaders.gl/next/docs/modules/scientific/ais/api-reference/ais-loader.md): AISLoader reads AIS reports from !AIVDM and !AIVDO sentences and
 - [🧪 AIS (Automatic Identification System)](https://loaders.gl/next/docs/modules/scientific/ais/formats/ais.md): | Type | API |
 - [Bring a NumPy array into a typed JavaScript pipeline.](https://loaders.gl/next/docs/modules/scientific/api-reference/npy-loader.md): Read NumPy NPY arrays into typed JavaScript data while preserving dtype, order, and shape metadata.
+- [FITS — astronomy and solar images](https://loaders.gl/next/docs/modules/scientific/fits.md): Read FITS headers and images, including tile-compressed images.
 - [NumPy NPY](https://loaders.gl/next/docs/modules/scientific/formats/npy.md): Typed multidimensional NumPy arrays loaded as scientific data.
 - [GRIB2](https://loaders.gl/next/docs/modules/scientific/grib2.md): The @loaders.gl/scientific/grib2 subpath exports a parser and scientific-array source for a
 - [🧪 @loaders.gl/scientific/gtfs](https://loaders.gl/next/docs/modules/scientific/gtfs.md): Read GTFS Schedule ZIP feeds as typed CSV tables, stop points, and route shapes.
