@@ -1,0 +1,42 @@
+{
+  "private": true,
+  "name": "suvi-sun-deck-example",
+  "description": "The Sun today, from NOAA GOES SUVI FITS images",
+  "version": "0.0.0",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "start": "vite",
+    "build": "tsc && vite build",
+    "serve": "vite preview"
+  },
+  "dependencies": {
+    "@deck.gl-community/layers": "10.0.0-alpha.4",
+    "@deck.gl/core": "10.0.0-alpha.3",
+    "@deck.gl/extensions": "10.0.0-alpha.3",
+    "@deck.gl/geo-layers": "10.0.0-alpha.3",
+    "@deck.gl/layers": "10.0.0-alpha.3",
+    "@deck.gl/mesh-layers": "10.0.0-alpha.3",
+    "@deck.gl/react": "10.0.0-alpha.3",
+    "@loaders.gl/core": "workspace:*",
+    "@loaders.gl/scientific": "workspace:*",
+    "@luma.gl/core": "10.0.0",
+    "@luma.gl/engine": "10.0.0",
+    "@luma.gl/shaders": "10.0.0",
+    "apache-arrow": "^21.1.0",
+    "mapbox-gl": "npm:maplibre-gl@^6.16.0",
+    "maplibre-gl": "^6.16.0",
+    "react": "^19.2.5",
+    "react-dom": "^19.2.5",
+    "react-map-gl": "^8.1.3"
+  },
+  "devDependencies": {
+    "typescript": "^5.6.0",
+    "vite": "^8.3.5"
+  },
+  "keywords": [
+    "loaders.gl",
+    "FITS",
+    "SUVI"
+  ]
+}
