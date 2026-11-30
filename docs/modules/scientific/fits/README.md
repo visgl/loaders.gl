@@ -40,6 +40,8 @@ FITS is the standard file format for astronomy and solar images. A file holds on
 
 ## Load an image
 
+`FITSLoader` from `@loaders.gl/scientific/fits` is metadata only. The async `load` and `parse` functions load the parser on demand through `preload()`. To attach the parser yourself, import `FITSLoaderWithParser` from `@loaders.gl/scientific/fits/parser`, or `FITSLoader` from `@loaders.gl/scientific/fits/bundled`.
+
 ```typescript
 import {load} from '@loaders.gl/core';
 import {FITSLoader, getFITSWCS} from '@loaders.gl/scientific/fits';
@@ -64,9 +66,34 @@ console.log(getFITSWCS(hdu.header));
 | `header.cards` | All cards in file order, with comments |
 | `header.get(key)` | Typed value of a keyword |
 
+### Pixel array types
+
+The type of `image.data` comes from BITPIX, BSCALE and BZERO. Absent BSCALE is 1. Absent BZERO is 0.
+
+| BITPIX | BSCALE and BZERO | `image.data` |
+| --- | --- | --- |
+| 8 | absent, or BSCALE 1 and BZERO 0 | `Uint8Array` |
+| 16 | absent, or BSCALE 1 and BZERO 0 | `Int16Array` |
+| 16 | BSCALE 1 and BZERO 32768 | `Uint16Array` |
+| 32 | absent, or BSCALE 1 and BZERO 0 | `Int32Array` |
+| 64 | absent, or BSCALE 1 and BZERO 0 | `BigInt64Array` |
+| -32 | absent, or BSCALE 1 and BZERO 0 | `Float32Array` |
+| -64 | absent, or BSCALE 1 and BZERO 0 | `Float64Array` |
+| 8, 16 or -32 | other values | `Float32Array` with `value x BSCALE + BZERO` |
+| 32, 64 or -64 | other values | `Float64Array` with `value x BSCALE + BZERO` |
+| -32 or -64, tile-compressed and quantized | `ZSCALE` and `ZZERO` | `Float32Array` (-32) or `Float64Array` (-64) |
+
+BLANK applies to integer images only:
+
+- A scaled integer image (`Float32Array` or `Float64Array` output) has NaN for each BLANK pixel.
+- An unscaled integer image (`Uint8Array`, `Int16Array`, `Uint16Array`, `Int32Array` or `BigInt64Array`) keeps the BLANK value. The loader does not change it to NaN. Read `header.get('BLANK')` to find these pixels. For a `Uint16Array`, the BLANK pixels hold `BLANK + 32768`.
+- A float image ignores BLANK. NaN is the null value of float pixels.
+
 Pixels keep the FITS order. The first row of `data` is FITS row 1, which is the bottom of the image. Flip the rows if you draw the image top-down.
 
 Integers above 2^53 in headers lose precision. FITS complex values return as text.
+
+A card without the value indicator `= ` in columns 9 and 10 is a commentary card: COMMENT, HISTORY, a blank keyword, HIERARCH, or a CONTINUE that does not continue a long string. It stays in `header.cards` with `isCommentary: true` and its text in `value`. `header.get` and `header.has` skip it.
 
 ## World coordinates
 
@@ -92,14 +119,34 @@ When `CDELT1` or `CDELT2` is 0, the ratio terms use 1.
 | Option | Default | Meaning |
 | --- | --- | --- |
 | `fits.hdus` | all HDUs | HDU indexes to decode. The loader returns the headers of all HDUs. |
-| `fits.maxPixels` | `2 ** 28` | Largest pixel count of one image. Larger images throw before the loader allocates memory. |
+| `fits.maxPixels` | `2 ** 28` | Largest pixel count of one image. Larger images throw before the loader allocates memory. A value that is not a finite number of 0 or more throws an error. |
+
+## Tile-compressed images
+
+A BINTABLE HDU with `ZIMAGE = T` becomes an `image` HDU. The loader maps `ZBITPIX` to `BITPIX` and `ZNAXISn` to `NAXISn`, and removes the table and compression keywords from the header.
+
+- `GZIP_2` reverses the byte shuffle of each tile in the `COMPRESSED_DATA` column.
+- When a row of `COMPRESSED_DATA` is empty, the loader reads the `GZIP_COMPRESSED_DATA` column of that row. That column holds the lossless pixel values, gzip-compressed without the byte shuffle, also when `ZCMPTYPE` is `GZIP_2`.
+- An integer image with a `ZBLANK` column maps the null value of each tile to one image `BLANK`.
+
+### Memory
+
+The loader checks every tile length before it allocates the image. The table shows the peak memory of the decode in bytes per image pixel. Add the bytes of the input file and the decoded bytes of one tile (two copies for `GZIP_2`).
+
+| Image | Peak bytes per pixel |
+| --- | --- |
+| Lossless, unscaled (BITPIX 8, 16, 32, 64, -32, -64; also BITPIX 16 with BZERO 32768) | `abs(BITPIX) / 8`: the loader decodes the tiles into one buffer and returns a view of it |
+| Quantized float (BITPIX -32 or -64) | 4 (`Float32Array`) or 8 (`Float64Array`): the loader writes each tile straight into the output |
+| Lossless integer with BSCALE or BZERO (except BZERO 32768 on BITPIX 16) | `abs(BITPIX) / 8` for the decoded tiles, plus 4 (`Float32Array`, BITPIX 8 and 16) or 8 (`Float64Array`, BITPIX 32 and 64). For example, 6 bytes for BITPIX 16 and 12 bytes for BITPIX 32 |
+
+For example, a 1280 x 1280 SUVI image (quantized float32, one tile per row) needs about 6.6 MB for the output, plus the input file and less than 15 kB for one tile.
 
 ## Supported features and limits
 
 | Supported | Not supported |
 | --- | --- |
 | Primary and image HDUs; BITPIX 8, 16, 32, 64, -32, -64 | Random groups |
-| BZERO and BSCALE | HIERARCH keywords |
+| BZERO and BSCALE | HIERARCH keywords (kept in `header.cards`, but `get` and `has` skip them) |
 | Tile compression `ZCMPTYPE` GZIP_1, GZIP_2 and NOCOMPRESS | RICE_1, PLIO_1 and HCOMPRESS_1 |
 | Quantization none (`NONE`), NO_DITHER and SUBTRACTIVE_DITHER_1 (`ZDITHER0` required) | SUBTRACTIVE_DITHER_2 |
 | Headers of ASCII TABLE and BINTABLE HDUs | Data columns of ASCII TABLE and BINTABLE; `NULL_PIXEL_MASK`; `UNCOMPRESSED_DATA` column |
