@@ -28,7 +28,12 @@ export type FramePlayerOptions<Frame> = {
   delayMs?: number;
   /** Number of frames to load before play reaches them. Default 8. */
   prefetchCount?: number;
+  /** Called when play must stop because too many frames failed in a row. */
+  onStop?: () => void;
 };
+
+/** Largest number of frames in a row that can fail before play stops. */
+const MAX_FAILURES_IN_A_ROW = 5;
 
 /** State of `useFramePlayer`. */
 export type FramePlayerState<Frame> = {
@@ -40,13 +45,19 @@ export type FramePlayerState<Frame> = {
   frameError: string | null;
   /** Number of frames that failed and that play skipped. */
   skippedCount: number;
+  /** Why play stopped, when too many frames failed in a row. Clears when play starts again. */
+  stopMessage: string | null;
 };
 
 /**
  * Loads and shows the selected frame, and plays the frames.
  * - A frame that arrives after the user selected another frame is not shown.
- * - During play, a frame that fails is skipped. While paused, it gives `frameError`.
- * - A failed frame counts as settled, so it does not stop play.
+ * - During play, a frame that fails is skipped after the normal frame delay. While paused, it gives
+ *   `frameError`.
+ * - A failed frame counts as settled, so it does not block play.
+ * - When min(urls.length, 5) frames fail in a row, play stops: `onStop` is called and
+ *   `stopMessage` tells why. A frame that shows resets the count.
+ * - Prefetch starts only from a frame that shows, and skips URLs that failed.
  * A new `urls` array resets the state.
  */
 export function useFramePlayer<Frame>(options: FramePlayerOptions<Frame>): FramePlayerState<Frame> {
@@ -54,8 +65,15 @@ export function useFramePlayer<Frame>(options: FramePlayerOptions<Frame>): Frame
   const [shown, setShown] = useState<{url: string; frame: Frame} | null>(null);
   const [failure, setFailure] = useState<{url: string; message: string} | null>(null);
   const [skippedCount, setSkippedCount] = useState(0);
+  const [stopMessage, setStopMessage] = useState<string | null>(null);
   const playingRef = useRef(playing);
   playingRef.current = playing;
+  const onStopRef = useRef(options.onStop);
+  onStopRef.current = options.onStop;
+  /** Number of frames in a row that failed during play. */
+  const failuresInARow = useRef(0);
+  /** URLs that failed. Prefetch skips them. */
+  const failedUrls = useRef(new Set<string>());
   const url: string | undefined = urls[index];
 
   // Reset when the frame list changes.
@@ -63,7 +81,18 @@ export function useFramePlayer<Frame>(options: FramePlayerOptions<Frame>): Frame
     setShown(null);
     setFailure(null);
     setSkippedCount(0);
+    setStopMessage(null);
+    failuresInARow.current = 0;
+    failedUrls.current.clear();
   }, [urls]);
+
+  // A new play starts with a new count.
+  useEffect(() => {
+    if (playing) {
+      setStopMessage(null);
+      failuresInARow.current = 0;
+    }
+  }, [playing]);
 
   // Load the selected frame. Ignore a frame that arrives after the selection changed.
   useEffect(() => {
@@ -72,45 +101,65 @@ export function useFramePlayer<Frame>(options: FramePlayerOptions<Frame>): Frame
     cache.get(url).then(
       frame => {
         if (cancelled) return;
+        failuresInARow.current = 0;
+        failedUrls.current.delete(url);
         setShown({url, frame});
         setFailure(null);
       },
       (error: unknown) => {
         if (cancelled) return;
-        setFailure({url, message: error instanceof Error ? error.message : String(error)});
+        const message = error instanceof Error ? error.message : String(error);
+        failedUrls.current.add(url);
+        // The failed slot is now settled. Play steps on after the normal delay.
+        setFailure({url, message});
         if (playingRef.current && urls.length > 1) {
           setSkippedCount(count => count + 1);
-          setIndex(current => (current + 1) % urls.length);
+          failuresInARow.current++;
+          const limit = Math.min(urls.length, MAX_FAILURES_IN_A_ROW);
+          if (failuresInARow.current >= limit) {
+            setStopMessage(
+              `Play stopped: ${failuresInARow.current} frames in a row failed. Last error: ${message}`
+            );
+            failuresInARow.current = 0;
+            onStopRef.current?.();
+          }
         }
       }
     );
     return () => {
       cancelled = true;
     };
-  }, [cache, url, urls, setIndex]);
+  }, [cache, url, urls]);
 
-  const isSettled = Boolean(url) && (shown?.url === url || failure?.url === url);
+  const isShown = Boolean(url) && shown?.url === url;
+  const isSettled = isShown || (Boolean(url) && failure?.url === url);
 
   // Play: go to the next frame when the selected frame is settled.
   useEffect(() => {
     if (!playing || urls.length < 2) return;
-    const nextUrls: string[] = [];
-    for (let step = 1; step <= prefetchCount; step++) {
-      nextUrls.push(urls[(index + step) % urls.length]);
+    if (isShown) {
+      const nextUrls: string[] = [];
+      for (let step = 1; step <= prefetchCount; step++) {
+        const nextUrl = urls[(index + step) % urls.length];
+        if (!failedUrls.current.has(nextUrl)) {
+          nextUrls.push(nextUrl);
+        }
+      }
+      cache.prefetch(nextUrls);
     }
-    cache.prefetch(nextUrls);
     if (!isSettled) return;
     const timeout = globalThis.setTimeout(
       () => setIndex(current => (current + 1) % urls.length),
       delayMs
     );
     return () => globalThis.clearTimeout(timeout);
-  }, [cache, delayMs, index, isSettled, playing, prefetchCount, setIndex, urls]);
+  }, [cache, delayMs, index, isSettled, isShown, playing, prefetchCount, setIndex, urls]);
 
   return {
     shown,
     isSettled,
     frameError: failure && failure.url === url && !playing ? failure.message : null,
-    skippedCount
+    skippedCount,
+    stopMessage
   };
 }

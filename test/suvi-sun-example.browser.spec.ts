@@ -72,7 +72,7 @@ async function buildTestFrame(): Promise<ArrayBuffer> {
   ]);
 }
 
-test('the Sun today example shows a synthetic frame without NOAA', async () => {
+test('the SUVI example shows a synthetic frame without NOAA', async () => {
   const testFrame = await buildTestFrame();
   container = document.createElement('div');
   container.style.cssText = 'width: 640px; height: 480px';
@@ -127,4 +127,20 @@ test('the Sun today example shows a synthetic frame without NOAA', async () => {
   expect(container.textContent).toContain('The Sun, last 24 hours of data');
   expect(container.textContent).toContain('Shown: 2026-11-29 11:45 UTC to 2026-11-29 12:00 UTC');
   expect(container.textContent).not.toContain('YAW_FLIP');
+});
+
+test('with ?test and no frame, the example says that the test frame is missing', async () => {
+  const previousUrl = location.href;
+  history.replaceState(null, '', `${location.pathname}?test`);
+  try {
+    container = document.createElement('div');
+    document.body.append(container);
+    root = createRoot(container);
+    await act(async () => root!.render(React.createElement(App)));
+    await expect
+      .poll(() => container!.textContent)
+      .toContain('No test frame. Give a testFrame prop.');
+  } finally {
+    history.replaceState(null, '', previousUrl);
+  }
 });

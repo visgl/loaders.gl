@@ -1,7 +1,7 @@
 {
   "private": true,
   "name": "suvi-sun-deck-example",
-  "description": "The Sun today, from NOAA GOES SUVI FITS images",
+  "description": "The newest 24 hours of NOAA GOES-19 SUVI FITS images of the Sun",
   "version": "0.0.0",
   "license": "MIT",
   "type": "module",

@@ -3,7 +3,7 @@
 // Copyright (c) vis.gl contributors
 
 import {afterAll, afterEach, beforeAll, expect, test, vi} from 'vitest';
-import React, {act, useState} from 'react';
+import React, {act, useEffect, useState} from 'react';
 import {createRoot, type Root} from 'react-dom/client';
 import {FrameCache} from '../../../examples/website/suvi-sun/src/frame-cache';
 import {
@@ -19,6 +19,7 @@ afterAll(() => vi.unstubAllGlobals());
 type Snapshot = FramePlayerState<string> & {
   index: number;
   setIndex: (index: number) => void;
+  playing: boolean;
 };
 
 /** Props of the test component. */
@@ -33,15 +34,18 @@ type HarnessProps = {
 /** Renders the hook and reports each state. */
 function Harness(props: HarnessProps) {
   const [index, setIndex] = useState(props.initialIndex ?? 0);
+  const [playing, setPlaying] = useState(props.playing);
+  useEffect(() => setPlaying(props.playing), [props.playing]);
   const state = useFramePlayer({
     cache: props.cache,
     urls: props.urls,
     index,
     setIndex,
-    playing: props.playing,
-    delayMs: 5
+    playing,
+    delayMs: 5,
+    onStop: () => setPlaying(false)
   });
-  props.onRender({...state, index, setIndex});
+  props.onRender({...state, index, setIndex, playing});
   return null;
 }
 
@@ -112,7 +116,7 @@ test('a failed frame shows an error, which clears when a frame shows', async () 
     if (url === 'b') throw new Error('HTTP 500');
     return `frame ${url}`;
   });
-  const harness = await mount({cache, urls: URLS_AB, playing: false, initialIndex: 1});
+  const harness = await mount({cache, urls: URLS_ABC, playing: false, initialIndex: 1});
   await expect.poll(() => harness.latest().frameError).toBe('HTTP 500');
   // The failed slot is settled, so it does not block play.
   expect(harness.latest().isSettled).toBe(true);
@@ -122,12 +126,56 @@ test('a failed frame shows an error, which clears when a frame shows', async () 
   await expect.poll(() => harness.latest().shown?.url).toBe('a');
   expect(harness.latest().frameError).toBeNull();
 
-  // Play from the failed slot goes on to the next slot.
+  // Select the failed slot again. "a" stays on the screen.
   await act(async () => harness.latest().setIndex(1));
+  await expect.poll(() => harness.latest().frameError).toBe('HTTP 500');
+  expect(harness.history.some(snapshot => snapshot.shown?.url === 'c')).toBe(false);
+
+  // Only play past the failed slot "b" can show "c".
   await harness.rerender({playing: true});
   await expect
-    .poll(() => harness.history.filter(snapshot => snapshot.shown?.url === 'a').length > 1, {
-      timeout: 2000
-    })
+    .poll(() => harness.history.some(snapshot => snapshot.shown?.url === 'c'), {timeout: 2000})
     .toBe(true);
+  const firstC = harness.history.findIndex(snapshot => snapshot.shown?.url === 'c');
+  expect(harness.history[firstC - 1].shown?.url).toBe('a');
+});
+
+test('play stops when frames fail in a row, and waits between failures', async () => {
+  const URLS = Array.from({length: 10}, (_, index) => `u${index}`);
+  const calls: Array<{url: string; time: number}> = [];
+  const cache = new FrameCache<string>(async url => {
+    calls.push({url, time: performance.now()});
+    throw new Error('HTTP 503');
+  });
+  const harness = await mount({cache, urls: URLS, playing: true});
+  await expect.poll(() => harness.latest().playing, {timeout: 2000}).toBe(false);
+  // Wait longer than some frame intervals: no more loads come.
+  await new Promise(resolve => setTimeout(resolve, 100));
+  expect(calls.length).toBeLessThanOrEqual(5);
+  expect(calls.length).toBe(5);
+  expect(harness.latest().stopMessage).toMatch(/5 frames in a row failed/);
+  expect(harness.latest().stopMessage).toMatch(/HTTP 503/);
+  // Each step after a failure waits the frame interval (5 ms).
+  for (let index = 1; index < calls.length; index++) {
+    expect(calls[index].time - calls[index - 1].time).toBeGreaterThanOrEqual(4);
+  }
+});
+
+test('the failure count resets when a frame shows', async () => {
+  const calls: string[] = [];
+  // Two of every three frames fail. Play must not stop.
+  const cache = new FrameCache<string>(async url => {
+    calls.push(url);
+    if (!url.endsWith('0') && !url.endsWith('3') && !url.endsWith('6')) {
+      throw new Error('HTTP 503');
+    }
+    return `frame ${url}`;
+  });
+  const URLS = Array.from({length: 9}, (_, index) => `u${index}`);
+  const harness = await mount({cache, urls: URLS, playing: true});
+  await expect
+    .poll(() => harness.history.some(snapshot => snapshot.shown?.url === 'u6'), {timeout: 3000})
+    .toBe(true);
+  expect(harness.latest().playing).toBe(true);
+  expect(harness.latest().stopMessage).toBeNull();
 });

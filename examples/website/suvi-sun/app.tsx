@@ -177,6 +177,9 @@ export default function App(props: AppProps = {}) {
       }));
       setSlots(testSlots);
       setIndex(Math.max(0, testSlots.length - 1));
+      if (testSlots.length === 0) {
+        setError('No test frame. Give a testFrame prop.');
+      }
       setListing(false);
       return;
     }
@@ -237,7 +240,8 @@ export default function App(props: AppProps = {}) {
     setIndex,
     playing,
     delayMs: PLAY_DELAY_MS,
-    prefetchCount: PREFETCH_COUNT
+    prefetchCount: PREFETCH_COUNT,
+    onStop: () => setPlaying(false)
   });
   const shownFrame = player.shown;
   const shown = useMemo(() => {
@@ -412,6 +416,7 @@ export default function App(props: AppProps = {}) {
           ))}
           {skippedNote ? <div style={noteStyle}>{skippedNote}</div> : null}
           {error ? <div style={errorStyle}>{error}</div> : null}
+          {player.stopMessage ? <div style={errorStyle}>{player.stopMessage}</div> : null}
           {frameError ? <div style={errorStyle}>{frameError}</div> : null}
 
           <p style={{margin: '12px 0 0', color: '#a39a90', fontSize: 11}}>
