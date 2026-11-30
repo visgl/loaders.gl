@@ -87,6 +87,9 @@ const NORTHING_FIRST_EPSG_CODES: ReadonlyMap<number, string> = new Map([
   [31469, 'DHDN / 3-degree Gauss-Kruger zone 5']
 ]);
 
+/** Projected CRSs that label northing X and easting Y (EPSG coordinate systems 4530 and 4531). */
+const NORTHING_ABBREVIATED_X_EPSG_CODES = new Set([2180, 31466, 31467, 31468, 31469]);
+
 /** The WMS 1.3.0 `CRS:` codes, which are the normalized form of the OGC CRS84, CRS83 and CRS27. */
 const WMS_CRS_CODES: ReadonlyMap<string, string> = new Map([
   ['OGC:CRS84', 'CRS:84'],
@@ -148,6 +151,21 @@ function getEPSGCode(crs: ServiceCRS | undefined): number | undefined {
   }
   const epsgMatch = /^EPSG:(\d+)$/.exec(normalizeServiceCRS(crs) || '');
   return epsgMatch ? Number(epsgMatch[1]) : undefined;
+}
+
+/**
+ * Interprets an X/Y abbreviation for CRSs where X denotes northing, not easting.
+ * Other labels and CRSs fall back to the caller's usual name handling.
+ */
+export function getServiceCRSAbbreviatedAxisOrder(
+  crs: ServiceCRS | undefined,
+  firstAxis: string
+): ServiceCRSAxisOrder | undefined {
+  const axisAbbreviation = firstAxis.toUpperCase();
+  if (axisAbbreviation !== 'X' && axisAbbreviation !== 'Y') return undefined;
+  const code = getEPSGCode(crs);
+  if (code === undefined || !NORTHING_ABBREVIATED_X_EPSG_CODES.has(code)) return undefined;
+  return axisAbbreviation === 'X' ? 'yx' : 'xy';
 }
 
 /** Returns whether two CRS identifiers refer to the same service coordinate system. */

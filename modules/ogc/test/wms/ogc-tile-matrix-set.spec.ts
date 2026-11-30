@@ -388,16 +388,16 @@ test('OGCAPITilesSource requests tiles by configured matrix identifier', async (
   expect(requestedUrls).toEqual([tileMatrixSetUrl, `${landingPageUrl}/tiles/coarse/2/1?z=0`]);
 });
 
-test.each([
-  undefined,
-  0
-])('keeps incomplete or invalid tile heights out of geometry: %s', tileHeight => {
-  const document = structuredClone(WEB_MERCATOR_QUAD);
-  document.tileMatrices[0].tileHeight = tileHeight;
-  const grid = convertOGCTileMatrixSetToTileGrid(document);
-  expect(grid.tileMatrixSet).toBeUndefined();
-  expect(grid.matrices?.[0].tileSize).toEqual(tileHeight === undefined ? undefined : [256, 0]);
-});
+test.each([undefined, 0])(
+  'keeps incomplete or invalid tile heights out of geometry: %s',
+  tileHeight => {
+    const document = structuredClone(WEB_MERCATOR_QUAD);
+    document.tileMatrices[0].tileHeight = tileHeight;
+    const grid = convertOGCTileMatrixSetToTileGrid(document);
+    expect(grid.tileMatrixSet).toBeUndefined();
+    expect(grid.matrices?.[0].tileSize).toEqual(tileHeight === undefined ? undefined : [256, 0]);
+  }
+);
 
 test('preserves coalesced rows in normalized geometry', () => {
   const document = structuredClone(WEB_MERCATOR_QUAD);
@@ -409,16 +409,14 @@ test('preserves coalesced rows in normalized geometry', () => {
   expect(convertOGCTileMatrixSetToTileGrid(document).tileMatrixSet).toBeDefined();
 });
 
-test.each([
-  0,
-  -1,
-  Number.NaN,
-  Number.POSITIVE_INFINITY
-])('rejects invalid cellSize %s instead of falling back to scale', cellSize => {
-  const document = structuredClone(WEB_MERCATOR_QUAD);
-  document.tileMatrices[0].cellSize = cellSize;
-  expect(() => convertOGCTileMatrixSetToTileGrid(document)).toThrow('cellSize');
-});
+test.each([0, -1, Number.NaN, Number.POSITIVE_INFINITY])(
+  'rejects invalid cellSize %s instead of falling back to scale',
+  cellSize => {
+    const document = structuredClone(WEB_MERCATOR_QUAD);
+    document.tileMatrices[0].cellSize = cellSize;
+    expect(() => convertOGCTileMatrixSetToTileGrid(document)).toThrow('cellSize');
+  }
+);
 
 test('rejects duplicate matrix identifiers and unknown origin corners', () => {
   const document = structuredClone(WEB_MERCATOR_QUAD);
@@ -468,6 +466,43 @@ test.each([
     tileMatrices: [{id: '0', cellSize: 1, pointOfOrigin: point}]
   });
   expect(tileGrid.matrices?.[0].origin).toEqual(xy);
+});
+
+test('convertOGCTileMatrixSetToTileGrid interprets X/Y abbreviations in the declared CRS', () => {
+  const pointOfOrigin = [700000, 500000];
+  const tileMatrices = [{id: '0', cellSize: 1, pointOfOrigin}];
+  const poland = {
+    crs: 'http://www.opengis.net/def/crs/EPSG/0/2180',
+    orderedAxes: ['x', 'y'],
+    tileMatrices
+  };
+
+  expect(convertOGCTileMatrixSetToTileGrid(poland).matrices?.[0].origin).toEqual([500000, 700000]);
+  expect(
+    convertOGCTileMatrixSetToTileGrid({...poland, orderedAxes: ['y', 'x']}).matrices?.[0].origin
+  ).toEqual(pointOfOrigin);
+  expect(
+    convertOGCTileMatrixSetToTileGrid({...poland, orderedAxes: ['Easting', 'Northing']})
+      .matrices?.[0].origin
+  ).toEqual(pointOfOrigin);
+  expect(convertOGCTileMatrixSetToTileGrid(poland, {axisOrder: 'xy'}).matrices?.[0].origin).toEqual(
+    pointOfOrigin
+  );
+
+  // The Gauss-Kruger CRS likewise abbreviates northing X, including a versioned identifier.
+  expect(
+    convertOGCTileMatrixSetToTileGrid({...poland, crs: 'urn:ogc:def:crs:EPSG:9.9:31467'})
+      .matrices?.[0].origin
+  ).toEqual([500000, 700000]);
+
+  // EPSG:3035 instead abbreviates northing Y; the authority's first-axis order alone is not enough.
+  expect(
+    convertOGCTileMatrixSetToTileGrid({
+      crs: 'EPSG:3035',
+      orderedAxes: ['Y', 'X'],
+      tileMatrices
+    }).matrices?.[0].origin
+  ).toEqual([500000, 700000]);
 });
 
 test('convertOGCTileMatrixSetToTileGrid axisOrder overrides orderedAxes and the table', () => {
