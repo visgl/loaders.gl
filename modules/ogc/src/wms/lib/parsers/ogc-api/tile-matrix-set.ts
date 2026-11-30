@@ -166,8 +166,9 @@ const Y_FIRST_AXIS_NAME =
 /**
  * Returns the axis order of `pointOfOrigin`. Declared `orderedAxes` win: a first axis naming
  * latitude, northing or southing means the point is written Y first. X/Y abbreviations use the
- * CRS meaning when known. Without declared axes the shared service rule applies: `yx` for the built-in table of latitude-first and northing-first EPSG
- * CRSs, such as EPSG:4326, EPSG:4258 and EPSG:3035.
+ * CRS meaning when known. Without declared axes the shared service rule applies: `yx` for
+ * latitude-first and northing-first EPSG CRSs in the built-in table, such as EPSG:4326,
+ * EPSG:4258 and EPSG:3035.
  */
 function getAxisOrder(
   orderedAxes: string[] | undefined,

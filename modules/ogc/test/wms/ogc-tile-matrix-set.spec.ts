@@ -388,16 +388,16 @@ test('OGCAPITilesSource requests tiles by configured matrix identifier', async (
   expect(requestedUrls).toEqual([tileMatrixSetUrl, `${landingPageUrl}/tiles/coarse/2/1?z=0`]);
 });
 
-test.each([undefined, 0])(
-  'keeps incomplete or invalid tile heights out of geometry: %s',
-  tileHeight => {
-    const document = structuredClone(WEB_MERCATOR_QUAD);
-    document.tileMatrices[0].tileHeight = tileHeight;
-    const grid = convertOGCTileMatrixSetToTileGrid(document);
-    expect(grid.tileMatrixSet).toBeUndefined();
-    expect(grid.matrices?.[0].tileSize).toEqual(tileHeight === undefined ? undefined : [256, 0]);
-  }
-);
+test.each([
+  undefined,
+  0
+])('keeps incomplete or invalid tile heights out of geometry: %s', tileHeight => {
+  const document = structuredClone(WEB_MERCATOR_QUAD);
+  document.tileMatrices[0].tileHeight = tileHeight;
+  const grid = convertOGCTileMatrixSetToTileGrid(document);
+  expect(grid.tileMatrixSet).toBeUndefined();
+  expect(grid.matrices?.[0].tileSize).toEqual(tileHeight === undefined ? undefined : [256, 0]);
+});
 
 test('preserves coalesced rows in normalized geometry', () => {
   const document = structuredClone(WEB_MERCATOR_QUAD);
@@ -409,14 +409,16 @@ test('preserves coalesced rows in normalized geometry', () => {
   expect(convertOGCTileMatrixSetToTileGrid(document).tileMatrixSet).toBeDefined();
 });
 
-test.each([0, -1, Number.NaN, Number.POSITIVE_INFINITY])(
-  'rejects invalid cellSize %s instead of falling back to scale',
-  cellSize => {
-    const document = structuredClone(WEB_MERCATOR_QUAD);
-    document.tileMatrices[0].cellSize = cellSize;
-    expect(() => convertOGCTileMatrixSetToTileGrid(document)).toThrow('cellSize');
-  }
-);
+test.each([
+  0,
+  -1,
+  Number.NaN,
+  Number.POSITIVE_INFINITY
+])('rejects invalid cellSize %s instead of falling back to scale', cellSize => {
+  const document = structuredClone(WEB_MERCATOR_QUAD);
+  document.tileMatrices[0].cellSize = cellSize;
+  expect(() => convertOGCTileMatrixSetToTileGrid(document)).toThrow('cellSize');
+});
 
 test('rejects duplicate matrix identifiers and unknown origin corners', () => {
   const document = structuredClone(WEB_MERCATOR_QUAD);
