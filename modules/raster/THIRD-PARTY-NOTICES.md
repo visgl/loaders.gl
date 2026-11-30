@@ -4,7 +4,7 @@ Fabian Schindler and [geotiff.js contributors](https://github.com/geotiffjs/geot
 
 Terrain mesh reconstruction delegates to @math.gl/geospatial/terrain, which owns its MARTINI and Delatin dependencies. Michael Fogleman and Vladimir Agafonkin's Delatin is adapted in [src/terrain/lib/delatin](./src/terrain/lib/delatin); [full ISC terms](./third-party-licenses/delatin-LICENSE).
 
-HERE Europe B.V.'s quantized-mesh-decoder supplies [decode-quantized-mesh.ts](./src/terrain/lib/decode-quantized-mesh.ts), including full MIT terms. Esri's LERC supplies retained decoder code with its [Apache-2.0 license](./src/lerc/libs/lerc/LICENSE); the separately installed lerc package is another runtime integration.
+HERE Europe B.V.'s quantized-mesh-decoder supplies [decode-quantized-mesh.ts](./src/terrain/lib/decode-quantized-mesh.ts), including full MIT terms. Esri's LERC supplies retained decoder code with its [Apache-2.0 license](./src/lerc/libs/lerc/LICENSE); the browser decoder is adapted from LERC 4.2.0 as described in the [vendored decoder notes](./src/lerc/libs/lerc/README.md). The separately installed lerc package is used by Node.js.
 
 ## Scope and maintenance
 
