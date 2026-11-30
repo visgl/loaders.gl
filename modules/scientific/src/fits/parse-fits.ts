@@ -51,10 +51,13 @@ export async function parseFITS(
   let offset = 0;
 
   while (offset < bytes.length) {
-    if (isPadding(bytes, offset)) {
+    const index = hdus.length;
+    if (index === 0 && new TextDecoder().decode(bytes.subarray(0, 6)) !== 'SIMPLE') {
+      throw new Error('FITS file does not start with SIMPLE = T');
+    }
+    if (index > 0 && isPadding(bytes, offset)) {
       break;
     }
-    const index = hdus.length;
     const {header, dataOffset} = parseFITSHeader(bytes, offset);
     if (index === 0 && header.get('SIMPLE') !== true) {
       throw new Error('FITS file does not start with SIMPLE = T');
@@ -62,6 +65,9 @@ export async function parseFITS(
     validateFITSHeader(header, index);
     const type = getHDUType(header, index);
     const size = getFITSDataSize(header);
+    if (!Number.isSafeInteger(size)) {
+      throw new Error(`FITS HDU ${index}: data size ${size} is not valid`);
+    }
     if (dataOffset + size > bytes.length) {
       throw new Error(
         `FITS HDU ${index} is truncated: needs ${size} bytes, file has ${Math.max(0, bytes.length - dataOffset)}`

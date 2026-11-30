@@ -232,3 +232,30 @@ test('FITS ignores trailing zero or space blocks', async () => {
     expect(result.hdus.length).toBe(1);
   }
 });
+
+test('FITS rejects a data size that is not a safe integer', async () => {
+  const file = badHeaderFile([
+    card('BITPIX', 8),
+    card('NAXIS', 3),
+    card('NAXIS1', 0),
+    card('NAXIS2', '1e308'),
+    card('NAXIS3', '1e308')
+  ]);
+  await expect(FITSLoaderWithParser.parse(file)).rejects.toThrow(
+    /FITS HDU 0: data size NaN is not valid/
+  );
+});
+
+test('FITS rejects PCOUNT -1', async () => {
+  const file = badHeaderFile([card('BITPIX', 8), card('NAXIS', 0), card('PCOUNT', -1)]);
+  await expect(FITSLoaderWithParser.parse(file)).rejects.toThrow(/PCOUNT -1 is not valid/);
+});
+
+test('FITS rejects files of only zeros or spaces', async () => {
+  for (const fill of [0, 0x20]) {
+    const bytes = new Uint8Array(2880).fill(fill);
+    await expect(FITSLoaderWithParser.parse(bytes.buffer)).rejects.toThrow(
+      /does not start with SIMPLE/
+    );
+  }
+});
