@@ -127,7 +127,7 @@ A BINTABLE HDU with `ZIMAGE = T` becomes an `image` HDU. The loader maps `ZBITPI
 
 - `GZIP_2` reverses the byte shuffle of each tile in the `COMPRESSED_DATA` column.
 - When a row of `COMPRESSED_DATA` is empty, the loader reads the `GZIP_COMPRESSED_DATA` column of that row. That column holds the lossless pixel values, gzip-compressed without the byte shuffle, also when `ZCMPTYPE` is `GZIP_2`.
-- An integer image with a `ZBLANK` column maps the null value of each tile to one image `BLANK`.
+- An integer image with a `ZBLANK` column maps the null value of each tile to one image `BLANK`. When the tiles use different null values, the loader picks a `BLANK` that no valid sample uses.
 
 ### Memory
 

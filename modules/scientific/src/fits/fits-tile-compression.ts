@@ -370,19 +370,33 @@ export async function decodeCompressedImage(
     );
   }
 
-  // An integer image with a ZBLANK column: map each tile's null value to one image BLANK.
+  // An integer image with a ZBLANK column: each tile can use its own null value, but the
+  // image has one BLANK. When the tiles disagree, mark the null pixels while decoding, then
+  // choose a BLANK that no valid sample uses, so a valid sample never becomes a null.
   const isIntegerImage = layout.bitpix > 0;
-  let imageBlank: number | undefined;
+  let rowBlanks: number[] | null = null;
+  let nullMask: Uint8Array | null = null;
   if (isIntegerImage && blankColumn && rowCount > 0) {
     const headerBlank = imageHeader.get('BLANK');
     if (headerBlank !== undefined && !Number.isSafeInteger(headerBlank)) {
       throw new Error(`${prefix}: BLANK ${headerBlank} is not valid`);
     }
-    imageBlank =
-      (headerBlank as number | undefined) ??
-      readIntegerBlank(table, 0, blankColumn, prefix, rowLength);
-    if (!imageHeader.has('BLANK')) {
-      imageHeader = new FITSHeader([...imageHeader.cards, {key: 'BLANK', value: imageBlank}]);
+    rowBlanks = [];
+    for (let row = 0; row < rowCount; row++) {
+      rowBlanks.push(readIntegerBlank(table, row, blankColumn, prefix, rowLength));
+    }
+    const preferred = (headerBlank as number | undefined) ?? rowBlanks[0];
+    if (rowBlanks.every(value => value === preferred)) {
+      rowBlanks = null;
+      if (!imageHeader.has('BLANK')) {
+        imageHeader = new FITSHeader([...imageHeader.cards, {key: 'BLANK', value: preferred}]);
+      }
+    } else {
+      try {
+        nullMask = new Uint8Array(pixelCount);
+      } catch {
+        throw new Error(`${prefix}: image of ${pixelCount} pixels is too large`);
+      }
     }
   }
 
@@ -410,18 +424,16 @@ export async function decodeCompressedImage(
     if (!isFallback && layout.compression === 'GZIP_2') {
       tileBytes = unshuffleBytes(tileBytes, wordSize);
     }
-    if (rawBytes && imageBlank !== undefined && blankColumn) {
-      const rowBlank = readIntegerBlank(table, row, blankColumn, prefix, rowLength);
-      if (rowBlank !== imageBlank) {
-        // A NOCOMPRESS tile is a view of the input heap. Copy it so the input stays unchanged.
-        tileBytes = tileBytes === bytes ? bytes.slice() : tileBytes;
-        replaceIntegerValue(
-          new DataView(tileBytes.buffer, tileBytes.byteOffset, tileBytes.byteLength),
-          wordSize,
-          rowBlank,
-          imageBlank
-        );
-      }
+    if (rawBytes && rowBlanks && nullMask) {
+      const rowBlank = rowBlanks[row];
+      const view = new DataView(tileBytes.buffer, tileBytes.byteOffset, tileBytes.byteLength);
+      forEachTileRun(geometry, row, (imageStart, tileStart, length) => {
+        for (let index = 0; index < length; index++) {
+          if (readIntegerWord(view, tileStart + index, wordSize) === rowBlank) {
+            nullMask![imageStart + index] = 1;
+          }
+        }
+      });
     }
     const tileView = new DataView(tileBytes.buffer, tileBytes.byteOffset, tileBytes.byteLength);
 
@@ -470,6 +482,26 @@ export async function decodeCompressedImage(
         output[imageStart + index] = readValue(tileStart + index);
       }
     });
+  }
+
+  if (rawBytes && rowBlanks && nullMask) {
+    const blank = chooseIntegerBlank(rawBytes, nullMask, imageWordSize, layout.bitpix, [
+      ...(imageHeader.has('BLANK') ? [imageHeader.get('BLANK') as number] : []),
+      ...rowBlanks
+    ]);
+    if (blank === undefined) {
+      throw new Error(`${prefix}: no BLANK value is free of valid samples`);
+    }
+    const view = new DataView(rawBytes.buffer, rawBytes.byteOffset, rawBytes.byteLength);
+    for (let index = 0; index < pixelCount; index++) {
+      if (nullMask[index]) {
+        writeIntegerWord(view, index, imageWordSize, blank);
+      }
+    }
+    imageHeader = new FITSHeader([
+      ...imageHeader.cards.filter(card => card.key !== 'BLANK'),
+      {key: 'BLANK', value: blank}
+    ]);
   }
 
   if (rawBytes) {
@@ -960,26 +992,81 @@ function readIntegerBlank(
   return value;
 }
 
-/** Replaces the integer words equal to `from` with `to` in a big-endian tile. */
-function replaceIntegerValue(view: DataView, size: number, from: number, to: number): void {
-  const count = view.byteLength / size;
-  for (let index = 0; index < count; index++) {
-    const at = index * size;
-    switch (size) {
-      case 1:
-        if (view.getUint8(at) === from) view.setUint8(at, to);
-        break;
-      case 2:
-        if (view.getInt16(at, false) === from) view.setInt16(at, to, false);
-        break;
-      case 4:
-        if (view.getInt32(at, false) === from) view.setInt32(at, to, false);
-        break;
-      default:
-        if (view.getBigInt64(at, false) === BigInt(from)) view.setBigInt64(at, BigInt(to), false);
-    }
+/** Reads integer word `index` of a big-endian image or tile. BITPIX 8 is unsigned. */
+function readIntegerWord(view: DataView, index: number, size: number): number {
+  const at = index * size;
+  switch (size) {
+    case 1:
+      return view.getUint8(at);
+    case 2:
+      return view.getInt16(at, false);
+    case 4:
+      return view.getInt32(at, false);
+    default:
+      // A 64-bit value outside the safe range cannot equal a safe-integer BLANK.
+      return Number(view.getBigInt64(at, false));
   }
 }
+
+/** Writes integer word `index` of a big-endian image. */
+function writeIntegerWord(view: DataView, index: number, size: number, value: number): void {
+  const at = index * size;
+  switch (size) {
+    case 1:
+      view.setUint8(at, value);
+      break;
+    case 2:
+      view.setInt16(at, value, false);
+      break;
+    case 4:
+      view.setInt32(at, value, false);
+      break;
+    default:
+      view.setBigInt64(at, BigInt(value), false);
+  }
+}
+
+/**
+ * Returns a BLANK value that no valid (not null) sample of the image uses.
+ * Tries the `preferred` values in order, then the values from the low end of the BITPIX range.
+ * @returns undefined when every value of the range is a valid sample (BITPIX 8 only).
+ */
+function chooseIntegerBlank(
+  bytes: Uint8Array,
+  nullMask: Uint8Array,
+  size: number,
+  bitpix: number,
+  preferred: number[]
+): number | undefined {
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const used = new Set<number>();
+  for (let index = 0; index < nullMask.length; index++) {
+    if (!nullMask[index]) {
+      used.add(readIntegerWord(view, index, size));
+    }
+  }
+  const [min, max] = INTEGER_RANGES[bitpix];
+  for (const value of preferred) {
+    if (value >= min && value <= max && !used.has(value)) {
+      return value;
+    }
+  }
+  // At most used.size values are taken, so this loop ends after used.size + 1 steps.
+  for (let value = min; value <= max && value <= min + used.size; value++) {
+    if (!used.has(value)) {
+      return value;
+    }
+  }
+  return undefined;
+}
+
+/** The values a BLANK can take for each integer BITPIX. 64-bit is limited to safe integers. */
+const INTEGER_RANGES: Record<number, [number, number]> = {
+  8: [0, 255],
+  16: [-32768, 32767],
+  32: [-2147483648, 2147483647],
+  64: [Number.MIN_SAFE_INTEGER, Number.MAX_SAFE_INTEGER]
+};
 
 /**
  * Decompresses gzip data to exactly `expectedLength` bytes.

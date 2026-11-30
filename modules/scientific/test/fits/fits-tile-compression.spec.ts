@@ -408,11 +408,36 @@ test('FITS applies a ZBLANK column of an integer image per tile', async () => {
   const values = [1, -1, 3, 4, 5, -2, -1, 8, -3, 10, 11, 12];
   const file = await buildFile({cmp: 'GZIP_2', bitpix: 16, values, integerBlank: [-1, -2, -3]});
   const decoded = (await FITSLoaderWithParser.parse(file)).hdus[1];
-  expect(decoded.header.get('BLANK')).toBe(-1);
-  // Row 2 has ZBLANK -2 and row 3 has ZBLANK -3: those pixels become the image BLANK -1.
+  // Row 2 has a valid -1 (index 6), so -1 cannot be the image BLANK. Row 2's -2 is free.
+  expect(decoded.header.get('BLANK')).toBe(-2);
   expect(Array.from(decoded.image!.data as Int16Array)).toEqual([
-    1, -1, 3, 4, 5, -1, -1, 8, -1, 10, 11, 12
+    1, -2, 3, 4, 5, -2, -1, 8, -2, 10, 11, 12
   ]);
+});
+
+test('FITS keeps a valid sample that equals the ZBLANK of another tile', async () => {
+  // Row 1 has ZBLANK -1 and row 2 has ZBLANK -2. The -1 at index 6 is a valid sample of row 2.
+  const values = [1, -1, 3, 4, 5, -2, -1, 8, 9, 10, 11, 12];
+  const file = await buildFile({cmp: 'GZIP_2', bitpix: 16, values, integerBlank: [-1, -2, -2]});
+  const decoded = (await parseFITS(file)).hdus[1];
+  const blank = decoded.header.get('BLANK');
+  const data = Array.from(decoded.image!.data as Int16Array);
+  expect(data[6]).toBe(-1);
+  expect(blank).not.toBe(-1);
+  expect([1, 5].map(index => data[index])).toEqual([blank, blank]);
+  expect(data.filter(value => value === blank)).toHaveLength(2);
+
+  // With scaling, the nulls become NaN and the valid -1 stays a number.
+  const scaled = await buildFile(
+    {cmp: 'GZIP_2', bitpix: 16, values, integerBlank: [-1, -2, -2]},
+    cards => [...cards, card('BSCALE', 2), card('BZERO', 0)]
+  );
+  const image = (await parseFITS(scaled)).hdus[1].image!;
+  const scaledData = Array.from(image.data as ArrayLike<number>);
+  expect(scaledData[6]).toBe(-2);
+  expect(
+    scaledData.map((value, index) => (Number.isNaN(value) ? index : -1)).filter(i => i >= 0)
+  ).toEqual([1, 5]);
 });
 
 test.each([
@@ -449,7 +474,7 @@ test('FITS does not change the input bytes when it maps a ZBLANK column', async 
   const before = new Uint8Array(file).slice();
   const result = await parseFITS(file);
   expect(Array.from(result.hdus[1].image!.data as Int16Array)).toEqual([
-    1, -1, 3, 4, 5, -1, -1, 8, -1, 10, 11, 12
+    1, -2, 3, 4, 5, -2, -1, 8, -2, 10, 11, 12
   ]);
   expect(new Uint8Array(file)).toEqual(before);
 });

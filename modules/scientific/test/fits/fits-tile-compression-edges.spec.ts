@@ -304,10 +304,10 @@ test.each([
     Uint8Array,
     [1, 9, 3, 4, 5, 8, 9, 8, 7, 10, 11, 12],
     [9, 8, 7],
-    [1, 9, 3, 4, 5, 9, 9, 9, 9, 10, 11, 12]
+    [1, 8, 3, 4, 5, 8, 9, 8, 8, 10, 11, 12]
   ],
-  [32, Int32Array, INTEGERS, [-1, -2, -3], [1, -1, 3, 4, 5, -1, -1, 8, -1, 10, 11, 12]],
-  [64, BigInt64Array, INTEGERS, [-1, -2, -3], [1, -1, 3, 4, 5, -1, -1, 8, -1, 10, 11, 12]]
+  [32, Int32Array, INTEGERS, [-1, -2, -3], [1, -2, 3, 4, 5, -2, -1, 8, -2, 10, 11, 12]],
+  [64, BigInt64Array, INTEGERS, [-1, -2, -3], [1, -2, 3, 4, 5, -2, -1, 8, -2, 10, 11, 12]]
 ] as const)('FITS applies a ZBLANK column to a BITPIX %s image', async (bitpix, ArrayType, values, integerBlank, expected) => {
   const file = await buildFile({
     cmp: 'GZIP_2',
