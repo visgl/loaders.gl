@@ -1,0 +1,10 @@
+import {defineConfig} from 'vite';
+import {getWorkspaceSourceAliases} from '../../../scripts/workspace-package-aliases.js';
+
+export default defineConfig(async () => ({
+  resolve: {
+    extensions: ['.ts', '.tsx', '.mjs', '.js', '.jsx', '.json'],
+    alias: getWorkspaceSourceAliases('@loaders.gl', `${__dirname}/../../..`)
+  },
+  server: {open: true}
+}));

@@ -51,6 +51,7 @@ For parser access use the flat `@loaders.gl/scientific/npy` subpath.
 
 - [PDB](./pdb/README.md)
 - [NRRD](./nrrd/README.md)
+- [FITS](./fits/README.md)
 
 - [VTK](./vtk/README.md)
 

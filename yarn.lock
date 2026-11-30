@@ -27494,6 +27494,25 @@ __metadata:
   languageName: node
   linkType: hard
 
+"suvi-sun-deck-example@workspace:examples/website/suvi-sun":
+  version: 0.0.0-use.local
+  resolution: "suvi-sun-deck-example@workspace:examples/website/suvi-sun"
+  dependencies:
+    "@deck.gl/core": "npm:10.0.0-alpha.3"
+    "@deck.gl/layers": "npm:10.0.0-alpha.3"
+    "@deck.gl/react": "npm:10.0.0-alpha.3"
+    "@loaders.gl/core": "workspace:*"
+    "@loaders.gl/scientific": "workspace:*"
+    "@luma.gl/core": "npm:10.0.0"
+    "@luma.gl/engine": "npm:10.0.0"
+    "@luma.gl/shaders": "npm:10.0.0"
+    react: "npm:^19.2.5"
+    react-dom: "npm:^19.2.5"
+    typescript: "npm:^5.6.0"
+    vite: "npm:^8.3.5"
+  languageName: unknown
+  linkType: soft
+
 "svg-arc-to-cubic-bezier@npm:^3.2.0":
   version: 3.2.0
   resolution: "svg-arc-to-cubic-bezier@npm:3.2.0"

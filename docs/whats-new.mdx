@@ -33,6 +33,7 @@ for stable v4 migrations.
 - **Raster and scientific data.** [Raster](./modules/raster/README.md) supports range reads
   and terrain meshes. [Scientific](./modules/scientific/README.md) groups multidimensional
   arrays and VTK, NRRD, and PDB formats.
+- **FITS images.** [`FITSLoader`](./modules/scientific/fits/README.md) reads FITS headers and images, including GZIP tile-compressed images. `getFITSWCS` returns the linear world coordinate system of an image.
 - **GeoZarr pyramids.** [GeoZarrRasterSource](./modules/scientific/zarr/api-reference/geo-zarr-loader.md) opens xarray level groups, preserves CF CRS definitions, reads CF nodata with optional Zarr fill values, and selects native overviews by viewport.
   Pass `zarr.store` to read GeoZarr metadata and chunks through a custom Zarrita store.
   Zarr sources cache encoded chunks, and GeoZarr reuses decoded chunks across overlapping raster windows.
