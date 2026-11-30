@@ -1,0 +1,175 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) vis.gl contributors
+
+import type {FITSHeader} from './fits-header';
+
+/** Pixel array of a FITS image. */
+export type FITSImage = {
+  /** Axis lengths as `[NAXISn, ..., NAXIS1]`. The slowest axis comes first. */
+  shape: number[];
+  /** Pixels in FITS order. The first row is FITS row 1. */
+  data:
+    | Float32Array
+    | Float64Array
+    | Uint8Array
+    | Int16Array
+    | Uint16Array
+    | Int32Array
+    | BigInt64Array;
+  /** BITPIX value of the stored data. */
+  bitpix: number;
+  /** True when the pixels come from a tile compressed image. */
+  compressed: boolean;
+};
+
+/** Valid BITPIX values (FITS Standard 4.0, section 4.4.1.1). */
+const BITPIX_VALUES = [8, 16, 32, 64, -32, -64];
+
+/**
+ * Reads the axis lengths of a header as `[NAXISn, ..., NAXIS1]`.
+ * @param header An HDU header.
+ * @returns The shape. Empty when NAXIS is 0.
+ */
+export function getFITSShape(header: FITSHeader): number[] {
+  const axisCount = header.getNumber('NAXIS') ?? 0;
+  const shape: number[] = [];
+  for (let axis = axisCount; axis >= 1; axis--) {
+    shape.push(header.getNumber(`NAXIS${axis}`) ?? 0);
+  }
+  return shape;
+}
+
+/**
+ * Returns the size of the data of one HDU in bytes, before padding.
+ * The size is `|BITPIX|/8 x GCOUNT x (PCOUNT + NAXIS1 x ... x NAXISn)`.
+ * @param header An HDU header.
+ */
+export function getFITSDataSize(header: FITSHeader): number {
+  const axisCount = header.getNumber('NAXIS') ?? 0;
+  if (axisCount === 0) {
+    return 0;
+  }
+  const bitpix = Math.abs(header.getNumber('BITPIX') ?? 0);
+  const groupCount = header.getNumber('GCOUNT') ?? 1;
+  const parameterCount = header.getNumber('PCOUNT') ?? 0;
+  const pixelCount = getFITSShape(header).reduce((product, length) => product * length, 1);
+  return (bitpix / 8) * groupCount * (parameterCount + pixelCount);
+}
+
+/**
+ * Decodes the data of an uncompressed FITS image.
+ * Applies BSCALE, BZERO and BLANK as the FITS Standard describes.
+ * @param bytes The data bytes of the HDU, big-endian.
+ * @param header The header of the HDU.
+ * @returns The image.
+ * @throws Error when BITPIX is not valid or the bytes are too short.
+ */
+export function decodeFITSImage(bytes: Uint8Array, header: FITSHeader): FITSImage {
+  const bitpix = header.getNumber('BITPIX');
+  if (bitpix === undefined || !BITPIX_VALUES.includes(bitpix)) {
+    throw new Error(`FITS BITPIX ${bitpix} is not valid`);
+  }
+  const shape = getFITSShape(header);
+  const count = shape.reduce((product, length) => product * length, 1);
+  const size = Math.abs(bitpix) / 8;
+  if (bytes.length < count * size) {
+    throw new Error(`FITS image needs ${count * size} bytes, has ${bytes.length}`);
+  }
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const scale = header.getNumber('BSCALE') ?? 1;
+  const zero = header.getNumber('BZERO') ?? 0;
+  const blank = header.getNumber('BLANK');
+  const isScaled = scale !== 1 || zero !== 0;
+
+  if (bitpix === 16 && scale === 1 && zero === 32768) {
+    const data = new Uint16Array(count);
+    for (let index = 0; index < count; index++) {
+      data[index] = view.getInt16(index * 2, false) + 32768;
+    }
+    return {shape, data, bitpix, compressed: false};
+  }
+
+  if (!isScaled) {
+    return {
+      shape,
+      data: readRaw(view, bitpix, count),
+      bitpix,
+      compressed: false
+    };
+  }
+
+  const isIntegerType = bitpix > 0;
+  const data =
+    bitpix === 8 || bitpix === 16 || bitpix === -32
+      ? new Float32Array(count)
+      : new Float64Array(count);
+  for (let index = 0; index < count; index++) {
+    const raw = readSample(view, bitpix, index);
+    data[index] =
+      isIntegerType && blank !== undefined && Number(raw) === blank
+        ? NaN
+        : Number(raw) * scale + zero;
+  }
+  return {shape, data, bitpix, compressed: false};
+}
+
+/** Reads all samples without scaling. */
+function readRaw(view: DataView, bitpix: number, count: number): FITSImage['data'] {
+  switch (bitpix) {
+    case 8:
+      return new Uint8Array(view.buffer, view.byteOffset, count).slice();
+    case 16: {
+      const data = new Int16Array(count);
+      for (let index = 0; index < count; index++) {
+        data[index] = view.getInt16(index * 2, false);
+      }
+      return data;
+    }
+    case 32: {
+      const data = new Int32Array(count);
+      for (let index = 0; index < count; index++) {
+        data[index] = view.getInt32(index * 4, false);
+      }
+      return data;
+    }
+    case 64: {
+      const data = new BigInt64Array(count);
+      for (let index = 0; index < count; index++) {
+        data[index] = view.getBigInt64(index * 8, false);
+      }
+      return data;
+    }
+    case -32: {
+      const data = new Float32Array(count);
+      for (let index = 0; index < count; index++) {
+        data[index] = view.getFloat32(index * 4, false);
+      }
+      return data;
+    }
+    default: {
+      const data = new Float64Array(count);
+      for (let index = 0; index < count; index++) {
+        data[index] = view.getFloat64(index * 8, false);
+      }
+      return data;
+    }
+  }
+}
+
+/** Reads one sample as a number or bigint. */
+function readSample(view: DataView, bitpix: number, index: number): number | bigint {
+  switch (bitpix) {
+    case 8:
+      return view.getUint8(index);
+    case 16:
+      return view.getInt16(index * 2, false);
+    case 32:
+      return view.getInt32(index * 4, false);
+    case 64:
+      return view.getBigInt64(index * 8, false);
+    case -32:
+      return view.getFloat32(index * 4, false);
+    default:
+      return view.getFloat64(index * 8, false);
+  }
+}

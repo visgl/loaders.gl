@@ -1,0 +1,93 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) vis.gl contributors
+
+import type {LoaderOptions} from '@loaders.gl/core/loader-utils';
+import {parseFITSHeader, type FITSHeader} from './fits-header';
+import {decodeFITSImage, getFITSDataSize, type FITSImage} from './fits-image';
+
+/** Size of one FITS block in bytes. */
+const BLOCK_SIZE = 2880;
+
+/** One header and data unit of a FITS file. */
+export type FITSHDU = {
+  /** Position of the HDU in the file. The primary HDU is 0. */
+  index: number;
+  /** Kind of HDU. */
+  type: 'primary' | 'image' | 'bintable' | 'table';
+  /** The header of the HDU. */
+  header: FITSHeader;
+  /** The decoded image, or null when the HDU holds no image or was not selected. */
+  image: FITSImage | null;
+};
+
+/** All HDUs of a FITS file. */
+export type FITSData = {
+  /** HDUs in file order. */
+  hdus: FITSHDU[];
+};
+
+/** Options of the FITS loader. */
+export type FITSLoaderOptions = LoaderOptions & {
+  fits?: {
+    /** HDU indexes to decode. All headers are returned. Default: all HDUs. */
+    hdus?: number[];
+  };
+};
+
+/**
+ * Parses a FITS file into its HDUs.
+ * @param arrayBuffer File bytes.
+ * @param options Loader options.
+ * @returns The HDUs with headers and decoded images.
+ * @throws Error when the file is not FITS or the data of an HDU is truncated.
+ */
+export async function parseFITS(
+  arrayBuffer: ArrayBuffer,
+  options?: FITSLoaderOptions
+): Promise<FITSData> {
+  const bytes = new Uint8Array(arrayBuffer);
+  const selected = options?.fits?.hdus;
+  const hdus: FITSHDU[] = [];
+  let offset = 0;
+
+  while (offset < bytes.length) {
+    const index = hdus.length;
+    const {header, dataOffset} = parseFITSHeader(bytes, offset);
+    if (index === 0 && header.get('SIMPLE') !== true) {
+      throw new Error('FITS file does not start with SIMPLE = T');
+    }
+    const type = getHDUType(header, index);
+    const size = getFITSDataSize(header);
+    if (dataOffset + size > bytes.length) {
+      throw new Error(
+        `FITS HDU ${index} is truncated: needs ${size} bytes, file has ${Math.max(0, bytes.length - dataOffset)}`
+      );
+    }
+
+    let image: FITSImage | null = null;
+    const isSelected = !selected || selected.includes(index);
+    if (isSelected && (type === 'primary' || type === 'image') && size > 0) {
+      image = decodeFITSImage(bytes.subarray(dataOffset, dataOffset + size), header);
+    }
+    // A BINTABLE with ZIMAGE = T holds a tile compressed image. A later step decodes it here.
+    hdus.push({index, type, header, image});
+
+    offset = dataOffset + Math.ceil(size / BLOCK_SIZE) * BLOCK_SIZE;
+  }
+  return {hdus};
+}
+
+/** Finds the HDU type from XTENSION. */
+function getHDUType(header: FITSHeader, index: number): FITSHDU['type'] {
+  if (index === 0) {
+    return 'primary';
+  }
+  switch (header.getString('XTENSION')) {
+    case 'BINTABLE':
+      return 'bintable';
+    case 'TABLE':
+      return 'table';
+    default:
+      return 'image';
+  }
+}
