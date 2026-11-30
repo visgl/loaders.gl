@@ -6,12 +6,12 @@
 
 import {FITSHeader, type FITSCard} from './fits-header';
 import {
-  DEFAULT_FITS_MAX_PIXELS,
   checkFITSPixelCount,
   decodeFITSImage,
   validateFITSHeader,
   type FITSImage
 } from './fits-image';
+import {DEFAULT_FITS_MAX_PIXELS} from './fits-options';
 
 /** Number of values in the dither random table. */
 const RANDOM_COUNT = 10000;
@@ -76,6 +76,7 @@ const REMOVED_KEYS = new Set([
   'ZZERO',
   'ZBLANK'
 ]);
+/** Indexed keywords of the compressed table that the image header does not keep. */
 const REMOVED_KEY_PATTERN =
   /^(NAXIS\d+|ZNAXIS\d+|ZTILE\d+|ZNAME\d+|ZVAL\d+|T(TYPE|FORM|UNIT|NULL|SCAL|ZERO|DISP|DIM|DMIN|DMAX|LMIN|LMAX)\d+)$/;
 
@@ -109,6 +110,7 @@ type CompressedImageLayout = {
   dither0: number;
 };
 
+/** The dither random table, made on first use by `getFITSRandomValues`. */
 let randomValues: Float64Array | null = null;
 
 /**
@@ -292,8 +294,10 @@ export async function decodeCompressedImage(
   if (!dataColumn) {
     throw new Error(`${prefix}: compressed image table has no COMPRESSED_DATA column`);
   }
-  if (columns.has('NULL_PIXEL_MASK')) {
-    throw new Error(`${prefix}: column NULL_PIXEL_MASK is not supported`);
+  for (const name of ['NULL_PIXEL_MASK', 'UNCOMPRESSED_DATA']) {
+    if (columns.has(name)) {
+      throw new Error(`${prefix}: column ${name} is not supported`);
+    }
   }
   const scaleColumn = getScalarColumn(columns, 'ZSCALE', hduIndex);
   const zeroColumn = getScalarColumn(columns, 'ZZERO', hduIndex);
@@ -309,11 +313,22 @@ export async function decodeCompressedImage(
   const geometry = {axes: layout.axes, tiles: layout.tiles, tileCounts};
 
   // First pass: check every descriptor and tile length before any large allocation.
-  type TileSource = {bytes: Uint8Array; isFallback: boolean; expectedLength: number};
+  /** The checked input of one tile. */
+  type TileSource = {
+    /** Heap bytes of the tile. */
+    bytes: Uint8Array;
+    /** True when the bytes come from the GZIP_COMPRESSED_DATA column. */
+    isFallback: boolean;
+    /** Byte length of the tile after decompression. */
+    expectedLength: number;
+  };
   const sources: TileSource[] = [];
   for (let row = 0; row < rowCount; row++) {
     const rowOffset = row * rowLength;
-    const tilePixelCount = getTileDimensions(geometry, row).reduce((p, length) => p * length, 1);
+    const tilePixelCount = getTileDimensions(geometry, row).reduce(
+      (product, length) => product * length,
+      1
+    );
     let bytes = readDescriptor(table, rowOffset, dataColumn, heapBytes, row, hduIndex);
     let isFallback = false;
     if (bytes.length === 0 && fallbackColumn) {
@@ -409,7 +424,6 @@ export async function decodeCompressedImage(
       }
     }
     const tileView = new DataView(tileBytes.buffer, tileBytes.byteOffset, tileBytes.byteLength);
-    const tilePixelCount = expectedLength / wordSize;
 
     if (rawBytes) {
       forEachTileRun(geometry, row, (imageStart, tileStart, length) => {
@@ -421,14 +435,14 @@ export async function decodeCompressedImage(
       continue;
     }
 
-    const tileValues = new Float64Array(tilePixelCount);
+    // Write the values of the tile straight into the image: no per-tile value array.
+    let readValue: (index: number) => number;
     if (isFallback) {
-      for (let index = 0; index < tilePixelCount; index++) {
-        tileValues[index] =
-          wordSize === 4
-            ? tileView.getFloat32(index * 4, false)
-            : tileView.getFloat64(index * 8, false);
-      }
+      // GZIP_COMPRESSED_DATA holds the float values losslessly, with no byte shuffle.
+      readValue =
+        wordSize === 4
+          ? index => tileView.getFloat32(index * 4, false)
+          : index => tileView.getFloat64(index * 8, false);
     } else {
       const rowOffset = row * rowLength;
       const scale = scaleColumn
@@ -443,14 +457,29 @@ export async function decodeCompressedImage(
       if (!Number.isFinite(scale) || !Number.isFinite(zero)) {
         throw new Error(`${prefix}: row ${row + 1} ZSCALE or ZZERO is not valid`);
       }
-      dequantizeTile(tileView, tileValues, {scale, zero, nullValue, random}, row, layout.dither0);
+      readValue = createDequantizer(
+        tileView,
+        {scale, zero, nullValue, random},
+        row,
+        layout.dither0
+      );
     }
+    const output = floatData as Float32Array | Float64Array;
     forEachTileRun(geometry, row, (imageStart, tileStart, length) => {
-      floatData!.set(tileValues.subarray(tileStart, tileStart + length), imageStart);
+      for (let index = 0; index < length; index++) {
+        output[imageStart + index] = readValue(tileStart + index);
+      }
     });
   }
 
   if (rawBytes) {
+    const data = viewBigEndianImage(rawBytes, layout.bitpix, imageHeader);
+    if (data) {
+      return {
+        header: imageHeader,
+        image: {shape: [...layout.axes].reverse(), data, bitpix: layout.bitpix, compressed: true}
+      };
+    }
     const image = decodeFITSImage(rawBytes, imageHeader, {hduIndex, maxPixels});
     return {header: imageHeader, image: {...image, compressed: true}};
   }
@@ -466,7 +495,7 @@ export async function decodeCompressedImage(
 }
 
 /**
- * Converts the quantized integers of one tile to float values.
+ * Returns a function that converts the quantized integers of one tile to float values.
  *
  * NO_DITHER: `value = I x ZSCALE + ZZERO`.
  * SUBTRACTIVE_DITHER_1: `value = (I - R + 0.5) x ZSCALE + ZZERO`. R comes from the random
@@ -476,33 +505,95 @@ export async function decodeCompressedImage(
  * by 1 (back to 0 after 9999), and the table index starts again at
  * `floor(table[seed index] x 500)`.
  * A pixel with the null value becomes NaN.
+ * @param tileView The decompressed big-endian 32 bit integers of the tile.
+ * @param parameters Scale, zero, null value and the random table (null for NO_DITHER).
+ * @param row Table row of the tile, starting at 0.
+ * @param dither0 ZDITHER0.
+ * @returns A function from a tile pixel index to its value. With dither, call it for the
+ * pixel indexes 0, 1, 2 and so on, in order: the dither state moves one step on each call.
  */
-function dequantizeTile(
+function createDequantizer(
   tileView: DataView,
-  values: Float64Array,
   parameters: {scale: number; zero: number; nullValue: number; random: Float64Array | null},
   row: number,
   dither0: number
-): void {
+): (index: number) => number {
   const {scale, zero, nullValue, random} = parameters;
   if (!random) {
-    for (let index = 0; index < values.length; index++) {
+    return index => {
       const integer = tileView.getInt32(index * 4, false);
-      values[index] = integer === nullValue ? NaN : integer * scale + zero;
-    }
-    return;
+      return integer === nullValue ? NaN : integer * scale + zero;
+    };
   }
   let seedIndex = (row + dither0 - 1) % RANDOM_COUNT;
   let randomIndex = Math.floor(random[seedIndex] * 500);
-  for (let index = 0; index < values.length; index++) {
+  return index => {
     const integer = tileView.getInt32(index * 4, false);
     const offset = random[randomIndex];
-    values[index] = integer === nullValue ? NaN : (integer - offset + 0.5) * scale + zero;
     randomIndex++;
     if (randomIndex === RANDOM_COUNT) {
       seedIndex = (seedIndex + 1) % RANDOM_COUNT;
       randomIndex = Math.floor(random[seedIndex] * 500);
     }
+    return integer === nullValue ? NaN : (integer - offset + 0.5) * scale + zero;
+  };
+}
+
+/** True when this platform stores typed array values little-endian. */
+const IS_LITTLE_ENDIAN = new Uint8Array(new Uint16Array([1]).buffer)[0] === 1;
+
+/**
+ * Returns the image as a typed array view of `rawBytes`, without a second full copy.
+ * Swaps the bytes of each value in place to the platform order. For BITPIX 16 with
+ * BZERO 32768 and BSCALE 1, flips the sign bit in place and returns a Uint16Array.
+ * @param rawBytes Big-endian image bytes, owned by the decoder. The function changes them.
+ * @param bitpix BITPIX of the image.
+ * @param imageHeader The image header, for BSCALE and BZERO.
+ * @returns The view, or null when BSCALE or BZERO needs a float output.
+ */
+function viewBigEndianImage(
+  rawBytes: Uint8Array,
+  bitpix: number,
+  imageHeader: FITSHeader
+): FITSImage['data'] | null {
+  const scale = imageHeader.getNumber('BSCALE') ?? 1;
+  const zero = imageHeader.getNumber('BZERO') ?? 0;
+  const isUnsigned16 = bitpix === 16 && scale === 1 && zero === 32768;
+  if (!isUnsigned16 && (scale !== 1 || zero !== 0)) {
+    return null;
+  }
+  const wordSize = Math.abs(bitpix) / 8;
+  if (IS_LITTLE_ENDIAN && wordSize > 1) {
+    for (let start = 0; start < rawBytes.length; start += wordSize) {
+      for (let low = start, high = start + wordSize - 1; low < high; low++, high--) {
+        const byte = rawBytes[low];
+        rawBytes[low] = rawBytes[high];
+        rawBytes[high] = byte;
+      }
+    }
+  }
+  const {buffer, byteOffset} = rawBytes;
+  const count = rawBytes.length / wordSize;
+  if (isUnsigned16) {
+    const data = new Uint16Array(buffer, byteOffset, count);
+    for (let index = 0; index < count; index++) {
+      data[index] ^= 0x8000;
+    }
+    return data;
+  }
+  switch (bitpix) {
+    case 8:
+      return rawBytes;
+    case 16:
+      return new Int16Array(buffer, byteOffset, count);
+    case 32:
+      return new Int32Array(buffer, byteOffset, count);
+    case 64:
+      return new BigInt64Array(buffer, byteOffset, count);
+    case -32:
+      return new Float32Array(buffer, byteOffset, count);
+    default:
+      return new Float64Array(buffer, byteOffset, count);
   }
 }
 
@@ -575,7 +666,7 @@ function readLayout(header: FITSHeader, hduIndex: number): CompressedImageLayout
 function hasColumn(header: FITSHeader, name: string): boolean {
   const fieldCount = header.getNumber('TFIELDS') ?? 0;
   for (let field = 1; field <= Math.min(fieldCount, 999); field++) {
-    if (header.getString(`TTYPE${field}`)?.toUpperCase() === name) {
+    if (header.getString(`TTYPE${field}`)?.trim().toUpperCase() === name) {
       return true;
     }
   }
@@ -871,9 +962,6 @@ function readIntegerBlank(
 
 /** Replaces the integer words equal to `from` with `to` in a big-endian tile. */
 function replaceIntegerValue(view: DataView, size: number, from: number, to: number): void {
-  if (from === to) {
-    return;
-  }
   const count = view.byteLength / size;
   for (let index = 0; index < count; index++) {
     const at = index * size;

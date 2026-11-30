@@ -133,6 +133,7 @@ test('checkFITSPixelCount checks maxPixels', () => {
 test('getFITSDataSize and getFITSShape use the defaults of absent keywords', () => {
   expect(getFITSDataSize(headerOf({BITPIX: 16, NAXIS: 0}))).toBe(0);
   expect(getFITSDataSize(new FITSHeader([]))).toBe(0);
+  expect(getFITSDataSize(headerOf({NAXIS: 1, NAXIS1: 3}))).toBe(0);
   expect(getFITSDataSize(headerOf({BITPIX: -64, NAXIS: 2, NAXIS1: 3, NAXIS2: 2}))).toBe(48);
   expect(
     getFITSDataSize(headerOf({BITPIX: 8, NAXIS: 2, NAXIS1: 3, NAXIS2: 2, PCOUNT: 4, GCOUNT: 2}))

@@ -110,7 +110,7 @@ export type CompressedImageOptions = {
   /** ZCMPTYPE. Other strings are written as is, with GZIP_1 data. */
   cmp: 'GZIP_1' | 'GZIP_2' | 'NOCOMPRESS' | string;
   /** ZBITPIX of the image. Default -32. Quantization needs a float ZBITPIX. */
-  bitpix?: 16 | -32 | -64;
+  bitpix?: 8 | 16 | 32 | 64 | -32 | -64;
   /** Quantization of the float values. Absent: lossless tiles. */
   quantize?: {
     mode: 'NO_DITHER' | 'SUBTRACTIVE_DITHER_1';
@@ -169,7 +169,15 @@ export function makeTestRandomValues(): Float64Array {
   return values;
 }
 
-const BITPIX_TYPES = {16: 'int16', [-32]: 'float32', [-64]: 'float64'} as const;
+/** Big-endian value types of the ZBITPIX values that the builder writes. */
+const BITPIX_TYPES = {
+  8: 'int8',
+  16: 'int16',
+  32: 'int32',
+  64: 'int64',
+  [-32]: 'float32',
+  [-64]: 'float64'
+} as const;
 
 /**
  * Builds a tile compressed image HDU (a BINTABLE with ZIMAGE = T) with one tile per row.

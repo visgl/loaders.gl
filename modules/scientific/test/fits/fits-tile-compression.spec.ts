@@ -486,3 +486,63 @@ test.each([
     `fits.maxPixels ${maxPixels} is not valid`
   );
 });
+
+// Final review fixes
+
+test('FITS rejects an UNCOMPRESSED_DATA column', async () => {
+  const file = await buildFile(
+    {cmp: 'GZIP_1', fallbackRows: [1]},
+    replaceCard('TTYPE2', 'UNCOMPRESSED_DATA')
+  );
+  await expect(parseFITS(file)).rejects.toThrow(
+    'FITS HDU 1: column UNCOMPRESSED_DATA is not supported'
+  );
+});
+
+test('FITS finds a ZSCALE column with a padded TTYPE when ZQUANTIZ is absent', async () => {
+  const quantize = {mode: 'NO_DITHER' as const, scale: 0.01, zero: 5};
+  const file = await buildFile({cmp: 'GZIP_1', quantize}, cards =>
+    replaceCard('TTYPE2', "' ZSCALE'")(cards).filter(text => !text.startsWith('ZQUANTIZ'))
+  );
+  const image = (await parseFITS(file)).hdus[1].image!;
+  for (let index = 0; index < VALUES.length; index++) {
+    expect(image.data[index]).toBeCloseTo(Math.round((VALUES[index] - 5) / 0.01) * 0.01 + 5, 4);
+  }
+});
+
+test.each([
+  [8, Uint8Array, [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 127]],
+  [16, Int16Array, [1, -2, 3, -4, 5, -6, 7, -8, 9, -10, 11, -32768]],
+  [32, Int32Array, [1, -2, 3, -4, 5, -6, 7, -8, 9, -10, 11, -2147483648]]
+] as const)('FITS decodes a lossless BITPIX %s compressed image', async (bitpix, ArrayType, values) => {
+  for (const cmp of ['GZIP_1', 'GZIP_2', 'NOCOMPRESS']) {
+    const file = await buildFile({cmp, bitpix, values: values as unknown as number[]});
+    const before = new Uint8Array(file).slice();
+    const image = (await parseFITS(file)).hdus[1].image!;
+    expect(image.data).toBeInstanceOf(ArrayType);
+    expect(image.data.length).toBe(12);
+    expect(Array.from(image.data as ArrayLike<number>)).toEqual(values);
+    expect(image.compressed).toBe(true);
+    expect(new Uint8Array(file)).toEqual(before);
+  }
+});
+
+test('FITS applies BZERO 32768 and BSCALE to a compressed int16 image', async () => {
+  const values = [-32768, -1, 0, 1, 2, 3, 4, 5, 6, 7, 8, 32767];
+  const unsigned = await buildFile({cmp: 'GZIP_2', bitpix: 16, values}, cards => [
+    ...cards,
+    card('BZERO', 32768)
+  ]);
+  const unsignedImage = (await parseFITS(unsigned)).hdus[1].image!;
+  expect(unsignedImage.data).toBeInstanceOf(Uint16Array);
+  expect(Array.from(unsignedImage.data as Uint16Array)).toEqual(values.map(value => value + 32768));
+
+  const scaled = await buildFile({cmp: 'NOCOMPRESS', bitpix: 16, values}, cards => [
+    ...cards,
+    card('BSCALE', 2),
+    card('BZERO', 1)
+  ]);
+  const scaledImage = (await parseFITS(scaled)).hdus[1].image!;
+  expect(scaledImage.data).toBeInstanceOf(Float32Array);
+  expect(Array.from(scaledImage.data as Float32Array)).toEqual(values.map(value => value * 2 + 1));
+});

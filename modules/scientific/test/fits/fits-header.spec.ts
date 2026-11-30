@@ -192,3 +192,9 @@ test('a FITSHeader built from cards skips commentary cards in the look-up', () =
   expect(header.has('COMMENT')).toBe(false);
   expect(header.cards.length).toBe(3);
 });
+
+test('reads the comment of an unquoted value', () => {
+  const {header} = parseCards([card('SIMPLE', true), card('EXPTIME', 1.5, 'seconds')]);
+  expect(header.get('EXPTIME')).toBe(1.5);
+  expect(header.cards[1].comment).toBe('seconds');
+});

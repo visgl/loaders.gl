@@ -184,3 +184,18 @@ test('a CDELT that is not a number falls back to 1', () => {
   expect(wcs.pc[0][1]).toBeCloseTo(-3, 12);
   expect(wcs.pc[1][0]).toBeCloseTo(1 / 3, 12);
 });
+
+test('uses the identity matrix without CD, PC or CROTA keywords', () => {
+  const header = headerOf([card('NAXIS', 2), card('CTYPE1', 'X'), card('CDELT1', 4)]);
+  expect(getFITSWCS(header)).toEqual({
+    ctype: ['X', ''],
+    cunit: ['', ''],
+    crpix: [0, 0],
+    crval: [0, 0],
+    cdelt: [4, 1],
+    pc: [
+      [1, 0],
+      [0, 1]
+    ]
+  });
+});
