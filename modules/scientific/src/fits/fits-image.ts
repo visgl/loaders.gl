@@ -2,6 +2,9 @@
 // Copyright (c) vis.gl contributors
 
 import type {FITSHeader} from './fits-header';
+import {DEFAULT_FITS_MAX_PIXELS} from './fits-options';
+
+export {DEFAULT_FITS_MAX_PIXELS} from './fits-options';
 
 /** Pixel array of a FITS image. */
 export type FITSImage = {
@@ -21,9 +24,6 @@ export type FITSImage = {
   /** True when the pixels come from a tile compressed image. */
   compressed: boolean;
 };
-
-/** Default largest pixel count of one image: 2 ** 28 pixels. */
-export const DEFAULT_FITS_MAX_PIXELS = 2 ** 28;
 
 /** Options of `decodeFITSImage`. */
 export type FITSImageDecodeOptions = {

@@ -1,20 +1,16 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) vis.gl contributors
 
-import type {LoaderOptions} from '@loaders.gl/core/loader-utils';
 import {parseFITSHeader, type FITSHeader} from './fits-header';
-import {
-  DEFAULT_FITS_MAX_PIXELS,
-  decodeFITSImage,
-  getFITSDataSize,
-  validateFITSHeader,
-  type FITSImage
-} from './fits-image';
+import {decodeFITSImage, getFITSDataSize, validateFITSHeader, type FITSImage} from './fits-image';
 import {
   decodeCompressedImage,
   mapFITSCompressedImageHeader,
   splitFITSBinaryTable
 } from './fits-tile-compression';
+import {DEFAULT_FITS_MAX_PIXELS, type FITSLoaderOptions} from './fits-options';
+
+export type {FITSLoaderOptions} from './fits-options';
 
 /** Size of one FITS block in bytes. */
 const BLOCK_SIZE = 2880;
@@ -35,19 +31,6 @@ export type FITSHDU = {
 export type FITSData = {
   /** HDUs in file order. */
   hdus: FITSHDU[];
-};
-
-/** Options of the FITS loader. */
-export type FITSLoaderOptions = LoaderOptions & {
-  fits?: {
-    /** HDU indexes to decode. All headers are returned. Default: all HDUs. */
-    hdus?: number[];
-    /**
-     * Largest pixel count of one decoded image. Larger images throw before any allocation.
-     * Default: 2 ** 28 pixels.
-     */
-    maxPixels?: number;
-  };
 };
 
 /**

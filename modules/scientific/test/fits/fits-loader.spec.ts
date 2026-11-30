@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) vis.gl contributors
-import {test, expect} from 'vitest';
+import {test, expect, vi} from 'vitest';
+import {parse} from '@loaders.gl/core';
+import {log} from '@loaders.gl/core/loader-utils';
 import {FITSLoader} from '../../src/fits-loader-types';
 import {FITSLoaderWithParser} from '../../src/fits-loader';
 import {bigEndian, buildFITS, card} from './fits-builder';
@@ -257,5 +259,22 @@ test('FITS rejects files of only zeros or spaces', async () => {
     await expect(FITSLoaderWithParser.parse(bytes.buffer)).rejects.toThrow(
       /does not start with SIMPLE/
     );
+  }
+});
+
+test('FITS options validate without a "not recognized" warning', async () => {
+  expect(FITSLoader.options.fits).toEqual({hdus: undefined, maxPixels: 2 ** 28});
+  const level = log.level;
+  const warn = vi.spyOn(log, 'warn');
+  try {
+    log.level = 1;
+    const file = buildFITS([image3x2(8, new Uint8Array([1, 2, 3, 4, 5, 6]))]);
+    const result = await parse(file, FITSLoader, {fits: {hdus: [0], maxPixels: 100}});
+    expect(result.hdus[0].image).not.toBeNull();
+    const messages = warn.mock.calls.map(call => String(call[0]));
+    expect(messages.filter(message => message.includes('not recognized'))).toEqual([]);
+  } finally {
+    log.level = level;
+    warn.mockRestore();
   }
 });

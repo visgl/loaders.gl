@@ -4,9 +4,10 @@
 // @ts-ignore __VERSION__ is injected during compilation.
 const VERSION = typeof __VERSION__ !== 'undefined' ? __VERSION__ : 'latest';
 import type {Loader} from '@loaders.gl/core/loader-utils';
-import type {FITSData, FITSLoaderOptions} from './fits/parse-fits';
+import type {FITSData} from './fits/parse-fits';
+import {DEFAULT_FITS_MAX_PIXELS, type FITSLoaderOptions} from './fits/fits-options';
 
-export type {FITSLoaderOptions} from './fits/parse-fits';
+export type {FITSLoaderOptions} from './fits/fits-options';
 
 /** Loads the attached FITS parser on demand. */
 async function preload() {
@@ -27,7 +28,10 @@ export const FITSLoader = {
   dataType: null as unknown as FITSData,
   batchType: null as never,
   options: {
-    fits: {}
+    fits: {
+      hdus: undefined,
+      maxPixels: DEFAULT_FITS_MAX_PIXELS
+    }
   },
   preload
 } as const satisfies Loader<FITSData, never, FITSLoaderOptions>;
