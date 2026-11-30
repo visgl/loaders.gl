@@ -38,13 +38,17 @@ export type FITSImageDecodeOptions = {
  * @param pixelCount Number of pixels of the image.
  * @param hduIndex Index of the HDU, used in error messages.
  * @param maxPixels Largest pixel count.
- * @throws Error when the pixel count is larger than `maxPixels`.
+ * @throws Error when `maxPixels` is not a finite number >= 0, or when the pixel count is
+ * larger than `maxPixels`.
  */
 export function checkFITSPixelCount(
   pixelCount: number,
   hduIndex: number,
   maxPixels: number = DEFAULT_FITS_MAX_PIXELS
 ): void {
+  if (typeof maxPixels !== 'number' || !Number.isFinite(maxPixels) || maxPixels < 0) {
+    throw new Error(`FITS HDU ${hduIndex}: fits.maxPixels ${maxPixels} is not valid`);
+  }
   if (pixelCount > maxPixels) {
     throw new Error(
       `FITS HDU ${hduIndex}: image of ${pixelCount} pixels is larger than fits.maxPixels ${maxPixels}`

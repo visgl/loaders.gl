@@ -3,6 +3,7 @@
 import {test, expect} from 'vitest';
 import {FITSLoaderWithParser} from '../../src/fits-loader';
 import {getFITSRandomValues} from '../../src/fits/fits-tile-compression';
+import {parseFITS} from '../../src/fits/parse-fits';
 import {
   bigEndian,
   buildCompressedImageHDU,
@@ -433,4 +434,55 @@ test('FITS accepts a duplicate TTYPE in the last column', async () => {
   ]);
   const image = (await FITSLoaderWithParser.parse(file)).hdus[1].image!;
   expect(Number(image.data[0])).toBeCloseTo(Math.round((VALUES[0] - 5) / 0.01) * 0.01 + 5, 4);
+});
+
+// Fix round 2
+
+test('FITS does not change the input bytes when it maps a ZBLANK column', async () => {
+  const values = [1, -1, 3, 4, 5, -2, -1, 8, -3, 10, 11, 12];
+  const file = await buildFile({
+    cmp: 'NOCOMPRESS',
+    bitpix: 16,
+    values,
+    integerBlank: [-1, -2, -3]
+  });
+  const before = new Uint8Array(file).slice();
+  const result = await parseFITS(file);
+  expect(Array.from(result.hdus[1].image!.data as Int16Array)).toEqual([
+    1, -1, 3, 4, 5, -1, -1, 8, -1, 10, 11, 12
+  ]);
+  expect(new Uint8Array(file)).toEqual(before);
+});
+
+test('FITS rejects a ZBLANK column value that is not an integer', async () => {
+  const values = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
+  const file = await buildFile(
+    {cmp: 'GZIP_1', bitpix: 16, values, integerBlank: [-1, -2, -3]},
+    replaceCard('TFORM2', '1E')
+  );
+  // Rows are 12 bytes: an 8 byte descriptor, then the 4 byte ZBLANK field.
+  const view = new DataView(file);
+  [-1, 1.5, -3].forEach((value, row) => view.setFloat32(2880 * 2 + row * 12 + 8, value, false));
+  await expect(parseFITS(file)).rejects.toThrow('FITS HDU 1: row 2 ZBLANK 1.5 is not valid');
+});
+
+test('FITS rejects a ZBLANK keyword that is not an integer for an integer image', async () => {
+  const values = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
+  const file = await buildFile({cmp: 'GZIP_1', bitpix: 16, values}, cards => [
+    ...cards,
+    card('ZBLANK', 2.5)
+  ]);
+  await expect(parseFITS(file)).rejects.toThrow('FITS HDU 1: ZBLANK 2.5 is not valid');
+});
+
+test.each([
+  [-1],
+  [Number.NaN],
+  [Number.POSITIVE_INFINITY],
+  ['10' as unknown as number]
+])('FITS rejects fits.maxPixels %s', async maxPixels => {
+  const file = await buildFile();
+  await expect(parseFITS(file, {fits: {maxPixels}})).rejects.toThrow(
+    `fits.maxPixels ${maxPixels} is not valid`
+  );
 });

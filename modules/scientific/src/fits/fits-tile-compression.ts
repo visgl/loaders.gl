@@ -221,8 +221,11 @@ export function mapFITSCompressedImageHeader(header: FITSHeader, hduIndex: numbe
       cards.push(card);
     }
   }
-  const blank = header.getNumber('ZBLANK');
-  if (bitpix > 0 && blank !== undefined && !header.has('BLANK')) {
+  const blank = header.get('ZBLANK');
+  if (bitpix > 0 && blank !== undefined && !Number.isSafeInteger(blank)) {
+    throw new Error(`FITS HDU ${hduIndex}: ZBLANK ${blank} is not valid`);
+  }
+  if (bitpix > 0 && typeof blank === 'number' && !header.has('BLANK')) {
     cards.push({key: 'BLANK', value: blank});
   }
   const imageHeader = new FITSHeader(cards);
@@ -356,7 +359,13 @@ export async function decodeCompressedImage(
   const isIntegerImage = layout.bitpix > 0;
   let imageBlank: number | undefined;
   if (isIntegerImage && blankColumn && rowCount > 0) {
-    imageBlank = imageHeader.getNumber('BLANK') ?? readScalar(table, 0, blankColumn);
+    const headerBlank = imageHeader.get('BLANK');
+    if (headerBlank !== undefined && !Number.isSafeInteger(headerBlank)) {
+      throw new Error(`${prefix}: BLANK ${headerBlank} is not valid`);
+    }
+    imageBlank =
+      (headerBlank as number | undefined) ??
+      readIntegerBlank(table, 0, blankColumn, prefix, rowLength);
     if (!imageHeader.has('BLANK')) {
       imageHeader = new FITSHeader([...imageHeader.cards, {key: 'BLANK', value: imageBlank}]);
     }
@@ -386,14 +395,23 @@ export async function decodeCompressedImage(
     if (!isFallback && layout.compression === 'GZIP_2') {
       tileBytes = unshuffleBytes(tileBytes, wordSize);
     }
+    if (rawBytes && imageBlank !== undefined && blankColumn) {
+      const rowBlank = readIntegerBlank(table, row, blankColumn, prefix, rowLength);
+      if (rowBlank !== imageBlank) {
+        // A NOCOMPRESS tile is a view of the input heap. Copy it so the input stays unchanged.
+        tileBytes = tileBytes === bytes ? bytes.slice() : tileBytes;
+        replaceIntegerValue(
+          new DataView(tileBytes.buffer, tileBytes.byteOffset, tileBytes.byteLength),
+          wordSize,
+          rowBlank,
+          imageBlank
+        );
+      }
+    }
     const tileView = new DataView(tileBytes.buffer, tileBytes.byteOffset, tileBytes.byteLength);
     const tilePixelCount = expectedLength / wordSize;
 
     if (rawBytes) {
-      if (imageBlank !== undefined && blankColumn) {
-        const rowBlank = readScalar(table, row * rowLength, blankColumn);
-        replaceIntegerValue(tileView, wordSize, rowBlank, imageBlank);
-      }
       forEachTileRun(geometry, row, (imageStart, tileStart, length) => {
         rawBytes!.set(
           tileBytes.subarray(tileStart * wordSize, (tileStart + length) * wordSize),
@@ -831,6 +849,24 @@ function getUniqueByteCount(ranges: Uint8Array[], heap: Uint8Array): number {
     }
   }
   return total;
+}
+
+/**
+ * Reads the ZBLANK column of one row of an integer image.
+ * @throws Error when the value is not a safe integer.
+ */
+function readIntegerBlank(
+  table: DataView,
+  row: number,
+  column: Column,
+  prefix: string,
+  rowLength: number
+): number {
+  const value = readScalar(table, row * rowLength, column);
+  if (!Number.isSafeInteger(value)) {
+    throw new Error(`${prefix}: row ${row + 1} ZBLANK ${value} is not valid`);
+  }
+  return value;
 }
 
 /** Replaces the integer words equal to `from` with `to` in a big-endian tile. */

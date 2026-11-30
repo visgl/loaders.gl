@@ -64,6 +64,9 @@ export async function parseFITS(
   const bytes = new Uint8Array(arrayBuffer);
   const selected = options?.fits?.hdus;
   const maxPixels = options?.fits?.maxPixels ?? DEFAULT_FITS_MAX_PIXELS;
+  if (typeof maxPixels !== 'number' || !Number.isFinite(maxPixels) || maxPixels < 0) {
+    throw new Error(`FITS fits.maxPixels ${maxPixels} is not valid`);
+  }
   const hdus: FITSHDU[] = [];
   let offset = 0;
 
