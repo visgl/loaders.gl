@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) vis.gl contributors
 import {test, expect} from 'vitest';
-import {parseFITSHeader} from '../../src/fits/fits-header';
+import {FITSHeader, parseFITSHeader} from '../../src/fits/fits-header';
 import {buildFITS, card} from './fits-builder';
 
 test('parses typed values, comments and the data offset', () => {
@@ -98,4 +98,97 @@ test('unquotes strings and the last duplicate wins', () => {
   expect(header.getNumber('X')).toBeCloseTo(0.0015);
   expect(header.getNumber('Q')).toBeUndefined();
   expect(header.getString('X')).toBeUndefined();
+});
+
+/** Parses one header from cards. */
+function parseCards(cards: string[]) {
+  return parseFITSHeader(new Uint8Array(buildFITS([{cards}])), 0);
+}
+
+test('a slash inside a quoted string is not a comment', () => {
+  const {header} = parseCards([card('SIMPLE', true), card('PATH', "'a/b/c' / the path")]);
+  expect(header.get('PATH')).toBe('a/b/c');
+  expect(header.cards[1].comment).toBe('the path');
+});
+
+test('reads the comment of a CONTINUE card', () => {
+  const {header} = parseCards([
+    card('SIMPLE', true),
+    card('LONGSTR', "'abc&'", 'first'),
+    "CONTINUE  'def' / last part"
+  ]);
+  expect(header.get('LONGSTR')).toBe('abcdef');
+  expect(header.cards[1].comment).toBe('last part');
+});
+
+test('a CONTINUE after the end of a long string is a commentary card', () => {
+  const {header} = parseCards([
+    card('SIMPLE', true),
+    card('LONGSTR', "'abc&'"),
+    "CONTINUE  'def'",
+    "CONTINUE  'ghi'"
+  ]);
+  expect(header.get('LONGSTR')).toBe('abcdef');
+  expect(header.has('CONTINUE')).toBe(false);
+  expect(header.get('CONTINUE')).toBeUndefined();
+  expect(header.cards.map(headerCard => headerCard.key)).toEqual(['SIMPLE', 'LONGSTR', 'CONTINUE']);
+  expect(header.cards[2].value).toBe("'ghi'");
+});
+
+test('a stray CONTINUE and a CONTINUE without a string do not enter the look-up', () => {
+  const {header} = parseCards([
+    card('SIMPLE', true),
+    "CONTINUE  'stray'",
+    card('LONGSTR', "'abc&'"),
+    'CONTINUE  42'
+  ]);
+  expect(header.has('CONTINUE')).toBe(false);
+  expect(header.get('LONGSTR')).toBe('abc&');
+  expect(header.cards.filter(headerCard => headerCard.key === 'CONTINUE').length).toBe(2);
+});
+
+test('HIERARCH cards stay in cards but not in the look-up', () => {
+  const {header} = parseCards([card('SIMPLE', true), 'HIERARCH ESO DET CHIP = 5 / chip']);
+  expect(header.has('HIERARCH')).toBe(false);
+  expect(header.get('HIERARCH')).toBeUndefined();
+  expect(header.cards[1]).toEqual({
+    key: 'HIERARCH',
+    value: 'ESO DET CHIP = 5 / chip',
+    isCommentary: true
+  });
+});
+
+test('an END card at the exact end of a block', () => {
+  // 35 cards and END fill one 2880 byte block.
+  const cards = [card('SIMPLE', true), ...Array.from({length: 34}, (_, i) => card(`K${i}`, i))];
+  const bytes = new Uint8Array(buildFITS([{cards}]));
+  expect(bytes.length).toBe(2880);
+  const {header, dataOffset} = parseFITSHeader(bytes, 0);
+  expect(dataOffset).toBe(2880);
+  expect(header.cards.length).toBe(35);
+});
+
+test('reads a big integer, a negative D exponent and an unterminated quote', () => {
+  const {header} = parseCards([
+    card('SIMPLE', true),
+    card('BIG', '12345678901234567890'),
+    card('SMALL', '-1.5D-3'),
+    "OPEN    = 'no end"
+  ]);
+  expect(header.getNumber('BIG')).toBe(12345678901234567890);
+  expect(header.getNumber('SMALL')).toBeCloseTo(-0.0015, 12);
+  expect(header.get('OPEN')).toBe('no end');
+  expect(header.cards[3].comment).toBeUndefined();
+});
+
+test('a FITSHeader built from cards skips commentary cards in the look-up', () => {
+  const header = new FITSHeader([
+    {key: 'A', value: 1},
+    {key: 'HIERARCH', value: 'X = 2', isCommentary: true},
+    {key: 'COMMENT', value: 'note'}
+  ]);
+  expect(header.get('A')).toBe(1);
+  expect(header.has('HIERARCH')).toBe(false);
+  expect(header.has('COMMENT')).toBe(false);
+  expect(header.cards.length).toBe(3);
 });

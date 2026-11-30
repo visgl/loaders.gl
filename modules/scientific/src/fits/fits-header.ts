@@ -7,6 +7,10 @@ const CARD_SIZE = 80;
 const BLOCK_SIZE = 2880;
 /** Keys that hold free text and cannot be read with `get`. */
 const COMMENTARY_KEYS = new Set(['', 'COMMENT', 'HISTORY']);
+/**
+ * A FITS integer or real number (FITS Standard 4.0, sections 4.2.3 and 4.2.4).
+ * The exponent letter can be E or D, in upper or lower case.
+ */
 const FITS_NUMBER = /^[+-]?(\d+\.?\d*|\.\d+)([EeDd][+-]?\d+)?$/;
 
 /** The value of a FITS header card. */
@@ -20,19 +24,29 @@ export type FITSCard = {
   value: FITSHeaderValue;
   /** Text after the `/` of the card, when present. */
   comment?: string;
+  /**
+   * True for a card with no value indicator (`= ` in columns 9 and 10), such as COMMENT,
+   * HISTORY, a blank keyword, HIERARCH or a CONTINUE that does not continue a string.
+   * The `value` holds the text of columns 9 to 80. `get` and `has` skip the card.
+   */
+  isCommentary?: boolean;
 };
 
 /** The cards of one FITS header with typed look-up by keyword. */
 export class FITSHeader {
   /** All cards in file order, without the `END` card. */
   readonly cards: FITSCard[];
+  /** Values of the keyword cards by key. Commentary cards are not in the map. */
   private readonly values = new Map<string, FITSHeaderValue>();
 
-  /** Creates a header from cards. The last card wins when a key repeats. */
+  /**
+   * Creates a header from cards. The last card wins when a key repeats.
+   * Cards with `isCommentary` and the COMMENT, HISTORY and blank keys are not in the look-up.
+   */
   constructor(cards: FITSCard[] = []) {
     this.cards = cards;
     for (const card of cards) {
-      if (!COMMENTARY_KEYS.has(card.key)) {
+      if (!card.isCommentary && !COMMENTARY_KEYS.has(card.key)) {
         this.values.set(card.key, card.value);
       }
     }
@@ -103,7 +117,7 @@ export function parseFITSHeader(
     isLongString = false;
 
     if (COMMENTARY_KEYS.has(key) || !hasValue) {
-      cards.push({key, value: text.slice(8).trim()});
+      cards.push({key, value: text.slice(8).trim(), isCommentary: true});
       continue;
     }
     const {value, comment} = parseValueField(text.slice(10));
