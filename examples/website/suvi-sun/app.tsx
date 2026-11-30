@@ -451,7 +451,7 @@ function TimeSlider(props: {
   onIndexChange: (index: number) => void;
 }) {
   const {slots, index, flares, onIndexChange} = props;
-  const marks = useMemo(() => getFlareMarks(slots, flares), [slots, flares]);
+  const {marks, gapCount} = useMemo(() => getFlareMarks(slots, flares), [slots, flares]);
   const last = Math.max(1, slots.length - 1);
   return (
     <div>
@@ -503,22 +503,31 @@ function TimeSlider(props: {
           );
         })}
       </div>
-      {marks.length ? (
+      {marks.length || gapCount ? (
         <div style={{color: '#a39a90', fontSize: 11}}>
-          Marks: flare peaks ({marks.length}). Select a mark to go to it.
+          {marks.length ? `Marks: flare peaks (${marks.length}). Select a mark to go to it.` : null}
+          {gapCount ? ` ${getGapNote(gapCount)}` : null}
         </div>
       ) : null}
     </div>
   );
 }
 
-/** Puts each flare that peaks in the slider time span on the nearest frame. */
-function getFlareMarks(slots: FrameSlot[], flares: Flare[]): Array<Flare & {index: number}> {
-  if (slots.length < 2) return [];
+/**
+ * Puts each flare that peaks in the slider time span on the nearest frame.
+ * A flare gets a mark only when that frame is within half a slot step (7.5 minutes) of the peak.
+ * A flare in an archive gap has no nearby image: it is counted in `gapCount` and gets no mark.
+ */
+function getFlareMarks(
+  slots: FrameSlot[],
+  flares: Flare[]
+): {marks: Array<Flare & {index: number}>; gapCount: number} {
+  if (slots.length < 2) return {marks: [], gapCount: 0};
   const halfStep = 7.5 * 60_000;
   const start = slots[0].time.getTime() - halfStep;
   const end = slots[slots.length - 1].time.getTime() + halfStep;
   const marks: Array<Flare & {index: number}> = [];
+  let gapCount = 0;
   for (const flare of flares) {
     const peak = flare.peak.getTime();
     if (peak < start || peak > end) continue;
@@ -530,9 +539,20 @@ function getFlareMarks(slots: FrameSlot[], flares: Flare[]): Array<Flare & {inde
         best = index;
       }
     }
+    if (Math.abs(slots[best].time.getTime() - peak) > halfStep) {
+      gapCount++;
+      continue;
+    }
     marks.push({...flare, index: best});
   }
-  return marks;
+  return {marks, gapCount};
+}
+
+/** The panel note for flares that peaked in an archive gap. */
+function getGapNote(count: number): string {
+  return count === 1
+    ? '1 flare peaked in a gap with no image and has no mark.'
+    : `${count} flares peaked in a gap with no image and have no mark.`;
 }
 
 /** Reads peak times and classes from the SWPC flare JSON. */
