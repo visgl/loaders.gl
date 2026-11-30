@@ -32,14 +32,6 @@ Remove `json.backend` from JSON loading options. `JSONLoader` and `JSONTableLoad
 streaming parser. Replace imports of the experimental `FastJSONLoader` with `JSONLoader`.
 The previous backends are retained as website comparison loaders.
 
-The Arrow query, execution, and worker helpers moved from `@loaders.gl/core/query` to focused subpaths.
-
-| Symbol | Subpath under `@loaders.gl/core` |
-| --- | --- |
-| `queryArrowTable`, `explainArrowTableQuery`, `ARROW_TABLE_QUERY_CAPABILITIES` | `/query/arrow-query` |
-| `projectArrowTable`, `filterArrowTable` | `/query/arrow-execution` |
-| `createArrowQueryWorker`, `queryArrowTableInWorker` | `/query/arrow-query-worker` |
-
 Update existing `@loaders.gl/tiles-3d` root imports as follows.
 
 | Symbol | Import |
@@ -66,6 +58,16 @@ For table formats, use the following subpaths.
 
 For eager Parquet parsers, writers, and sources, use `@loaders.gl/tables/parquet/bundled`. The bundled entry point exports
 the parser-bearing loaders as `ParquetLoader` and `GeoParquetLoader`. Use these loaders, their sources, and the bundled writer for Parquet I/O. Arrow conversion utilities live in `@loaders.gl/core/schema-utils`.
+
+## Updating from 5.0.1 to 5.0.2
+
+In 5.0.2, the Arrow query, execution, and worker helpers moved from `@loaders.gl/core/query` to focused subpaths. Update these imports before upgrading from 5.0.1, even if your existing `^5.0.0` dependency range already allows 5.0.2.
+
+| Symbol | Subpath under `@loaders.gl/core` |
+| --- | --- |
+| `queryArrowTable`, `explainArrowTableQuery`, `ARROW_TABLE_QUERY_CAPABILITIES` | `/query/arrow-query` |
+| `projectArrowTable`, `filterArrowTable` | `/query/arrow-execution` |
+| `createArrowQueryWorker`, `queryArrowTableInWorker` | `/query/arrow-query-worker` |
 
 ## Upgrading to v5.0
 
