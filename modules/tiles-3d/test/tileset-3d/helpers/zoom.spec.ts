@@ -61,3 +61,40 @@ test('Tiles zoom#getZoomFromExtent', () => {
   );
   expect(zoom).toBeCloseTo(11.002543742881027, 10);
 });
+
+test('Tiles zoom: content below sea level gets the zoom of content at sea level', () => {
+  const longitude = -122;
+  const latitude = 36.7;
+  const atElevation = (elevation: number) => new Vector3([longitude, latitude, elevation]);
+  const obb = makeOrientedBoundingBoxFromQuaternion(
+    [longitude, latitude, 0],
+    [500, 500, 50],
+    [0, 0, 0, 1]
+  );
+  const sphere = new BoundingSphere([longitude, latitude, 0], 700);
+  const fullExtent = {
+    xmin: longitude - 0.005,
+    xmax: longitude + 0.005,
+    ymin: latitude - 0.005,
+    ymax: latitude + 0.005,
+    zmin: -2050,
+    zmax: -1950
+  };
+  const fullExtentZoom = (elevation: number) =>
+    getZoomFromFullExtent(
+      {...fullExtent, zmin: elevation - 50, zmax: elevation + 50},
+      atElevation(elevation),
+      Ellipsoid.WGS84.cartographicToCartesian(atElevation(elevation), new Vector3())
+    );
+
+  const obbAtSeaLevel = getZoomFromBoundingVolume(obb, atElevation(0));
+  const sphereAtSeaLevel = getZoomFromBoundingVolume(sphere, atElevation(0));
+  const fullExtentAtSeaLevel = fullExtentZoom(0);
+  for (const elevation of [-100, -700, -2000]) {
+    expect(getZoomFromBoundingVolume(obb, atElevation(elevation))).toBe(obbAtSeaLevel);
+    expect(getZoomFromBoundingVolume(sphere, atElevation(elevation))).toBe(sphereAtSeaLevel);
+    expect(fullExtentZoom(elevation)).toBeCloseTo(fullExtentAtSeaLevel, 3);
+  }
+  expect(Number.isFinite(obbAtSeaLevel)).toBe(true);
+  expect(Number.isFinite(fullExtentAtSeaLevel)).toBe(true);
+});
