@@ -25,6 +25,7 @@ import {
   imageToColorIndices
 } from './src/colormaps';
 import {FrameCache} from './src/frame-cache';
+import {useFramePlayer} from './src/frame-player';
 import {getGridLines, getLimb, getSolarGeometry, type SolarGeometry} from './src/solar-grid';
 import {listRecentFiles, SUVI_CHANNELS, type SUVIChannel, selectFrames} from './src/suvi-files';
 
@@ -34,8 +35,8 @@ const FLARES_URL = 'https://services.swpc.noaa.gov/json/goes/primary/xray-flares
 const PLAY_DELAY_MS = 250;
 /** Number of frames to load before play reaches them. */
 const PREFETCH_COUNT = 8;
-/** URL of the test frame in test mode. */
-const TEST_FRAME_URL = 'test-frame';
+/** URL prefix of the test frames in test mode. */
+const TEST_FRAME_URL = 'test-frame-';
 /** Image width of the initial view in arcseconds. The solar disk is about 1950 arcseconds wide. */
 const INITIAL_VIEW_SIZE = 2600;
 /** Decode only HDU 1, the image. HDU 2 is a table of the source images. */
@@ -94,21 +95,34 @@ export type AppProps = {
   children?: React.ReactNode;
   /** A FITS file to show instead of the NOAA data. For tests. */
   testFrame?: ArrayBuffer;
+  /** FITS files with their slot times, to show instead of the NOAA data. For tests. */
+  testFrames?: TestFrame[];
+};
+
+/** One frame of test data. */
+export type TestFrame = {
+  /** Slot time of the frame. */
+  time: Date;
+  /** FITS file. */
+  data: ArrayBuffer;
 };
 
 /**
- * Shows the last 24 hours of GOES-19 SUVI images of the Sun.
+ * Shows the newest 24 hours of GOES-19 SUVI images of the Sun that NOAA has posted.
  * The example reads the FITS files from NOAA NCEI in the browser.
  */
 export default function App(props: AppProps = {}) {
   const testFrame = props.testFrame ?? getQueryTestFrame();
-  const isTest = Boolean(testFrame) || hasTestQuery();
+  const testFrames = useMemo(
+    () => props.testFrames ?? (testFrame ? [{time: new Date(0), data: testFrame}] : null),
+    [props.testFrames, testFrame]
+  );
+  const isTest = Boolean(testFrames) || hasTestQuery();
 
   const containerRef = useRef<HTMLDivElement>(null);
   const [channel, setChannel] = useState<SUVIChannel>('304');
   const [slots, setSlots] = useState<FrameSlot[]>([]);
   const [index, setIndex] = useState(0);
-  const [shown, setShown] = useState<{url: string; frame: Frame; image: ImageData} | null>(null);
   const [framesLoaded, setFramesLoaded] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [showGrid, setShowGrid] = useState(true);
@@ -123,7 +137,9 @@ export default function App(props: AppProps = {}) {
   const cache = useMemo(
     () =>
       new FrameCache<Frame>(async url => {
-        const buffer = url === TEST_FRAME_URL ? testFrame : await fetchArrayBuffer(url);
+        const buffer = url.startsWith(TEST_FRAME_URL)
+          ? testFrames?.[Number(url.slice(TEST_FRAME_URL.length))]?.data
+          : await fetchArrayBuffer(url);
         if (!buffer) {
           throw new Error('No test frame. Give a testFrame prop.');
         }
@@ -131,7 +147,7 @@ export default function App(props: AppProps = {}) {
         setFramesLoaded(count => count + 1);
         return frame;
       }),
-    [testFrame]
+    [testFrames]
   );
   // Fit the image to the view.
   useLayoutEffect(() => {
@@ -148,11 +164,19 @@ export default function App(props: AppProps = {}) {
     setPlaying(false);
     setError(null);
     setNotes([]);
-    setShown(null);
     setSlots([]);
+    // Keep the memory for the selected channel only.
+    cache.removeFrames(url => {
+      const urlChannel = getChannelOfUrl(url);
+      return urlChannel !== null && urlChannel !== channel;
+    });
     if (isTest) {
-      setSlots([{time: new Date(0), url: TEST_FRAME_URL}]);
-      setIndex(0);
+      const testSlots = (testFrames ?? []).map((testData, testIndex) => ({
+        time: testData.time,
+        url: `${TEST_FRAME_URL}${testIndex}`
+      }));
+      setSlots(testSlots);
+      setIndex(Math.max(0, testSlots.length - 1));
       setListing(false);
       return;
     }
@@ -184,7 +208,7 @@ export default function App(props: AppProps = {}) {
     return () => {
       cancelled = true;
     };
-  }, [channel, isTest]);
+  }, [cache, channel, isTest, testFrames]);
 
   // Load the flare list once.
   useEffect(() => {
@@ -203,45 +227,31 @@ export default function App(props: AppProps = {}) {
     };
   }, [isTest]);
 
-  // Load and show the selected frame. Keep the old frame on the screen until the new one is ready.
+  // Load, show and play the frames. A failed frame does not stop play.
   const slot = slots[index];
-  useEffect(() => {
-    if (!slot) return;
-    let cancelled = false;
-    cache
-      .get(slot.url)
-      .then(frame => {
-        if (cancelled) return;
-        const frameChannel = getChannelOfUrl(slot.url) ?? channelRef.current;
-        const image = colorIndicesToRGBA(frame.indices, frame.width, frame.height, frameChannel);
-        setShown({url: slot.url, frame, image});
-      })
-      .catch(frameError => {
-        if (cancelled) return;
-        setPlaying(false);
-        setError(`Cannot load the frame of ${formatTime(slot.time)}: ${frameError.message}`);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [cache, slot]);
-
-  // Play: go to the next frame when the current frame is on the screen.
-  const isCurrentShown = Boolean(slot && shown && shown.url === slot.url);
-  useEffect(() => {
-    if (!playing || slots.length < 2) return;
-    const urls: string[] = [];
-    for (let step = 1; step <= PREFETCH_COUNT; step++) {
-      urls.push(slots[(index + step) % slots.length].url);
-    }
-    cache.prefetch(urls);
-    if (!isCurrentShown) return;
-    const timeout = globalThis.setTimeout(
-      () => setIndex(current => (current + 1) % slots.length),
-      PLAY_DELAY_MS
+  const urls = useMemo(() => slots.map(frameSlot => frameSlot.url), [slots]);
+  const player = useFramePlayer({
+    cache,
+    urls,
+    index,
+    setIndex,
+    playing,
+    delayMs: PLAY_DELAY_MS,
+    prefetchCount: PREFETCH_COUNT
+  });
+  const shownFrame = player.shown;
+  const shown = useMemo(() => {
+    if (!shownFrame) return null;
+    const {url, frame: shownData} = shownFrame;
+    const frameChannel = getChannelOfUrl(url) ?? channelRef.current;
+    const image = colorIndicesToRGBA(
+      shownData.indices,
+      shownData.width,
+      shownData.height,
+      frameChannel
     );
-    return () => globalThis.clearTimeout(timeout);
-  }, [cache, index, isCurrentShown, playing, slots]);
+    return {url, frame: shownData, image};
+  }, [shownFrame]);
 
   const frame = shown?.frame;
   const gridLines = useMemo(() => (frame ? getGridLines(frame.geometry) : []), [frame]);
@@ -277,11 +287,23 @@ export default function App(props: AppProps = {}) {
       })
   ].filter(Boolean);
 
-  const time = frame?.time ?? (slot && slot.url !== TEST_FRAME_URL ? slot.time : null);
+  const time = frame?.time ?? slot?.time ?? null;
   const status = listing
     ? 'Loading the file lists…'
-    : slot && !isCurrentShown && !error
+    : slot && !player.isSettled
       ? 'Loading the frame…'
+      : null;
+  const shownRange =
+    slots.length > 0
+      ? `Shown: ${formatTime(slots[0].time)} to ${formatTime(slots[slots.length - 1].time)}`
+      : null;
+  const frameError =
+    player.frameError && slot
+      ? `Cannot load the frame of ${formatTime(slot.time)}: ${player.frameError}`
+      : null;
+  const skippedNote =
+    player.skippedCount > 0
+      ? `${player.skippedCount} ${player.skippedCount === 1 ? 'frame' : 'frames'} skipped. NOAA did not give them.`
       : null;
 
   return (
@@ -296,7 +318,9 @@ export default function App(props: AppProps = {}) {
           <div style={{color: '#ffb36b', fontSize: 11, fontWeight: 700, letterSpacing: 1.2}}>
             GOES-19 SUVI · FITS
           </div>
-          <h2 style={{fontSize: 20, lineHeight: 1.15, margin: '5px 0 8px'}}>Sun today</h2>
+          <h2 style={{fontSize: 20, lineHeight: 1.15, margin: '5px 0 8px'}}>
+            The Sun, last 24 hours of data
+          </h2>
           {props.children ? (
             <div style={{marginBottom: 12, color: '#d6d0c8'}}>{props.children}</div>
           ) : null}
@@ -331,6 +355,9 @@ export default function App(props: AppProps = {}) {
             </button>
             <strong style={{fontSize: 15}}>{time ? formatTime(time) : '–'}</strong>
           </div>
+          {shownRange ? (
+            <div style={{marginBottom: 4, color: '#d6d0c8', fontSize: 12}}>{shownRange}</div>
+          ) : null}
           <TimeSlider
             slots={slots}
             index={index}
@@ -373,8 +400,8 @@ export default function App(props: AppProps = {}) {
 
           {frame && frame.yawFlip !== 0 ? (
             <div style={noteStyle}>
-              YAW_FLIP is {frame.yawFlip}: the spacecraft was in a yaw flip. The example sets the
-              image orientation from the WCS only.
+              The header has YAW_FLIP = {frame.yawFlip}: the spacecraft was turned. NOAA turns L2
+              images to solar north.
             </div>
           ) : null}
           {status ? <div style={{marginTop: 10, color: '#ffb36b'}}>{status}</div> : null}
@@ -383,12 +410,14 @@ export default function App(props: AppProps = {}) {
               {note}
             </div>
           ))}
+          {skippedNote ? <div style={noteStyle}>{skippedNote}</div> : null}
           {error ? <div style={errorStyle}>{error}</div> : null}
+          {frameError ? <div style={errorStyle}>{frameError}</div> : null}
 
           <p style={{margin: '12px 0 0', color: '#a39a90', fontSize: 11}}>
-            The slider shows the 24 hours up to the newest image. NOAA NCEI posts each day about one
-            day later, so the newest image can be one or two days old. The browser reads the FITS
-            files directly from NOAA.
+            The slider shows the newest 24 hours that NOAA has posted. NOAA NCEI posts each day
+            about one day later, so the data is often one or two days old. The browser reads the
+            FITS files directly from NOAA.
           </p>
           <p style={{margin: '6px 0 0', color: '#a39a90', fontSize: 11}}>
             Images: NOAA NCEI, GOES-19 SUVI L2, public domain. Flares: NOAA SWPC. Not for
@@ -562,8 +591,8 @@ async function decodeFrame(buffer: ArrayBuffer): Promise<Frame> {
 
 /**
  * Returns the image corners in arcseconds from the linear WCS.
- * The corners are the centres of the corner pixels: x from (1 − CRPIX1) × CDELT1 to
- * (NAXIS1 − CRPIX1) × CDELT1, and the same for y, after the PC rotation, plus CRVAL.
+ * The corners are the outer edges of the corner pixels: x from (0.5 − CRPIX1) × CDELT1 to
+ * (NAXIS1 + 0.5 − CRPIX1) × CDELT1, and the same for y, after the PC rotation, plus CRVAL.
  * The order is the one of the BitmapLayer: bottom left, top left, top right, bottom right.
  */
 function getImageBounds(wcs: FITSWCS, width: number, height: number): Frame['bounds'] {
@@ -575,7 +604,13 @@ function getImageBounds(wcs: FITSWCS, width: number, height: number): Frame['bou
     const y = wcs.cdelt[1] * (wcs.pc[1][0] * columnOffset + wcs.pc[1][1] * rowOffset);
     return [(x + wcs.crval[0]) * scale[0], (y + wcs.crval[1]) * scale[1]];
   };
-  return [corner(1, 1), corner(1, height), corner(width, height), corner(width, 1)];
+  // FITS pixel i has its centre at i, so the image edges are at 0.5 and N + 0.5.
+  return [
+    corner(0.5, 0.5),
+    corner(0.5, height + 0.5),
+    corner(width + 0.5, height + 0.5),
+    corner(width + 0.5, 0.5)
+  ];
 }
 
 /** Returns the factor from a FITS angle unit to arcseconds. */

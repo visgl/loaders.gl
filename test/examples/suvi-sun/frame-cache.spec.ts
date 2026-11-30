@@ -66,3 +66,34 @@ test('FrameCache.prefetch starts loads and ignores errors', async () => {
   await cache.get('b');
   expect(calls).toEqual(['a', 'bad', 'b']);
 });
+
+test('FrameCache keeps 100 frames by default', async () => {
+  const calls: string[] = [];
+  const cache = new FrameCache(async (url: string) => {
+    calls.push(url);
+    return url;
+  });
+  for (let index = 0; index <= 100; index++) {
+    await cache.get(`u${index}`);
+  }
+  // u0 is the least recently used frame. Item 101 removed it.
+  await cache.get('u1');
+  expect(calls).toHaveLength(101);
+  await cache.get('u0');
+  expect(calls).toHaveLength(102);
+});
+
+test('FrameCache.removeFrames removes the frames that match', async () => {
+  const calls: string[] = [];
+  const cache = new FrameCache(async (url: string) => {
+    calls.push(url);
+    return url;
+  });
+  await cache.get('ci171/a');
+  await cache.get('ci304/b');
+  cache.removeFrames(url => !url.startsWith('ci304/'));
+  await cache.get('ci304/b');
+  expect(calls).toEqual(['ci171/a', 'ci304/b']);
+  await cache.get('ci171/a');
+  expect(calls).toEqual(['ci171/a', 'ci304/b', 'ci171/a']);
+});

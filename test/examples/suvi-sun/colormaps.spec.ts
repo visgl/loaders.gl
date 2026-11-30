@@ -121,3 +121,8 @@ test('getAutoRange keeps a positive low end when many pixels are 0 or less', () 
   expect(high).toBeGreaterThan(low);
   expect(getAutoRange(new Float32Array([Number.NaN, 0, -5]))).toEqual([1, 10]);
 });
+
+test('getAutoRange handles all-NaN and constant frames', () => {
+  expect(getAutoRange(new Float32Array(100).fill(Number.NaN))).toEqual([1, 10]);
+  expect(getAutoRange(new Float32Array(100).fill(5))).toEqual([5, 50]);
+});

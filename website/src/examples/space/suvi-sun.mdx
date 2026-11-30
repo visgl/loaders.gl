@@ -1,14 +1,14 @@
 ---
-title: "Sun today (FITS)"
+title: "The Sun, last 24 hours of data (FITS)"
 hide_title: true
 ---
 
 import Demo from 'examples/website/suvi-sun/app';
 
-# Sun today with deck.gl
+# The Sun, last 24 hours of data, with deck.gl
 
 <div style={{height: 'calc(100dvh - var(--ifm-navbar-height))'}}>
   <Demo>
-    [**`FITSLoader`**](/docs/modules/scientific/fits) reads the last 24 hours of GOES-19 SUVI images of the Sun. The browser gets the FITS files directly from NOAA. A deck.gl `BitmapLayer` shows each frame.
+    [**`FITSLoader`**](/docs/modules/scientific/fits) reads GOES-19 SUVI images of the Sun. The example shows the newest 24 hours that NOAA has posted. This data is often one or two days old. The browser gets the FITS files directly from NOAA. A deck.gl `BitmapLayer` shows each frame.
   </Demo>
 </div>

@@ -1,11 +1,13 @@
-# Sun today (GOES-19 SUVI FITS example)
+# The Sun, last 24 hours of data (GOES-19 SUVI FITS example)
 
-This example shows what the Sun did in the last 24 hours.
+This example shows the newest 24 hours of SUVI images that NOAA has posted.
+NOAA NCEI posts each day about one day later, so the data is often one or two days old.
+The panel shows the time range of the frames in UTC.
 
 It uses `FITSLoader` from `@loaders.gl/scientific/fits` and deck.gl.
 
-- The example reads the NOAA NCEI day directories of today and yesterday (UTC).
-- It selects one file for each 15 minutes: 96 frames.
+- The example reads the NOAA NCEI day directories of the last 3 days (UTC) in parallel.
+- It selects one file for each 15 minutes, up to the newest file: 96 frames.
 - It loads each frame when you need it, and keeps the frames in a cache.
 - It decodes only HDU 1, the tile-compressed image.
 - `getFITSWCS` gives the image corners in arcseconds. The image has solar north up.
@@ -24,5 +26,5 @@ yarn start
 Data: NOAA NCEI, GOES-19 SUVI L2 composite images, public domain. Flares: NOAA SWPC.
 Not for operational use.
 
-Tests can give a FITS file as the `testFrame` prop, or open the page with `?test` and set
+Tests can give a FITS file as the `testFrame` prop, or files with slot times as `testFrames`, or open the page with `?test` and set
 `globalThis.__SUVI_TEST_FRAME__` to an `ArrayBuffer`. The example then does not fetch NOAA data.

@@ -17,9 +17,9 @@ export class FrameCache<Frame> {
 
   /**
    * @param load Loads one frame.
-   * @param limit Largest number of frames to keep. Default 120.
+   * @param limit Largest number of frames to keep. Default 100.
    */
-  constructor(load: (url: string) => Promise<Frame>, limit = 120) {
+  constructor(load: (url: string) => Promise<Frame>, limit = 100) {
     this.load = load;
     this.limit = limit;
   }
@@ -52,6 +52,15 @@ export class FrameCache<Frame> {
     for (const url of urls) {
       if (!this.items.has(url)) {
         this.get(url).catch(() => {});
+      }
+    }
+  }
+
+  /** Removes the frames whose URL matches. A load in progress for such a URL continues. */
+  removeFrames(predicate: (url: string) => boolean): void {
+    for (const url of [...this.items.keys()]) {
+      if (predicate(url)) {
+        this.items.delete(url);
       }
     }
   }

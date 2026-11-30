@@ -78,7 +78,16 @@ test('the Sun today example shows a synthetic frame without NOAA', async () => {
   container.style.cssText = 'width: 640px; height: 480px';
   document.body.append(container);
   root = createRoot(container);
-  await act(async () => root!.render(React.createElement(App, {testFrame})));
+  await act(async () =>
+    root!.render(
+      React.createElement(App, {
+        testFrames: [
+          {time: new Date('2026-11-29T11:45:00Z'), data: testFrame},
+          {time: new Date('2026-11-29T12:00:00Z'), data: testFrame}
+        ]
+      })
+    )
+  );
 
   await expect
     .poll(
@@ -104,14 +113,18 @@ test('the Sun today example shows a synthetic frame without NOAA', async () => {
   }
   expect(opaque).toBeGreaterThan(0);
 
-  // Bounds in arcsec from the WCS: x from (1 - 16.5) * 100 to (32 - 16.5) * 100.
+  // Bounds in arcsec from the WCS. The image edges are at pixel 0.5 and 32.5:
+  // x from (0.5 - 16.5) * 100 to (32.5 - 16.5) * 100.
   expect(bitmap.props.bounds).toEqual([
-    [-1550, -1550],
-    [-1550, 1550],
-    [1550, 1550],
-    [1550, -1550]
+    [-1600, -1600],
+    [-1600, 1600],
+    [1600, 1600],
+    [1600, -1600]
   ]);
   expect(deckMock.layers.some(layer => layer?.id === 'suvi-grid')).toBe(true);
   expect(container.textContent).toContain('2026-11-29 12:00 UTC');
   expect(container.textContent).toContain('Not for operational use.');
+  expect(container.textContent).toContain('The Sun, last 24 hours of data');
+  expect(container.textContent).toContain('Shown: 2026-11-29 11:45 UTC to 2026-11-29 12:00 UTC');
+  expect(container.textContent).not.toContain('YAW_FLIP');
 });
