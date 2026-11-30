@@ -169,3 +169,66 @@ test('FITS loader metadata and preload', async () => {
   const loader = await FITSLoader.preload();
   expect(typeof loader.parse).toBe('function');
 });
+
+/** Builds a one-HDU file whose primary header has the given overrides. */
+function badHeaderFile(cards: string[]) {
+  return buildFITS([{cards: [card('SIMPLE', true), ...cards]}]);
+}
+
+const BAD_HEADERS: Array<[string, string[]]> = [
+  ['NAXIS1 -5', [card('BITPIX', 8), card('NAXIS', 1), card('NAXIS1', -5)]],
+  ['NAXIS 1000', [card('BITPIX', 8), card('NAXIS', 1000)]],
+  ['NAXIS1 2.5', [card('BITPIX', 8), card('NAXIS', 1), card('NAXIS1', 2.5)]],
+  ['BITPIX 12', [card('BITPIX', 12), card('NAXIS', 0)]],
+  ['GCOUNT 0', [card('BITPIX', 8), card('NAXIS', 0), card('GCOUNT', 0)]]
+];
+
+for (const [name, cards] of BAD_HEADERS) {
+  test(`FITS rejects ${name}`, async () => {
+    await expect(FITSLoaderWithParser.parse(badHeaderFile(cards))).rejects.toThrow(
+      /FITS HDU 0: .* is not valid/
+    );
+  });
+}
+
+test('FITS marks an unknown extension type and skips its data', async () => {
+  const file = buildFITS([
+    {cards: [card('SIMPLE', true), card('BITPIX', 8), card('NAXIS', 0)]},
+    {
+      cards: [
+        card('XTENSION', 'A3DTABLE'),
+        card('BITPIX', 8),
+        card('NAXIS', 1),
+        card('NAXIS1', 4),
+        card('PCOUNT', 0),
+        card('GCOUNT', 1)
+      ],
+      data: new Uint8Array(4)
+    },
+    {
+      cards: [
+        card('XTENSION', 'IMAGE'),
+        card('BITPIX', 8),
+        card('NAXIS', 1),
+        card('NAXIS1', 1),
+        card('PCOUNT', 0),
+        card('GCOUNT', 1)
+      ],
+      data: new Uint8Array([9])
+    }
+  ]);
+  const result = await FITSLoaderWithParser.parse(file);
+  expect(result.hdus.map(hdu => hdu.type)).toEqual(['primary', 'unknown', 'image']);
+  expect(result.hdus[1].image).toBeNull();
+});
+
+test('FITS ignores trailing zero or space blocks', async () => {
+  const base = new Uint8Array(buildFITS([image3x2(8, new Uint8Array([1, 2, 3, 4, 5, 6]))]));
+  for (const fill of [0, 0x20]) {
+    const file = new Uint8Array(base.length + 2880);
+    file.set(base);
+    file.fill(fill, base.length);
+    const result = await FITSLoaderWithParser.parse(file.buffer);
+    expect(result.hdus.length).toBe(1);
+  }
+});

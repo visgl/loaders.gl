@@ -3,7 +3,7 @@
 
 import type {LoaderOptions} from '@loaders.gl/core/loader-utils';
 import {parseFITSHeader, type FITSHeader} from './fits-header';
-import {decodeFITSImage, getFITSDataSize, type FITSImage} from './fits-image';
+import {decodeFITSImage, getFITSDataSize, validateFITSHeader, type FITSImage} from './fits-image';
 
 /** Size of one FITS block in bytes. */
 const BLOCK_SIZE = 2880;
@@ -13,7 +13,7 @@ export type FITSHDU = {
   /** Position of the HDU in the file. The primary HDU is 0. */
   index: number;
   /** Kind of HDU. */
-  type: 'primary' | 'image' | 'bintable' | 'table';
+  type: 'primary' | 'image' | 'bintable' | 'table' | 'unknown';
   /** The header of the HDU. */
   header: FITSHeader;
   /** The decoded image, or null when the HDU holds no image or was not selected. */
@@ -51,11 +51,15 @@ export async function parseFITS(
   let offset = 0;
 
   while (offset < bytes.length) {
+    if (isPadding(bytes, offset)) {
+      break;
+    }
     const index = hdus.length;
     const {header, dataOffset} = parseFITSHeader(bytes, offset);
     if (index === 0 && header.get('SIMPLE') !== true) {
       throw new Error('FITS file does not start with SIMPLE = T');
     }
+    validateFITSHeader(header, index);
     const type = getHDUType(header, index);
     const size = getFITSDataSize(header);
     if (dataOffset + size > bytes.length) {
@@ -72,7 +76,11 @@ export async function parseFITS(
     // A BINTABLE with ZIMAGE = T holds a tile compressed image. A later step decodes it here.
     hdus.push({index, type, header, image});
 
-    offset = dataOffset + Math.ceil(size / BLOCK_SIZE) * BLOCK_SIZE;
+    const nextOffset = dataOffset + Math.ceil(size / BLOCK_SIZE) * BLOCK_SIZE;
+    if (nextOffset <= offset) {
+      throw new Error(`FITS HDU ${index}: next HDU offset does not advance`);
+    }
+    offset = nextOffset;
   }
   return {hdus};
 }
@@ -87,7 +95,23 @@ function getHDUType(header: FITSHeader, index: number): FITSHDU['type'] {
       return 'bintable';
     case 'TABLE':
       return 'table';
-    default:
+    case 'IMAGE':
       return 'image';
+    default:
+      return 'unknown';
   }
+}
+
+/** Returns true when all bytes from offset are 0x00, or all are 0x20. */
+function isPadding(bytes: Uint8Array, offset: number): boolean {
+  const first = bytes[offset];
+  if (first !== 0 && first !== 0x20) {
+    return false;
+  }
+  for (let index = offset; index < bytes.length; index++) {
+    if (bytes[index] !== first) {
+      return false;
+    }
+  }
+  return true;
 }

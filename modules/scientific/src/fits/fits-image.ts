@@ -26,6 +26,40 @@ export type FITSImage = {
 const BITPIX_VALUES = [8, 16, 32, 64, -32, -64];
 
 /**
+ * Checks the structural keywords of an HDU header before any size is computed.
+ * @param header An HDU header.
+ * @param hduIndex Index of the HDU, used in error messages.
+ * @throws Error when BITPIX, NAXIS, NAXISn, PCOUNT or GCOUNT is not valid.
+ */
+export function validateFITSHeader(header: FITSHeader, hduIndex: number): void {
+  const fail = (key: string): never => {
+    throw new Error(`FITS HDU ${hduIndex}: ${key} ${header.get(key)} is not valid`);
+  };
+  const bitpix = header.getNumber('BITPIX');
+  if (bitpix === undefined || !BITPIX_VALUES.includes(bitpix)) {
+    fail('BITPIX');
+  }
+  const axisCount = header.getNumber('NAXIS');
+  if (axisCount === undefined || !Number.isInteger(axisCount) || axisCount < 0 || axisCount > 999) {
+    fail('NAXIS');
+  }
+  for (let axis = 1; axis <= (axisCount as number); axis++) {
+    const length = header.getNumber(`NAXIS${axis}`);
+    if (length === undefined || !Number.isInteger(length) || length < 0) {
+      fail(`NAXIS${axis}`);
+    }
+  }
+  const parameterCount = header.getNumber('PCOUNT') ?? 0;
+  if (header.has('PCOUNT') && (!Number.isInteger(parameterCount) || parameterCount < 0)) {
+    fail('PCOUNT');
+  }
+  const groupCount = header.getNumber('GCOUNT') ?? 1;
+  if (header.has('GCOUNT') && (!Number.isInteger(groupCount) || groupCount < 1)) {
+    fail('GCOUNT');
+  }
+}
+
+/**
  * Reads the axis lengths of a header as `[NAXISn, ..., NAXIS1]`.
  * @param header An HDU header.
  * @returns The shape. Empty when NAXIS is 0.
