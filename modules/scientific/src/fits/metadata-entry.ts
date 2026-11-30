@@ -7,3 +7,5 @@ export type {FITSLoaderWithParser} from '../fits-loader';
 export type {FITSHeader, FITSHeaderValue, FITSCard} from './fits-header';
 export type {FITSData, FITSHDU, FITSLoaderOptions} from './parse-fits';
 export type {FITSImage} from './fits-image';
+export {getFITSWCS} from './fits-wcs';
+export type {FITSWCS} from './fits-wcs';
