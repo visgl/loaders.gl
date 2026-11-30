@@ -72,6 +72,8 @@ LERC (Limited Error Raster Compression), also written Lerc, is a format for comp
 
 ## Usage[​](#usage "Direct link to Usage")
 
+Browser bundles use the decoder and WebAssembly binary shipped with `@loaders.gl/raster`. Node.js consumers should install the optional `lerc` peer dependency.
+
 ```
 import {LERCLoader} from '@loaders.gl/raster/lerc';
 
