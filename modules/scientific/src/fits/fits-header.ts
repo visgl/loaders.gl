@@ -10,8 +10,9 @@ const COMMENTARY_KEYS = new Set(['', 'COMMENT', 'HISTORY']);
 /**
  * A FITS integer or real number (FITS Standard 4.0, sections 4.2.3 and 4.2.4).
  * The exponent letter can be E or D, in upper or lower case.
+ * Each string has only one way to match, so the test runs in linear time.
  */
-const FITS_NUMBER = /^[+-]?(\d+\.?\d*|\.\d+)([EeDd][+-]?\d+)?$/;
+export const FITS_NUMBER = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[EeDd][+-]?\d+)?$/;
 
 /** The value of a FITS header card. */
 export type FITSHeaderValue = string | number | boolean | null;

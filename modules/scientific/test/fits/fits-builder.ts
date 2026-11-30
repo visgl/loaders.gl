@@ -5,7 +5,7 @@
 
 const BLOCK_SIZE = 2880;
 const CARD_SIZE = 80;
-const FITS_NUMBER = /^[+-]?(\d+\.?\d*|\.\d+)([EeDd][+-]?\d+)?$/;
+const FITS_NUMBER = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[EeDd][+-]?\d+)?$/;
 
 /** Pads or cuts text to 80 characters. */
 function padCard(text: string): string {

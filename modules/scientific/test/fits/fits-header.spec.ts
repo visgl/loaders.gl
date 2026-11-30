@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) vis.gl contributors
 import {test, expect} from 'vitest';
-import {FITSHeader, parseFITSHeader} from '../../src/fits/fits-header';
+import {FITS_NUMBER, FITSHeader, parseFITSHeader} from '../../src/fits/fits-header';
 import {buildFITS, card} from './fits-builder';
 
 test('parses typed values, comments and the data offset', () => {
@@ -197,4 +197,17 @@ test('reads the comment of an unquoted value', () => {
   const {header} = parseCards([card('SIMPLE', true), card('EXPTIME', 1.5, 'seconds')]);
   expect(header.get('EXPTIME')).toBe(1.5);
   expect(header.cards[1].comment).toBe('seconds');
+});
+
+test('the number pattern runs in linear time on long digit runs', () => {
+  const digits = `0${'00'.repeat(40000)}x`;
+  const started = performance.now();
+  expect(FITS_NUMBER.test(digits)).toBe(false);
+  expect(performance.now() - started).toBeLessThan(200);
+  for (const text of ['1', '-1.', '+.5', '2.5D0', '1E-3', '007']) {
+    expect(FITS_NUMBER.test(text)).toBe(true);
+  }
+  for (const text of ['.', '1..2', 'E5', '1E', '+']) {
+    expect(FITS_NUMBER.test(text)).toBe(false);
+  }
 });

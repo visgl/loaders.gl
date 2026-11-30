@@ -168,3 +168,9 @@ test('parseFITS marks an ASCII TABLE HDU', async () => {
   expect(result.hdus[1].type).toBe('table');
   expect(result.hdus[1].image).toBeNull();
 });
+
+test('parseFITS rejects an empty buffer', async () => {
+  await expect(parseFITS(new ArrayBuffer(0))).rejects.toThrow(
+    'FITS file does not start with SIMPLE = T'
+  );
+});

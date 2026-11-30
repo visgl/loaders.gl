@@ -307,7 +307,7 @@ export default function App(props: AppProps = {}) {
       : null;
   const skippedNote =
     player.skippedCount > 0
-      ? `${player.skippedCount} ${player.skippedCount === 1 ? 'frame' : 'frames'} skipped. NOAA did not give them.`
+      ? `${player.skippedCount} ${player.skippedCount === 1 ? 'frame' : 'frames'} skipped because they did not load.`
       : null;
 
   return (

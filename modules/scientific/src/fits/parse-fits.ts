@@ -53,11 +53,12 @@ export async function parseFITS(
   const hdus: FITSHDU[] = [];
   let offset = 0;
 
+  // An empty buffer and a buffer of other data both fail here.
+  if (new TextDecoder().decode(bytes.subarray(0, 6)) !== 'SIMPLE') {
+    throw new Error('FITS file does not start with SIMPLE = T');
+  }
   while (offset < bytes.length) {
     const index = hdus.length;
-    if (index === 0 && new TextDecoder().decode(bytes.subarray(0, 6)) !== 'SIMPLE') {
-      throw new Error('FITS file does not start with SIMPLE = T');
-    }
     if (index > 0 && isPadding(bytes, offset)) {
       break;
     }
