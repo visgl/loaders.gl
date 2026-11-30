@@ -1272,6 +1272,15 @@
       "@loaders.gl/scientific/npy": [
         "modules/scientific/src/npy/metadata-entry.ts"
       ],
+      "@loaders.gl/scientific/fits": [
+        "modules/scientific/src/fits/metadata-entry.ts"
+      ],
+      "@loaders.gl/scientific/fits/parser": [
+        "modules/scientific/src/fits-loader.ts"
+      ],
+      "@loaders.gl/scientific/fits/bundled": [
+        "modules/scientific/src/fits-bundled.ts"
+      ],
       "@loaders.gl/scientific/nrrd": [
         "modules/scientific/src/nrrd/metadata-entry.ts"
       ],
