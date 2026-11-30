@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) vis.gl contributors
 
-import type { FITSHeader } from "@loaders.gl/scientific/fits";
+import type {FITSHeader} from '@loaders.gl/scientific/fits';
 
 /**
  * Observer geometry of one solar image.
@@ -28,15 +28,13 @@ const ARCSEC_PER_RADIAN = (180 / Math.PI) * 3600;
  * Reads the observer geometry from a FITS header.
  * Uses DSUN_OBS, RSUN_REF, HGLT_OBS (else SOLAR_B0), HGLN_OBS (else 0) and CROTA (else 0).
  */
-export function getSolarGeometry(
-  header: Pick<FITSHeader, "getNumber">,
-): SolarGeometry {
+export function getSolarGeometry(header: Pick<FITSHeader, 'getNumber'>): SolarGeometry {
   return {
-    dsun: header.getNumber("DSUN_OBS") ?? 149597870700,
-    rsun: header.getNumber("RSUN_REF") ?? 696000000,
-    b0: header.getNumber("HGLT_OBS") ?? header.getNumber("SOLAR_B0") ?? 0,
-    l0: header.getNumber("HGLN_OBS") ?? 0,
-    crota: header.getNumber("CROTA") ?? 0,
+    dsun: header.getNumber('DSUN_OBS') ?? 149597870700,
+    rsun: header.getNumber('RSUN_REF') ?? 696000000,
+    b0: header.getNumber('HGLT_OBS') ?? header.getNumber('SOLAR_B0') ?? 0,
+    l0: header.getNumber('HGLN_OBS') ?? 0,
+    crota: header.getNumber('CROTA') ?? 0
   };
 }
 
@@ -69,32 +67,25 @@ export function getAngularRadius(geometry: SolarGeometry): number {
 export function heliographicToHelioprojective(
   lon: number,
   lat: number,
-  geometry: SolarGeometry,
+  geometry: SolarGeometry
 ): [number, number] | null {
-  const { dsun, rsun } = geometry;
+  const {dsun, rsun} = geometry;
   const phi = (lon - geometry.l0) * DEGREES;
   const theta = lat * DEGREES;
   const b0 = geometry.b0 * DEGREES;
 
   const x = rsun * Math.cos(theta) * Math.sin(phi);
   const y =
-    rsun *
-    (Math.sin(theta) * Math.cos(b0) -
-      Math.cos(theta) * Math.cos(phi) * Math.sin(b0));
+    rsun * (Math.sin(theta) * Math.cos(b0) - Math.cos(theta) * Math.cos(phi) * Math.sin(b0));
   const z =
-    rsun *
-    (Math.sin(theta) * Math.sin(b0) +
-      Math.cos(theta) * Math.cos(phi) * Math.cos(b0));
+    rsun * (Math.sin(theta) * Math.sin(b0) + Math.cos(theta) * Math.cos(phi) * Math.cos(b0));
 
   if (z < 0) {
     return null;
   }
   const depth = dsun - z;
   const distance = Math.sqrt(x * x + y * y + depth * depth);
-  return [
-    Math.atan2(x, depth) * ARCSEC_PER_RADIAN,
-    Math.asin(y / distance) * ARCSEC_PER_RADIAN,
-  ];
+  return [Math.atan2(x, depth) * ARCSEC_PER_RADIAN, Math.asin(y / distance) * ARCSEC_PER_RADIAN];
 }
 
 /**
@@ -103,7 +94,7 @@ export function heliographicToHelioprojective(
  */
 export function getGridLines(
   geometry: SolarGeometry,
-  stepDegrees = 15,
+  stepDegrees = 15
 ): Array<Array<[number, number]>> {
   const lines: Array<Array<[number, number]>> = [];
   const sampleStep = 2;
@@ -125,11 +116,7 @@ export function getGridLines(
   // Lines of constant latitude.
   for (let lat = -90 + stepDegrees; lat < 90; lat += stepDegrees) {
     const points: Array<[number, number]> = [];
-    for (
-      let lon = geometry.l0 - 180;
-      lon <= geometry.l0 + 180;
-      lon += sampleStep
-    ) {
+    for (let lon = geometry.l0 - 180; lon <= geometry.l0 + 180; lon += sampleStep) {
       points.push([lon, lat]);
     }
     trace(points);
@@ -146,10 +133,7 @@ export function getGridLines(
 }
 
 /** Returns the solar limb as a closed circle of helioprojective points in arcseconds. */
-export function getLimb(
-  geometry: SolarGeometry,
-  segments = 180,
-): Array<[number, number]> {
+export function getLimb(geometry: SolarGeometry, segments = 180): Array<[number, number]> {
   const radius = getAngularRadius(geometry);
   const points: Array<[number, number]> = [];
   for (let index = 0; index <= segments; index++) {

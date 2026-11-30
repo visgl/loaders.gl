@@ -1,6 +1,5 @@
-import {getWorkspaceSourceAliases} from '../../../scripts/workspace-package-aliases.js';
 import {defineConfig} from 'vite';
-
+import {getWorkspaceSourceAliases} from '../../../scripts/workspace-package-aliases.js';
 
 export default defineConfig(async () => ({
   resolve: {

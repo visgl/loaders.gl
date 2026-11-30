@@ -68,7 +68,51 @@ test('listRecentFiles survives a missing day', async () => {
     requested.push(url);
     return url.includes('/2026/11/28/') ? `<a href="${name('20261128T235600')}">x</a>` : null;
   });
-  expect(requested).toHaveLength(2);
+  expect(requested).toHaveLength(3);
   expect(files).toHaveLength(1);
   expect(files[0].start.toISOString()).toBe('2026-11-28T23:56:00.000Z');
+});
+
+test('listRecentFiles requests all days in parallel', async () => {
+  const now = new Date('2026-11-29T05:00:00Z');
+  const requested: string[] = [];
+  let release: () => void = () => {};
+  const gate = new Promise<void>(resolve => (release = resolve));
+  const result = listRecentFiles('195', now, async url => {
+    requested.push(url);
+    if (requested.length === 3) release();
+    await gate;
+    return null;
+  });
+  await expect(result).resolves.toEqual([]);
+  expect(requested).toEqual([
+    `${SUVI_ROOT}/suvi-l2-ci195/2026/11/27/`,
+    `${SUVI_ROOT}/suvi-l2-ci195/2026/11/28/`,
+    `${SUVI_ROOT}/suvi-l2-ci195/2026/11/29/`
+  ]);
+});
+
+test('listRecentFiles keeps the other day when one day fails', async () => {
+  const now = new Date('2026-11-29T05:00:00Z');
+  const errors: string[] = [];
+  const files = await listRecentFiles(
+    '195',
+    now,
+    async url => {
+      if (url.includes('/2026/11/28/')) throw new Error('offline');
+      return url.includes('/2026/11/29/') ? `<a href="${name('20261129T040000')}">x</a>` : null;
+    },
+    (url, error) => errors.push(`${url} ${(error as Error).message}`)
+  );
+  expect(files).toHaveLength(1);
+  expect(errors).toEqual([`${SUVI_ROOT}/suvi-l2-ci195/2026/11/28/ offline`]);
+});
+
+test('listRecentFiles throws when all days fail', async () => {
+  const now = new Date('2026-11-29T05:00:00Z');
+  await expect(
+    listRecentFiles('195', now, async () => {
+      throw new Error('offline');
+    })
+  ).rejects.toThrow(/offline/);
 });
