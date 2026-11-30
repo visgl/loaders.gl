@@ -111,6 +111,8 @@ export function getFITSShape(header: FITSHeader): number[] {
  * Returns the size of the data of one HDU in bytes, before padding.
  * The size is `|BITPIX|/8 x GCOUNT x (PCOUNT + NAXIS1 x ... x NAXISn)`.
  * @param header An HDU header.
+ * @returns The data size in bytes. 0 when NAXIS is 0 or absent. Not a safe integer when the
+ * axis lengths overflow, so check the result with `Number.isSafeInteger`.
  */
 export function getFITSDataSize(header: FITSHeader): number {
   const axisCount = header.getNumber('NAXIS') ?? 0;
