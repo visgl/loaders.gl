@@ -143,8 +143,9 @@ export default function App(props: AppProps = {}) {
         onViewStateChange={({viewState: nextViewState}) =>
           setViewState(nextViewState as MapViewState)
         }
-      />
-      <OpenFreeMapAttribution />
+      >
+        <OpenFreeMapAttribution />
+      </DeckGL>
       {loading ? <div style={STATUS_STYLE}>Loading GeoTIFF viewport…</div> : null}
       {!props.hideChrome ? (
         <div style={INFO_STYLE}>

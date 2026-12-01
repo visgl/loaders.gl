@@ -144,8 +144,9 @@ export default function App(props: AppProps = {}) {
         controller={{type: MapController}}
         initialViewState={INITIAL_VIEW_STATE}
         layers={layers}
-      />
-      <OpenFreeMapAttribution />
+      >
+        <OpenFreeMapAttribution />
+      </DeckGL>
       {loading && !rasterState ? <LoadingSpinner /> : null}
       {!props.hideChrome ? (
         <InfoPanel
