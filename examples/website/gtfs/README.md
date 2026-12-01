@@ -13,13 +13,13 @@ yarn start
 
 The example opens with a small Helsinki sample feed. Use the **Example feed** select to change the feed:
 
-- **Helsinki trams and metro (sample)** loads a GTFS Schedule subset and a snapshot of simulated vehicle positions. The deployed website loads the files from `https://raw.githubusercontent.com/visgl/deck.gl-data/master/formats/gtfs/helsinki/`. The Vite development server loads them from `public/sample-data/helsinki/`.
+- **Helsinki trams and metro (sample)** loads a GTFS Schedule subset and a snapshot of simulated vehicle positions. The deployed website and the Vite development server load the files from `https://raw.githubusercontent.com/visgl/deck.gl-data/master/formats/gtfs/helsinki/`. To load files that you created locally, see [Sample feed](#sample-feed).
 - **MBTA (dev proxy only)** is available only on the Vite development server. The server proxies `/feeds/mbta/` to `https://cdn.mbta.com/` and loads `MBTA_GTFS.zip` and `realtime/VehiclePositions.pb`.
 - **Custom URL** clears the URL fields. Enter your own feed URLs.
 
 The Schedule loader reads only `routes`, `trips`, `shapes`, and `stops`.
 
-Live feeds need CORS headers or a proxy. On the deployed loaders.gl website, enter CORS-enabled feed URLs or drop a local Schedule `.zip` or VehiclePositions `.pb` onto the map. You can replace either source independently. A dropped Realtime file is displayed as a single snapshot.
+Live feeds need CORS headers or a proxy. On the deployed loaders.gl website, enter CORS-enabled feed URLs or drop a local Schedule `.zip` or VehiclePositions `.pb` onto the map. You can replace either source independently. The example keeps the attribution of the source that you do not replace. A replaced Realtime source shows observed vehicles. A custom Realtime URL refreshes, and a dropped Realtime file is displayed as a single snapshot.
 
 ## Sample feed
 
@@ -33,6 +33,14 @@ node scripts/create-sample-feed.ts /tmp/hsl.zip public/sample-data/helsinki
 ```
 
 The script needs Node.js 22.18 or later and the `unzip` and `zip` commands. It writes `hsl-sample-gtfs.zip` and `hsl-simulated-vehicle-positions.pb`. An optional third argument sets the snapshot timestamp in seconds. The published snapshot uses `1796086063`.
+
+To load the local files instead of the published files, set `VITE_GTFS_LOCAL_DATA` when you start the development server:
+
+```sh
+VITE_GTFS_LOCAL_DATA=true yarn start
+```
+
+The development server then loads the sample from `public/sample-data/helsinki/`. The values `true` and `1` enable the local files. Without the variable, the example loads the published files. The production build always loads the published files.
 
 ## Query parameters
 
