@@ -261,7 +261,8 @@ test.each([
     const selected =
       renderedContainer.json.materials![rendered.material!].pbrMetallicRoughness!.baseColorTexture!;
     const coordinates = getMeshAttributes(renderedContainer)[`TEXCOORD_${selected.texCoord}`].value;
-    const expected = [0.25, -0.5, 0.25, 0, 1.25, -0.5];
+    // Scale, then rotate with u' = cos * u + sin * v and v' = -sin * u + cos * v, then offset.
+    const expected = [0.25, -0.5, 0.25, -1, -0.75, -0.5];
     for (let index = 0; index < expected.length; index++)
       expect(coordinates[index]).toBeCloseTo(expected[index], 6);
     expect(selected.extensions?.KHR_texture_transform).toBeUndefined();

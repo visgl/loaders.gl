@@ -8,6 +8,7 @@
 - Delegate WKT parsing, WKB ring traversal, and TWKB encoding and decoding to math.gl.
 - Apply a 1% resolution tolerance to GeoTIFF overview selection and overzoom reporting.
 - Read the GDAL `_CRS` attribute in GeoZarr: `wkt`, an OGC EPSG `url`, or `projjson` only.
+- Bake `KHR_texture_transform` rotations in the direction the extension defines. Before, `GLTFLoader` turned the UVs the opposite way.
 
 ### v5.0.0
 
