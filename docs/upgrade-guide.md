@@ -55,6 +55,12 @@ Some helper results also change:
 Before, it turned the UVs the opposite way, so every rotated texture was turned the wrong way.
 Offsets and scales are unchanged. If your code negated `rotation` to make up for this, remove that.
 
+`encodeI3SMeshLayer` and `encodeI3SMeshLayerWithDraco` now bake
+`material.baseColorTexture.transform.rotation` in the same direction, so SLPK output from the tile
+converter turns a rotated source texture the way 3D Tiles output does. Before, the writer turned the
+UVs the opposite way. Offsets and scales are unchanged. If your code negated `rotation` before it
+called the writer, remove that.
+
 Remove `json.backend` from JSON loading options. `JSONLoader` and `JSONTableLoader` use one
 streaming parser. Replace imports of the experimental `FastJSONLoader` with `JSONLoader`.
 The previous backends are retained as website comparison loaders.
