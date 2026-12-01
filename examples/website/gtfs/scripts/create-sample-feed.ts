@@ -9,14 +9,15 @@
  *
  * ```sh
  * curl -L -o /tmp/hsl.zip https://infopalvelut.storage.hsldev.com/gtfs/hsl.zip
- * node scripts/create-sample-feed.ts /tmp/hsl.zip public/sample-data/helsinki
+ * node scripts/create-sample-feed.ts /tmp/hsl.zip public/sample-data/helsinki [timestamp]
  * ```
  *
  * The script keeps the main tram lines, the metro and the Suomenlinna ferry from the HSL
  * GTFS Schedule feed (CC BY 4.0, © Helsingin seudun liikenne HSL). It keeps one representative
  * trip per route direction, adds route colors, and writes `hsl-sample-gtfs.zip`. It also writes
  * `hsl-simulated-vehicle-positions.pb`, a GTFS Realtime snapshot with simulated vehicles that are
- * evenly spaced along the kept shapes. The script needs the `unzip` and `zip` commands.
+ * evenly spaced along the kept shapes. The optional timestamp, in seconds since the epoch, sets the
+ * snapshot time; it defaults to the current time. The script needs the `unzip` and `zip` commands.
  */
 
 import {execFileSync, spawn} from 'node:child_process';
@@ -30,7 +31,7 @@ import {
   encodeInteger,
   encodeMessage,
   encodeString
-} from '../../../../modules/scientific/test/gtfs-realtime/encode-gtfs-realtime.ts';
+} from './encode-vehicle-positions.ts';
 
 /** A CSV row keyed by column name. */
 type Row = Record<string, string>;
@@ -153,7 +154,7 @@ function isSampleRoute({route_type: routeType, route_short_name: shortName}: Row
 }
 
 /** Creates the sample Schedule ZIP and the simulated VehiclePositions snapshot. */
-async function main(zipPath: string, outputDirectory: string): Promise<void> {
+async function main(zipPath: string, outputDirectory: string, timestamp: number): Promise<void> {
   const routes = await readTable(zipPath, 'routes.txt', isSampleRoute);
   const routeById = new Map(routes.rows.map(route => [route.route_id, route]));
   for (const route of routes.rows) {
@@ -252,7 +253,6 @@ async function main(zipPath: string, outputDirectory: string): Promise<void> {
     pointsByShape.set(point.shape_id, points);
   }
 
-  const timestamp = Math.floor(Date.now() / 1000);
   const entities: number[][] = [];
   for (const trip of trips.rows) {
     const route = routeById.get(trip.route_id);
@@ -319,19 +319,22 @@ async function main(zipPath: string, outputDirectory: string): Promise<void> {
     [encodeInteger(2, 0), encodeInteger(3, timestamp)],
     ...entities
   );
-  writeFileSync(
-    resolve(outputDirectory, 'hsl-simulated-vehicle-positions.pb'),
-    new Uint8Array(vehiclePositions)
-  );
+  writeFileSync(resolve(outputDirectory, 'hsl-simulated-vehicle-positions.pb'), vehiclePositions);
   console.log(
     `${routes.rows.length} routes, ${trips.rows.length} trips, ${shapeIds.size} shapes, ` +
       `${stops.rows.length} stops, ${entities.length} simulated vehicles`
   );
 }
 
-const [zipPath, outputDirectory] = process.argv.slice(2);
+const [zipPath, outputDirectory, timestampArgument] = process.argv.slice(2);
 if (!zipPath || !outputDirectory) {
-  console.error('Usage: node scripts/create-sample-feed.ts <hsl.zip> <output directory>');
+  console.error(
+    'Usage: node scripts/create-sample-feed.ts <hsl.zip> <output directory> [timestamp]'
+  );
   process.exit(1);
 }
-await main(zipPath, outputDirectory);
+await main(
+  zipPath,
+  outputDirectory,
+  timestampArgument ? Number(timestampArgument) : Math.floor(Date.now() / 1000)
+);

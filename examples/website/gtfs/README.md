@@ -32,7 +32,7 @@ curl -L -o /tmp/hsl.zip https://infopalvelut.storage.hsldev.com/gtfs/hsl.zip
 node scripts/create-sample-feed.ts /tmp/hsl.zip public/sample-data/helsinki
 ```
 
-The script needs Node.js 22.18 or later and the `unzip` and `zip` commands. It writes `hsl-sample-gtfs.zip` and `hsl-simulated-vehicle-positions.pb`.
+The script needs Node.js 22.18 or later and the `unzip` and `zip` commands. It writes `hsl-sample-gtfs.zip` and `hsl-simulated-vehicle-positions.pb`. An optional third argument sets the snapshot timestamp in seconds. The published snapshot uses `1796086063`.
 
 ## Query parameters
 
