@@ -1,6 +1,6 @@
 ---
 title: Graphs
-description: Load GraphML, DOT, and GEXF documents into Arrow node and edge tables.
+description: Load GraphML, DOT, GEXF, and EPA SWMM files into Arrow tables.
 hide_title: true
 page_style: designed
 ---
@@ -13,10 +13,10 @@ import {DocOrientation, ReferenceBoundary} from '@site/src/components/docs/desig
 
 <DocPageHeader
   eyebrow="Graphs module"
-  title="Load GraphML, DOT, and GEXF into reusable graph tables."
-  description="`@loaders.gl/graphs` parses GraphML, DOT, and GEXF documents into nodes and edges with attributes and defaults."
+  title="Load GraphML, DOT, GEXF, and SWMM into reusable graph tables."
+  description="`@loaders.gl/graphs` parses GraphML, DOT, and GEXF documents into nodes and edges with attributes and defaults. It also parses EPA SWMM stormwater input and output files."
   tone="violet"
-  meta={['GraphML, DOT, and GEXF', 'Nodes and edges', 'Graph attributes']}
+  meta={['GraphML, DOT, GEXF, and SWMM', 'Nodes and edges', 'Graph attributes']}
   links={[
     {label: 'Loader categories', to: '/docs/developer-guide/loader-categories'},
     {label: 'GitHub repository', to: 'https://github.com/visgl/loaders.gl'}
@@ -29,10 +29,10 @@ import {DocOrientation, ReferenceBoundary} from '@site/src/components/docs/desig
   description="The module keeps serialization details at the edge so applications can work with nodes and edges consistently."
   tone="violet"
   items={[
-    {label: 'Supported format', value: 'GraphML, DOT, and GEXF'},
+    {label: 'Supported format', value: 'GraphML, DOT, GEXF, and SWMM'},
     {label: 'Application data', value: 'Nodes, edges, and attributes'},
     {label: 'Integration', value: 'Standard loaders.gl loader contracts'},
-    {label: 'Current status', value: 'GraphML, DOT, and GEXF loaders available'}
+    {label: 'Current status', value: 'GraphML, DOT, GEXF, and SWMM loaders available'}
   ]}
 />
 
@@ -42,7 +42,7 @@ import {DocOrientation, ReferenceBoundary} from '@site/src/components/docs/desig
   tone="violet"
 />
 
-Framework-independent loaders for GraphML, Graphviz DOT, and GEXF documents.
+Framework-independent loaders for GraphML, Graphviz DOT, GEXF, and EPA SWMM files.
 
 ## Graph output shapes
 
@@ -224,6 +224,24 @@ unsupported attribute types, and document type declarations are rejected explici
 Duplicate IDs or attribute declarations, undeclared application attributes, missing
 required record attributes, and endpoints referencing undeclared nodes are rejected.
 Foreign namespace extensions are ignored. See the [GEXF specification](https://gexf.net/schema.html).
+
+## SWMM loaders
+
+`SWMMLoader` reads an EPA SWMM `.inp` input file into named Arrow tables for nodes, edges,
+subcatchments, rain gauges, time series and options. `SWMMOutputLoader` reads a binary `.out`
+result file into one table of time series per object type. Both loaders return
+`shape: 'tables'`. Import them from `@loaders.gl/graphs/swmm`.
+
+```typescript
+import {load} from '@loaders.gl/core';
+import {getSWMMTable, SWMMLoader} from '@loaders.gl/graphs/swmm';
+
+const model = await load('Example1.inp', SWMMLoader);
+const nodes = getSWMMTable(model, 'nodes');
+```
+
+See [SWMMLoader](./api-reference/swmm-loader.md), [SWMMOutputLoader](./api-reference/swmm-output-loader.md)
+and the [SWMM format](./formats/swmm.md).
 
 ## Sources and credits
 
