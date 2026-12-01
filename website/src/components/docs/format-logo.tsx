@@ -39,6 +39,7 @@ export const FORMAT_METADATA: ReadonlyArray<FormatMetadata> = [
   {slug: 'dot', label: 'DOT', mark: 'DOT', tags: ['graphs']},
   {slug: 'graphml', label: 'GraphML', mark: 'GraphML', tags: ['graphs']},
   {slug: 'gexf', label: 'GEXF', mark: 'GEXF', tags: ['graphs']},
+  {slug: 'swmm', label: 'SWMM', mark: 'SWMM', tags: ['graphs']},
   {slug: 'otlp-trace', label: 'OTLP', logo: 'opentelemetry-logo.svg', logoText: 'OTLP', tags: ['traces']},
   {slug: 'jaeger-trace', label: 'Jaeger', logo: 'jaeger-logo.svg', logoText: 'Jaeger', tags: ['traces']},
   {slug: 'zipkin-trace', label: 'Zipkin', logo: 'zipkin-logo.svg', logoText: 'Zipkin', tags: ['traces']},
