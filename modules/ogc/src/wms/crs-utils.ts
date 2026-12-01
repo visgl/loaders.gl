@@ -67,28 +67,42 @@ const LATITUDE_FIRST_EPSG_CODES: ReadonlyMap<number, string> = new Map([
 ]);
 
 /**
- * EPSG projected CRSs whose first axis is northing. The source of each row is the CRS entry at
- * `https://epsg.org/crs_<code>/` and the coordinate system that it names. All of these
- * coordinate systems use the metre, but the unit is not built in: set `metersPerUnit` to use it.
+ * Partial list of projected CRSs and their EPSG coordinate system codes.
+ * Each entry comes from the CRS record at https://epsg.org/crs_<code>/.
+ * Units are not inferred from this table.
  */
-const NORTHING_FIRST_EPSG_CODES: ReadonlyMap<number, string> = new Map([
-  // Coordinate system EPSG:4500: northing (N), easting (E).
-  [2193, 'NZGD2000 / New Zealand Transverse Mercator 2000'],
-  [3006, 'ETRS89-SWE [SWEREF 99 TM]'],
-  [3034, 'ETRS89-extended / LCC Europe'],
-  // Coordinate system EPSG:4531: northing (x), easting (y).
-  [2180, 'ETRS89 / PL-1992'],
-  // Coordinate system EPSG:4532: northing (Y), easting (X).
-  [3035, 'ETRS89-extended / LAEA Europe'],
-  // Coordinate system EPSG:4530: northing (X), easting (Y).
-  [31466, 'DHDN / 3-degree Gauss-Kruger zone 2'],
-  [31467, 'DHDN / 3-degree Gauss-Kruger zone 3'],
-  [31468, 'DHDN / 3-degree Gauss-Kruger zone 4'],
-  [31469, 'DHDN / 3-degree Gauss-Kruger zone 5']
+const PROJECTED_EPSG_COORDINATE_SYSTEMS: ReadonlyMap<number, number> = new Map([
+  // Coordinate system EPSG:4498: Easting (Y), northing (X).
+  [3787, 4498],
+  [3912, 4498],
+  [6204, 4498],
+  [6316, 4498],
+  [8677, 4498],
+  [8678, 4498],
+  [8679, 4498],
+  [8686, 4498],
+  [21780, 4498],
+  [21781, 4498],
+  [21782, 4498],
+  [23700, 4498],
+  // Coordinate system EPSG:4500: Northing (N), easting (E).
+  [2193, 4500],
+  [3006, 4500],
+  [3034, 4500],
+  // Coordinate system EPSG:4530: Northing (X), easting (Y).
+  [31466, 4530],
+  [31467, 4530],
+  [31468, 4530],
+  [31469, 4530],
+  // Coordinate system EPSG:4531: Northing (x), easting (y): Polish CS2000 and CS92.
+  [2176, 4531],
+  [2177, 4531],
+  [2178, 4531],
+  [2179, 4531],
+  [2180, 4531],
+  // Coordinate system EPSG:4532: Northing (Y), easting (X).
+  [3035, 4532]
 ]);
-
-/** Projected CRSs that label northing X and easting Y (EPSG coordinate systems 4530 and 4531). */
-const NORTHING_ABBREVIATED_X_EPSG_CODES = new Set([2180, 31466, 31467, 31468, 31469]);
 
 /** The WMS 1.3.0 `CRS:` codes, which are the normalized form of the OGC CRS84, CRS83 and CRS27. */
 const WMS_CRS_CODES: ReadonlyMap<string, string> = new Map([
@@ -154,7 +168,7 @@ function getEPSGCode(crs: ServiceCRS | undefined): number | undefined {
 }
 
 /**
- * Interprets an X/Y abbreviation for CRSs where X denotes northing, not easting.
+ * Interprets an X/Y abbreviation in the CRS coordinate system when its axes use those labels.
  * Other labels and CRSs fall back to the caller's usual name handling.
  */
 export function getServiceCRSAbbreviatedAxisOrder(
@@ -164,8 +178,18 @@ export function getServiceCRSAbbreviatedAxisOrder(
   const axisAbbreviation = firstAxis.toUpperCase();
   if (axisAbbreviation !== 'X' && axisAbbreviation !== 'Y') return undefined;
   const code = getEPSGCode(crs);
-  if (code === undefined || !NORTHING_ABBREVIATED_X_EPSG_CODES.has(code)) return undefined;
-  return axisAbbreviation === 'X' ? 'yx' : 'xy';
+  const coordinateSystem =
+    code === undefined ? undefined : PROJECTED_EPSG_COORDINATE_SYSTEMS.get(code);
+  switch (coordinateSystem) {
+    case 4498:
+    case 4530:
+    case 4531:
+      return axisAbbreviation === 'X' ? 'yx' : 'xy';
+    case 4532:
+      return axisAbbreviation === 'Y' ? 'yx' : 'xy';
+    default:
+      return undefined;
+  }
 }
 
 /** Returns whether two CRS identifiers refer to the same service coordinate system. */
@@ -214,7 +238,11 @@ export function getServiceCRSAxisOrder(
   if (options?.axisOrder) return options.axisOrder;
   const code = getEPSGCode(crs);
   if (code === undefined) return 'xy';
-  return LATITUDE_FIRST_EPSG_CODES.has(code) || NORTHING_FIRST_EPSG_CODES.has(code) ? 'yx' : 'xy';
+  const coordinateSystem = PROJECTED_EPSG_COORDINATE_SYSTEMS.get(code);
+  return LATITUDE_FIRST_EPSG_CODES.has(code) ||
+    (coordinateSystem !== undefined && coordinateSystem !== 4498)
+    ? 'yx'
+    : 'xy';
 }
 
 /**

@@ -507,6 +507,22 @@ test('convertOGCTileMatrixSetToTileGrid interprets X/Y abbreviations in the decl
   ).toEqual([500000, 700000]);
 });
 
+test.each([
+  21781, 23700, 2176, 2177, 2178, 2179
+])('convertOGCTileMatrixSetToTileGrid uses the coordinate system of EPSG:%s', code => {
+  const pointOfOrigin = [700000, 500000];
+  const tileMatrices = [{id: '0', cellSize: 1, pointOfOrigin}];
+  const eastFirst = code === 21781 || code === 23700;
+  const orderedAxes = eastFirst ? ['Y', 'X'] : ['x', 'y'];
+  const expected = eastFirst ? pointOfOrigin : [500000, 700000];
+  const matrixSet = {crs: 'EPSG:' + code, tileMatrices};
+  const origin = (axes?: string[]) =>
+    convertOGCTileMatrixSetToTileGrid({...matrixSet, orderedAxes: axes}).matrices?.[0].origin;
+  expect(origin()).toEqual(expected);
+  expect(origin(orderedAxes)).toEqual(expected);
+  expect(origin([...orderedAxes].reverse())).toEqual([...expected].reverse());
+});
+
 test('convertOGCTileMatrixSetToTileGrid axisOrder overrides orderedAxes and the table', () => {
   const convert = (orderedAxes: string[] | undefined, axisOrder: 'xy' | 'yx') =>
     convertOGCTileMatrixSetToTileGrid(
