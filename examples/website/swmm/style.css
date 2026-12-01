@@ -1,0 +1,265 @@
+.swmm-map {
+  position: relative;
+  height: 100%;
+}
+
+.swmm-panel {
+  position: absolute;
+  z-index: 1;
+  top: 16px;
+  right: 16px;
+  width: min(340px, calc(100% - 32px));
+  max-height: calc(100% - 48px);
+  box-sizing: border-box;
+  overflow: auto;
+  padding: 16px;
+  border: 1px solid #d8e0e9;
+  border-radius: 12px;
+  background: #fff;
+  box-shadow: 0 3px 14px #18263826;
+  color: #182638;
+  font: 13px/1.45 system-ui, sans-serif;
+  color-scheme: light;
+}
+
+.swmm-panel h2 {
+  margin: 0 0 8px;
+  color: inherit;
+  font: 650 18px/1.25 system-ui, sans-serif;
+}
+
+.swmm-panel label {
+  display: block;
+  margin: 10px 0 4px;
+  font-weight: 600;
+}
+
+.swmm-panel select,
+.swmm-panel input[type='range'] {
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.swmm-panel select,
+.swmm-panel button {
+  padding: 4px 8px;
+  border: 1px solid #b8c6d6;
+  border-radius: 5px;
+  font: inherit;
+}
+
+.swmm-panel button {
+  cursor: pointer;
+  color: white;
+  background: #243d59;
+}
+
+.swmm-panel p {
+  margin: 10px 0 0;
+  overflow-wrap: anywhere;
+}
+
+.swmm-note {
+  padding: 6px 8px;
+  border-left: 3px solid #c77d12;
+  background: #fff6e5;
+}
+
+.swmm-time-control {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid #e1e7ef;
+}
+
+.swmm-time-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.swmm-time-label {
+  font-variant-numeric: tabular-nums;
+}
+
+.swmm-rain-chart {
+  display: block;
+  width: 100%;
+  height: 48px;
+  margin-top: 8px;
+}
+
+.swmm-rain-bar {
+  cursor: pointer;
+  fill: #7fa6cf;
+}
+
+.swmm-rain-bar.current {
+  fill: #12457a;
+}
+
+.swmm-rain-cursor {
+  stroke: #12457a;
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+
+.swmm-chart-caption {
+  color: #4d5d70;
+  font-size: 12px;
+}
+
+.swmm-legend {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 12px;
+}
+
+.swmm-legend-ramp {
+  flex: 1;
+  height: 8px;
+  border-radius: 4px;
+}
+
+.swmm-flood-swatch {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border: 2px solid rgb(230 30 30);
+  border-radius: 50%;
+  background: rgb(230 30 30 / 25%);
+  vertical-align: -2px;
+}
+
+.swmm-legend-text {
+  font-size: 12px;
+}
+
+.swmm-attribution {
+  color: #4d5d70;
+  font-size: 12px;
+}
+
+.swmm-panel a {
+  color: #214d7c;
+}
+
+.swmm-panel .swmm-error {
+  color: #9f261d;
+}
+
+.swmm-map .deck-tooltip {
+  white-space: pre-line;
+  font: 13px/1.45 system-ui, sans-serif;
+}
+
+.swmm-profile {
+  position: absolute;
+  z-index: 1;
+  left: 16px;
+  bottom: 32px;
+  width: min(400px, calc(100% - 32px));
+  box-sizing: border-box;
+  padding: 12px;
+  border: 1px solid #d8e0e9;
+  border-radius: 12px;
+  background: #fff;
+  box-shadow: 0 3px 14px #18263826;
+  color: #182638;
+  font: 12px/1.45 system-ui, sans-serif;
+  color-scheme: light;
+}
+
+.swmm-profile-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.swmm-profile-header button {
+  padding: 0 8px;
+  border: 1px solid #b8c6d6;
+  border-radius: 5px;
+  background: white;
+  cursor: pointer;
+  font: inherit;
+}
+
+.swmm-profile-summary {
+  color: #4d5d70;
+}
+
+.swmm-profile-plot {
+  display: block;
+  width: 100%;
+  height: auto;
+  margin: 6px 0;
+}
+
+.swmm-profile-plot text {
+  fill: #4d5d70;
+  font-size: 10px;
+}
+
+.swmm-profile-plot polyline {
+  fill: none;
+  stroke-width: 1.5;
+  vector-effect: non-scaling-stroke;
+}
+
+.swmm-profile-ground {
+  stroke: #8a6d3b;
+}
+
+.swmm-profile-crown {
+  stroke: #7b8794;
+}
+
+.swmm-profile-invert {
+  stroke: #243d59;
+}
+
+.swmm-profile-water-line {
+  stroke: #1f6fd1;
+}
+
+.swmm-profile-water {
+  fill: rgb(31 111 209 / 30%);
+}
+
+.swmm-profile-legend span::before {
+  display: inline-block;
+  width: 12px;
+  height: 3px;
+  margin-right: 3px;
+  vertical-align: middle;
+  content: '';
+}
+
+.swmm-profile-legend .ground::before {
+  background: #8a6d3b;
+}
+
+.swmm-profile-legend .crown::before {
+  background: #7b8794;
+}
+
+.swmm-profile-legend .invert::before {
+  background: #243d59;
+}
+
+.swmm-profile-legend .water::before {
+  background: #1f6fd1;
+}
+
+.swmm-profile label {
+  display: block;
+  margin: 6px 0 2px;
+  font-weight: 600;
+}
+
+.swmm-profile input[type='range'] {
+  width: 100%;
+}
