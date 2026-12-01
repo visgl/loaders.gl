@@ -18,10 +18,11 @@ export interface I3SMeshTexture {
     /** Explicit magnification is rejected. */ readonly magFilter?: number;
     /** Explicit minification is rejected. */ readonly minFilter?: number;
   };
-  /** UV transform baked into the encoded texture coordinates. */
+  /** UV transform baked into the encoded texture coordinates: scale, then rotate, then offset. */
   readonly transform?: {
     /** UV translation. */ readonly offset?: readonly [number, number];
-    /** Counterclockwise rotation in radians. */ readonly rotation?: number;
+    /** KHR_texture_transform rotation in radians, counterclockwise in V-down UV space. */
+    readonly rotation?: number;
     /** UV scale. */ readonly scale?: readonly [number, number];
   };
 }
@@ -112,8 +113,9 @@ export function prepareI3SMeshTexture(
   for (let index = 0; index < values.length; index += 2) {
     const horizontal = (values[index] / divisor) * scale[0];
     const vertical = (values[index + 1] / divisor) * scale[1];
-    output[index] = offset[0] + Math.cos(rotation) * horizontal - Math.sin(rotation) * vertical;
-    output[index + 1] = offset[1] + Math.sin(rotation) * horizontal + Math.cos(rotation) * vertical;
+    // u' = cos * u + sin * v, v' = -sin * u + cos * v, as GLTFLoader bakes KHR_texture_transform.
+    output[index] = offset[0] + Math.cos(rotation) * horizontal + Math.sin(rotation) * vertical;
+    output[index + 1] = offset[1] - Math.sin(rotation) * horizontal + Math.cos(rotation) * vertical;
   }
   if (output.some(value => !Number.isFinite(value)))
     throw new Error('I3S texture coordinates overflow Float32');

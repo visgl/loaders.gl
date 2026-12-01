@@ -9,6 +9,7 @@
 - Apply a 1% resolution tolerance to GeoTIFF overview selection and overzoom reporting.
 - Read the GDAL `_CRS` attribute in GeoZarr: `wkt`, an OGC EPSG `url`, or `projjson` only.
 - Bake `KHR_texture_transform` rotations in the direction the extension defines. Before, `GLTFLoader` turned the UVs the opposite way.
+- Bake I3S mesh writer texture rotations in the same direction as `GLTFLoader`. Before, `encodeI3SMeshLayer` and SLPK conversion turned the UVs the opposite way.
 
 ### v5.0.0
 
