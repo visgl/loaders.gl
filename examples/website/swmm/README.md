@@ -25,7 +25,7 @@ yarn start
 
 ## Data
 
-The app loads `siouxfalls-2yr.inp`, `siouxfalls-2yr.out`, `siouxfalls-10yr.inp`, `siouxfalls-10yr.out`, `terrain.png` and `terrain.json` from one folder. The default is the local `data/` folder, which the Vite development server serves. `DATA_BASE_URL` in `app.tsx` sets the default, and the `baseUrl` property of `App` overrides it.
+The app loads `siouxfalls-2yr.inp`, `siouxfalls-2yr.out`, `siouxfalls-10yr.inp`, `siouxfalls-10yr.out`, `terrain.png` and `terrain.json` from one folder. The default is `formats/swmm/sioux-falls/` in the visgl/deck.gl-data repository (`DATA_BASE_URL` in `app.tsx`). The `baseUrl` property of `App` overrides it. To use the files that `scripts/package_data.py` writes to the local `data/` folder, open the development server with `?data=data/`.
 
 `scripts/` builds the model and packages the data. See `scripts/README.md` for the sources, the licences and the model rules.
 

@@ -35,12 +35,11 @@ import './style.css';
 setWorkerUrl(new URL('maplibre-gl/dist/maplibre-gl-worker.mjs', import.meta.url).toString());
 
 /**
- * Folder of the example data files (`.inp`, `.out`, `terrain.png`, `terrain.json`).
- * The default is the local `data/` folder that the Vite development server serves.
- * The website uses the same constant.
- * TODO: point this at the hosted data URL. Where the data is hosted is not decided yet.
+ * Folder of the example data files (`.inp`, `.out`, `terrain.png`, `terrain.json`) in the
+ * visgl/deck.gl-data repository. The website and the standalone app use the same constant.
  */
-export const DATA_BASE_URL = 'data/';
+export const DATA_BASE_URL =
+  'https://raw.githubusercontent.com/visgl/deck.gl-data/master/formats/swmm/sioux-falls/';
 /** Basemap used by the geospatial examples. */
 const MAP_STYLE = 'https://loaders.gl/mapstyle/deck-light.json';
 /** Initial 3D view of the Sioux Falls sub-network. */
@@ -302,5 +301,7 @@ export default function App({baseUrl = DATA_BASE_URL}: AppProps) {
 
 /** Mounts the standalone Vite example. */
 export function renderToDOM(container: HTMLElement) {
-  createRoot(container).render(<App />);
+  // `?data=data/` loads the files that `scripts/package_data.py` writes to the local `data/` folder.
+  const baseUrl = new URLSearchParams(window.location.search).get('data') ?? DATA_BASE_URL;
+  createRoot(container).render(<App baseUrl={baseUrl} />);
 }
