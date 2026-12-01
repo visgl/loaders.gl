@@ -369,11 +369,14 @@ function createAttribute(
 function makeTransformationMatrix(extensionData: TextureInfo): Matrix3 {
   const {offset = [0, 0], rotation = 0, scale = [1, 1]} = extensionData;
   const translationMatrix = new Matrix3().set(1, 0, 0, 0, 1, 0, offset[0], offset[1], 1);
+  // Column-major: u' = cos * u + sin * v, v' = -sin * u + cos * v, counter-clockwise in glTF's
+  // V-down texture space. The README's GLSL sample has the sines swapped, as KhronosGroup/glTF#1563
+  // reports.
   const rotationMatrix = scratchRotationMatrix.set(
     Math.cos(rotation),
-    Math.sin(rotation),
-    0,
     -Math.sin(rotation),
+    0,
+    Math.sin(rotation),
     Math.cos(rotation),
     0,
     0,
