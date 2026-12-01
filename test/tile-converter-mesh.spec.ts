@@ -718,7 +718,8 @@ test('mesh encoder UV transform renders through the shared glTF extension reader
   const coordinates = scenegraph.getTypedArrayForAccessor(
     primitive.attributes[`TEXCOORD_${textureInfo.texCoord}`]
   );
-  [0, 0.5, 0, 1.5, 1, 1].forEach((value, index) =>
+  // Scale, then rotate with u' = cos * u + sin * v and v' = -sin * u + cos * v, then offset.
+  [0, 1.5, 0, 0.5, -1, 1].forEach((value, index) =>
     expect(coordinates[index]).toBeCloseTo(value, 6)
   );
   expect(textureInfo.extensions).toBeUndefined();
