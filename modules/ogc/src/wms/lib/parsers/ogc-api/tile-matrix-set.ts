@@ -7,6 +7,7 @@ import {validateTileGrid} from '@loaders.gl/core/loader-utils/tile-grid';
 import {
   getServiceCRSAbbreviatedAxisOrder,
   getServiceCRSAxisOrder,
+  hasWestingAndSouthingAxes,
   type ServiceCRSAxisOrder
 } from '../../../crs-utils';
 import {
@@ -71,7 +72,7 @@ export type OGCTileMatrixSetOptions = {
    */
   metersPerUnit?: number | null;
   /**
-   * Axis order of `pointOfOrigin`. When set, it overrides the declared `orderedAxes` and the
+   * Axis order of `pointOfOrigin`. This changes tuple order only. It overrides `orderedAxes` and the
    * built-in table of latitude-first and northing-first EPSG CRSs (see `getServiceCRSAxisOrder`).
    */
   axisOrder?: ServiceCRSAxisOrder;
@@ -80,7 +81,9 @@ export type OGCTileMatrixSetOptions = {
 /**
  * Converts an OGC TileMatrixSet 2.0 JSON document to the shared tile-grid shape. Origins are
  * returned in XY order with their `cornerOfOrigin`; `cellSize` is used when present, and a scale
- * denominator is converted only when the CRS unit is known.
+ * denominator is converted only when the CRS unit is known. For known EPSG westing/southing
+ * CRSs, XY is east-positive and north-positive. Negate both coordinates to recover native
+ * westing and southing, then apply the CRS tuple order.
  */
 export function convertOGCTileMatrixSetToTileGrid(
   tileMatrixSet: OGCTileMatrixSet,
@@ -93,8 +96,9 @@ export function convertOGCTileMatrixSetToTileGrid(
   const crs = getCRSIdentifier(tileMatrixSet.crs);
   const metersPerUnit = getMetersPerUnit(crs, options.metersPerUnit);
   const swapAxes = (options.axisOrder || getAxisOrder(tileMatrixSet.orderedAxes, crs)) === 'yx';
+  const reverseAxes = hasWestingAndSouthingAxes(crs);
   const matrices = tileMatrixSet.tileMatrices.map(matrix =>
-    toTileGridMatrix(matrix, swapAxes, metersPerUnit)
+    toTileGridMatrix(matrix, swapAxes, reverseAxes, metersPerUnit)
   );
   if (new Set(matrices.map(matrix => matrix.id)).size !== matrices.length) {
     throw new Error('OGC TileMatrixSet requires unique tile matrix identifiers');
@@ -108,6 +112,7 @@ export function convertOGCTileMatrixSetToTileGrid(
 function toTileGridMatrix(
   matrix: OGCTileMatrix,
   swapAxes: boolean,
+  reverseAxes: boolean,
   metersPerUnit: number | undefined
 ): TileGridMatrix {
   if (typeof matrix?.id !== 'string' || !matrix.id) {
@@ -133,7 +138,7 @@ function toTileGridMatrix(
       'OGC TileMatrixSet matrix dimensions require both matrixWidth and matrixHeight'
     );
   }
-  return createTileGridMatrix({
+  const level = createTileGridMatrix({
     id: matrix.id,
     resolution:
       Number.isFinite(matrix.cellSize) && matrix.cellSize! > 0
@@ -148,6 +153,9 @@ function toTileGridMatrix(
     matrixHeight: matrix.matrixHeight,
     variableMatrixWidths: matrix.variableMatrixWidths
   });
+  // TileGrid geometry increases east and north. The origin still names the same physical corner.
+  if (reverseAxes && level.origin) level.origin = [-level.origin[0], -level.origin[1]];
+  return level;
 }
 
 /** Returns the CRS URI or URN, or undefined for an embedded definition. */

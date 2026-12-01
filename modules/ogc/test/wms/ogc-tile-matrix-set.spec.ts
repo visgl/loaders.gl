@@ -523,6 +523,50 @@ test.each([
   expect(origin([...orderedAxes].reverse())).toEqual([...expected].reverse());
 });
 
+test.each([
+  {crs: 'EPSG:5513', point: [300, 100], axes: ['X', 'Y']},
+  {crs: 'urn:ogc:def:crs:EPSG::29371', point: [100, 300], axes: ['Y', 'X']},
+  {crs: {uri: 'https://www.opengis.net/def/crs/EPSG/0/2046'}, point: [100, 300], axes: ['Y', 'X']}
+])('converts westing and southing to east-positive and north-positive tile bounds ($crs)', ({
+  crs,
+  point,
+  axes
+}) => {
+  for (const cornerOfOrigin of ['topLeft', 'bottomLeft'] as const) {
+    const matrixSet = {
+      crs,
+      tileMatrices: [
+        {
+          id: '0',
+          cellSize: 2,
+          pointOfOrigin: point,
+          cornerOfOrigin,
+          tileWidth: 10,
+          tileHeight: 5,
+          matrixWidth: 4,
+          matrixHeight: 4
+        }
+      ]
+    };
+    const reversed = {
+      ...matrixSet,
+      tileMatrices: [{...matrixSet.tileMatrices[0], pointOfOrigin: [...point].reverse()}]
+    };
+    for (const grid of [
+      convertOGCTileMatrixSetToTileGrid(matrixSet),
+      convertOGCTileMatrixSetToTileGrid({...matrixSet, orderedAxes: axes}),
+      convertOGCTileMatrixSetToTileGrid({...reversed, orderedAxes: [...axes].reverse()}),
+      convertOGCTileMatrixSetToTileGrid(reversed, {axisOrder: axes[0] === 'X' ? 'xy' : 'yx'})
+    ]) {
+      const matrix = grid.tileMatrixSet!.matrices[0];
+      expect(matrix.origin).toEqual([-100, -300]);
+      expect(getTileBounds(matrix, 2, 1)).toEqual(
+        cornerOfOrigin === 'topLeft' ? [-60, -320, -40, -310] : [-60, -290, -40, -280]
+      );
+    }
+  }
+});
+
 test('convertOGCTileMatrixSetToTileGrid axisOrder overrides orderedAxes and the table', () => {
   const convert = (orderedAxes: string[] | undefined, axisOrder: 'xy' | 'yx') =>
     convertOGCTileMatrixSetToTileGrid(
