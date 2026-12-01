@@ -4,7 +4,11 @@
 
 import type {TileGrid, TileGridMatrix} from '@loaders.gl/core/loader-utils';
 import {validateTileGrid} from '@loaders.gl/core/loader-utils/tile-grid';
-import {getServiceCRSAxisOrder, type ServiceCRSAxisOrder} from '../../../crs-utils';
+import {
+  getServiceCRSAbbreviatedAxisOrder,
+  getServiceCRSAxisOrder,
+  type ServiceCRSAxisOrder
+} from '../../../crs-utils';
 import {
   createTileGrid,
   createTileGridMatrix,
@@ -154,16 +158,17 @@ function getCRSIdentifier(crs: OGCTileMatrixSetCRS | undefined): string | undefi
 
 /**
  * First-axis names that put the north-south coordinate first, e.g. `Lat`, `Geodetic_latitude`,
- * `φ`, `N`. A first axis named `Y` is read as north-south, as in most registered CRSs.
+ * `φ`, `N`. Unless the CRS defines the abbreviation differently, `Y` is read as north-south.
  */
 const Y_FIRST_AXIS_NAME =
   /^(geodetic[\s_]+)?(lat|latitude|n|north|northing|s|south|southing|y|φ)(?![a-z])/i;
 
 /**
  * Returns the axis order of `pointOfOrigin`. Declared `orderedAxes` win: a first axis naming
- * latitude, northing, southing or Y means the point is written Y first. Otherwise the shared
- * service rule applies: `yx` for the built-in table of latitude-first and northing-first EPSG
- * CRSs, such as EPSG:4326, EPSG:4258 and EPSG:3035.
+ * latitude, northing or southing means the point is written Y first. X/Y abbreviations use the
+ * CRS meaning when known. Without declared axes the shared service rule applies: `yx` for
+ * latitude-first and northing-first EPSG CRSs in the built-in table, such as EPSG:4326,
+ * EPSG:4258 and EPSG:3035.
  */
 function getAxisOrder(
   orderedAxes: string[] | undefined,
@@ -171,7 +176,11 @@ function getAxisOrder(
 ): ServiceCRSAxisOrder {
   const firstAxis = orderedAxes?.[0];
   if (typeof firstAxis === 'string') {
-    return Y_FIRST_AXIS_NAME.test(firstAxis.trim()) ? 'yx' : 'xy';
+    const axisName = firstAxis.trim();
+    return (
+      getServiceCRSAbbreviatedAxisOrder(crs, axisName) ??
+      (Y_FIRST_AXIS_NAME.test(axisName) ? 'yx' : 'xy')
+    );
   }
   return getServiceCRSAxisOrder(crs);
 }
