@@ -32,7 +32,7 @@ MODEL_DIR = CACHE / "model"
 DATA_DIR = HERE.parent / "data"
 SCENARIOS = ["2yr", "10yr"]
 BUFFER_METERS = 200
-MAX_TERRAIN_SIZE = 2048  # pixels, long side
+MAX_TERRAIN_SIZE = 1024  # pixels, long side
 TERRARIUM_STEP = 1 / 32  # metres; coarser than 1/256 so the PNG compresses
 # The DEM CRS (EPSG:26914, NAD83 / UTM 14N, metres) with the NAD83 -> WGS84 shift
 # that the city map service applies for outSR=4326 (inverse of Esri 108190,
