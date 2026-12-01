@@ -470,6 +470,59 @@ test.each([
   expect(tileGrid.matrices?.[0].origin).toEqual(xy);
 });
 
+test('convertOGCTileMatrixSetToTileGrid interprets X/Y abbreviations in the declared CRS', () => {
+  const pointOfOrigin = [700000, 500000];
+  const tileMatrices = [{id: '0', cellSize: 1, pointOfOrigin}];
+  const poland = {
+    crs: 'http://www.opengis.net/def/crs/EPSG/0/2180',
+    orderedAxes: ['x', 'y'],
+    tileMatrices
+  };
+
+  expect(convertOGCTileMatrixSetToTileGrid(poland).matrices?.[0].origin).toEqual([500000, 700000]);
+  expect(
+    convertOGCTileMatrixSetToTileGrid({...poland, orderedAxes: ['y', 'x']}).matrices?.[0].origin
+  ).toEqual(pointOfOrigin);
+  expect(
+    convertOGCTileMatrixSetToTileGrid({...poland, orderedAxes: ['Easting', 'Northing']})
+      .matrices?.[0].origin
+  ).toEqual(pointOfOrigin);
+  expect(convertOGCTileMatrixSetToTileGrid(poland, {axisOrder: 'xy'}).matrices?.[0].origin).toEqual(
+    pointOfOrigin
+  );
+
+  // The Gauss-Kruger CRS likewise abbreviates northing X, including a versioned identifier.
+  expect(
+    convertOGCTileMatrixSetToTileGrid({...poland, crs: 'urn:ogc:def:crs:EPSG:9.9:31467'})
+      .matrices?.[0].origin
+  ).toEqual([500000, 700000]);
+
+  // EPSG:3035 instead abbreviates northing Y; the authority's first-axis order alone is not enough.
+  expect(
+    convertOGCTileMatrixSetToTileGrid({
+      crs: 'EPSG:3035',
+      orderedAxes: ['Y', 'X'],
+      tileMatrices
+    }).matrices?.[0].origin
+  ).toEqual([500000, 700000]);
+});
+
+test.each([
+  21781, 23700, 2176, 2177, 2178, 2179
+])('convertOGCTileMatrixSetToTileGrid uses the coordinate system of EPSG:%s', code => {
+  const pointOfOrigin = [700000, 500000];
+  const tileMatrices = [{id: '0', cellSize: 1, pointOfOrigin}];
+  const eastFirst = code === 21781 || code === 23700;
+  const orderedAxes = eastFirst ? ['Y', 'X'] : ['x', 'y'];
+  const expected = eastFirst ? pointOfOrigin : [500000, 700000];
+  const matrixSet = {crs: 'EPSG:' + code, tileMatrices};
+  const origin = (axes?: string[]) =>
+    convertOGCTileMatrixSetToTileGrid({...matrixSet, orderedAxes: axes}).matrices?.[0].origin;
+  expect(origin()).toEqual(expected);
+  expect(origin(orderedAxes)).toEqual(expected);
+  expect(origin([...orderedAxes].reverse())).toEqual([...expected].reverse());
+});
+
 test('convertOGCTileMatrixSetToTileGrid axisOrder overrides orderedAxes and the table', () => {
   const convert = (orderedAxes: string[] | undefined, axisOrder: 'xy' | 'yx') =>
     convertOGCTileMatrixSetToTileGrid(
