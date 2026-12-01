@@ -50,6 +50,11 @@ Some helper results also change:
   EPSG:4326 identifiers. So WMTS and OGC TileMatrixSet grids in these CRSs now get resolutions
   from their scale denominators, and the unit wins over `metersPerUnit`.
 
+`GLTFLoader` now bakes `KHR_texture_transform` rotations in the direction the extension defines,
+`u' = cos(rotation) * u + sin(rotation) * v` and `v' = -sin(rotation) * u + cos(rotation) * v`.
+Before, it turned the UVs the opposite way, so every rotated texture was turned the wrong way.
+Offsets and scales are unchanged. If your code negated `rotation` to make up for this, remove that.
+
 Remove `json.backend` from JSON loading options. `JSONLoader` and `JSONTableLoader` use one
 streaming parser. Replace imports of the experimental `FastJSONLoader` with `JSONLoader`.
 The previous backends are retained as website comparison loaders.
