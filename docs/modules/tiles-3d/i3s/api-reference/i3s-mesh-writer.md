@@ -43,7 +43,10 @@ converts material RGB back to linear values for rendering. Other material semant
 Headers must match the MIME type and declare positive dimensions. Image bytes are copied from
 only the selected array view, without pixel decoding or transcoding. `TEXCOORD_0` accepts packed
 Float32 UV pairs or normalized Uint8/Uint16 pairs. Optional `transform` offset/rotation/scale
-is baked into new Float32 UVs. Optional sampler `wrapS`/`wrapT` map CLAMP_TO_EDGE, REPEAT and
+is baked into new Float32 UVs. The writer scales, then rotates, then offsets, with the rotation of
+`KHR_texture_transform`: `u' = cos(rotation) * u + sin(rotation) * v` and
+`v' = -sin(rotation) * u + cos(rotation) * v`. These are the UVs `GLTFLoader` bakes from the same
+transform. Optional sampler `wrapS`/`wrapT` map CLAMP_TO_EDGE, REPEAT and
 MIRRORED_REPEAT; explicit min/mag filtering is rejected because this profile cannot preserve it.
 Textures become separate PNG/JPEG resources referenced by layer texture definitions and node materials.
 Raw and Draco geometry preserve UVs; resource and precision limits still apply.
