@@ -94,7 +94,8 @@ function getTooltipText(model: SWMMModel, period: number, info: PickingInfo): st
       const node = info.object as NodeDatum;
       const depth = geometry.nodeDepth[index(node.resultRow)];
       const flooding = geometry.nodeFlooding[index(node.resultRow)];
-      return `Node ${node.id}\nDepth ${depth.toFixed(2)} ft\nFlooding ${flooding.toFixed(2)} cfs`;
+      const kind = node.outfallType ? `${node.kind} (${node.outfallType})` : node.kind;
+      return `Node ${node.id}, ${kind}\nDepth ${depth.toFixed(2)} ft\nFlooding ${flooding.toFixed(2)} cfs`;
     }
     case 'subcatchments': {
       const subcatchment = info.object as SubcatchmentDatum;

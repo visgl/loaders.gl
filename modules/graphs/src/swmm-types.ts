@@ -35,6 +35,14 @@ export type SWMMOutputTableName =
  * Named Arrow tables that the SWMM binary `.out` parser produces.
  * Each result table has one row per object. Each variable is a
  * `FixedSizeList<Float32>` column with one value per reporting period.
+ *
+ * - Period `t` of a list is row `t` of the `times` table. Both have `periodCount` entries.
+ *   Row `t` of `times` is the end of period `t`: the report start date plus `t + 1` report steps.
+ * - The `id` column holds the SWMM object name. It joins to the `id` column of the `nodes`,
+ *   `edges` and `subcatchments` tables of the `.inp` file. Join by `id`, not by row:
+ *   the `.out` file has only the objects that the `[REPORT]` section selects.
+ * - The list size is the period count of the run. Tables from two runs with different
+ *   period counts have different Arrow list types and cannot be concatenated directly.
  */
 export type SWMMOutputTables = {
   /** Shape tag of a named-table collection. */

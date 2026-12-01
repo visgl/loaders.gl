@@ -24,25 +24,60 @@ References to undeclared objects are kept. The parser does not throw for them.
 
 ### nodes
 
-| Column                                                                        | Type    |
-| ----------------------------------------------------------------------------- | ------- |
-| `id`, `kind` (`junction`, `outfall`, `storage`, `divider`)                    | Utf8    |
-| `invertElevation`, `maxDepth`, `initialDepth`, `surchargeDepth`, `pondedArea` | Float64 |
-| `x`, `y` (from `[COORDINATES]`)                                               | Float64 |
-| `attributes` (JSON text with fields that are specific to the kind)            | Utf8    |
+The first three columns are the node columns of the other graph loaders, in the same order and with the same types.
+
+| Column                                                                        | Type                                       |
+| ----------------------------------------------------------------------------- | ------------------------------------------ |
+| `id`                                                                          | Utf8                                       |
+| `label` (always null)                                                         | Utf8                                       |
+| `attributes` (see [Typed attributes](#typed-attributes))                      | Struct with one child Struct per node kind |
+| `kind` (`junction`, `outfall`, `storage`, `divider`)                          | Utf8                                       |
+| `invertElevation`, `maxDepth`, `initialDepth`, `surchargeDepth`, `pondedArea` | Float64                                    |
+| `x`, `y` (from `[COORDINATES]`)                                               | Float64                                    |
 
 ### edges
 
-| Column                                                             | Type                                |
-| ------------------------------------------------------------------ | ----------------------------------- |
-| `id`, `kind` (`conduit`, `pump`, `orifice`, `weir`, `outlet`)      | Utf8                                |
-| `sourceId`, `targetId`                                             | Utf8                                |
-| `length`, `roughness`, `inletOffset`, `outletOffset`               | Float64                             |
-| `shape` (from `[XSECTIONS]`)                                       | Utf8                                |
-| `geom1`, `geom2`, `geom3`, `geom4`                                 | Float64                             |
-| `barrels`                                                          | Int32                               |
-| `vertices` (from `[VERTICES]`)                                     | List of FixedSizeList(2) of Float64 |
-| `attributes` (JSON text with fields that are specific to the kind) | Utf8                                |
+The first six columns are the edge columns of the other graph loaders, in the same order and with the same types.
+A SWMM link goes from its inlet node (`sourceId`) to its outlet node (`targetId`), so `directed` is always true.
+
+| Column                                                        | Type                                       |
+| ------------------------------------------------------------- | ------------------------------------------ |
+| `id`, `sourceId`, `targetId`                                  | Utf8                                       |
+| `directed` (always true)                                      | Bool                                       |
+| `label` (always null)                                         | Utf8                                       |
+| `attributes` (see [Typed attributes](#typed-attributes))      | Struct with one child Struct per link kind |
+| `kind` (`conduit`, `pump`, `orifice`, `weir`, `outlet`)       | Utf8                                       |
+| `length`, `roughness`, `inletOffset`, `outletOffset`          | Float64                                    |
+| `shape` (from `[XSECTIONS]`)                                  | Utf8                                       |
+| `geom1`, `geom2`, `geom3`, `geom4`                            | Float64                                    |
+| `barrels`                                                     | Int32                                      |
+| `vertices` (from `[VERTICES]`)                                | List of FixedSizeList(2) of Float64        |
+
+### Typed attributes
+
+The `attributes` column holds the fields that are specific to one object kind.
+It has one child Struct per kind. In each row, the child Struct of the row kind has the values.
+The child Structs of the other kinds are null. A field that the line does not supply is null.
+A token that does not convert to the field type is null, for example a gate flag that is not `YES` or `NO`.
+The schema is the same for every file, also when the file has no object of a kind.
+
+| Child Struct | Fields                                                                                                                                                                                                          |
+| ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `junction`   | No fields                                                                                                                                                                                                       |
+| `outfall`    | `outfallType`, `tideCurve` (TIDAL), `stageSeries` (TIMESERIES), `routeTo` (Utf8); `fixedStage` (FIXED; Float64); `gated` (Bool)                                                                                 |
+| `storage`    | `storageShape`, `curveId` (TABULAR) (Utf8); `parameter1`, `parameter2`, `parameter3` (other shapes), `evaporationFraction`, `suction`, `conductivity`, `initialDeficit` (Float64)                               |
+| `divider`    | `divertedLink`, `dividerType`, `curveId` (TABULAR) (Utf8); `minFlow` (CUTOFF and WEIR), `weirHeight`, `dischargeCoefficient` (WEIR) (Float64)                                                                   |
+| `conduit`    | `initialFlow`, `maxFlow` (Float64)                                                                                                                                                                              |
+| `pump`       | `pumpCurve`, `initialStatus` (Utf8); `startupDepth`, `shutoffDepth` (Float64)                                                                                                                                   |
+| `orifice`    | `orificeType` (Utf8); `dischargeCoefficient`, `closeTime` (Float64); `gated` (Bool)                                                                                                                             |
+| `weir`       | `weirType`, `roadSurface`, `coefficientCurve` (Utf8); `dischargeCoefficient`, `endCoefficient`, `roadWidth` (Float64); `endContractions` (Int32); `gated`, `surcharge` (Bool)                                   |
+| `outlet`     | `outletType`, `curveId` (TABULAR) (Utf8); `coefficient`, `exponent` (FUNCTIONAL) (Float64); `gated` (Bool)                                                                                                      |
+
+```typescript
+const attributes = edges.getChild("attributes");
+const weirs = attributes?.getChild("weir");
+const isGated = weirs?.getChild("gated")?.get(row); // true, false or null
+```
 
 ### subcatchments
 
@@ -124,6 +159,15 @@ The value of row `row` at period `t` is `table.getChild(variable).get(row).get(t
 | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `metadata` | `version`, `reportStepSeconds`, `periodCount`, `errorCode` (Int32); `flowUnits` (`CFS`, `GPM`, `MGD`, `CMS`, `LPS`, `MLD`; Utf8); `startDate` (Timestamp, ms, UTC) |
 | `times`    | `time` (Timestamp, ms, UTC)                                                                                                                                        |
+
+### Join results to the input tables
+
+- Period `t` of each list is row `t` of the `times` table. The `times` table and each list have `periodCount` entries. `metadata.periodCount` gives the count.
+  Row `t` of `times` is the end of period `t`: the report start date plus `t + 1` report steps.
+- The `id` column holds the SWMM object name. Join it to the `id` column of the `subcatchments`, `nodes` or `edges` table of the `.inp` file.
+  Join by `id`, not by row. The output file can have fewer objects than the input file.
+- The list size is the period count of the run. Tables from two runs with different period counts have different Arrow types,
+  for example `FixedSizeList[24]<Float32>` and `FixedSizeList[48]<Float32>`. Do not concatenate them without a conversion.
 
 The units of the values follow the flow units of the run, for example cubic feet per second and feet for `CFS`.
 The output file has values only for the objects that the `[REPORT]` section selects.

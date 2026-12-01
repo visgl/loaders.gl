@@ -64,4 +64,9 @@ Other structural errors throw `SWMM output file is corrupt: ...`.
 `getSWMMOutputTable(tables, name)` returns the named table, for example `nodeResults`.
 It throws an error when the table is absent. Import it from `@loaders.gl/graphs/swmm`.
 
+Period `t` of each list is row `t` of the `times` table. Join the `id` column to the `id` column of the
+`subcatchments`, `nodes` or `edges` table of the `.inp` file. The list size is the period count of the run,
+so tables from runs with different period counts have different Arrow types.
+See [Join results to the input tables](../formats/swmm.md#join-results-to-the-input-tables).
+
 See [SWMM format](../formats/swmm.md#binary-output-file) for the output tables.

@@ -11,7 +11,9 @@ import {
 } from '@loaders.gl/graphs/swmm';
 import {SWMMOutputLoaderWithParser} from '../src/swmm-output-loader';
 import {getSWMMOutputTable, parseSWMMOut} from '../src/lib/parse-swmm-out';
+import {getSWMMTable, parseSWMMInp} from '../src/lib/parse-swmm-inp';
 import type {SWMMOutputTables} from '../src/swmm-types';
+import example1Inp from './data/swmm/Example1.inp?raw';
 import example1Reference from './data/swmm/example1-reference.json';
 
 /** URL of the binary Example1 results fixture. */
@@ -185,6 +187,29 @@ describe('parseSWMMOut', () => {
     ]);
     const depth = getSWMMOutputTable(tables, 'nodeResults').getChild('depth')!;
     expect(depth.get(0).length).toBe(example1Reference.periodCount);
+  });
+
+  test('joins results to the times table and to the input tables', () => {
+    const periodCount = example1Reference.periodCount;
+    expect(getSWMMOutputTable(tables, 'times').numRows).toBe(periodCount);
+    const input = parseSWMMInp(example1Inp);
+    const joins = [
+      ['subcatchmentResults', 'subcatchments'],
+      ['nodeResults', 'nodes'],
+      ['linkResults', 'edges']
+    ] as const;
+    for (const [outputName, inputName] of joins) {
+      const results = getSWMMOutputTable(tables, outputName);
+      // Every result ID names an object of the input file.
+      const inputIds = new Set(getSWMMTable(input, inputName).getChild('id')!.toArray());
+      const resultIds = Array.from(results.getChild('id')!.toArray() as string[]);
+      expect(resultIds.length).toBeGreaterThan(0);
+      expect(resultIds.filter(id => !inputIds.has(id))).toEqual([]);
+      // The list size is the period count of this run.
+      for (const field of results.schema.fields.filter(field => field.name !== 'id')) {
+        expect(String(field.type)).toBe(`FixedSizeList[${periodCount}]<Float32>`);
+      }
+    }
   });
 
   test('gives one period value with the documented column access', () => {

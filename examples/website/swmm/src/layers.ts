@@ -27,6 +27,10 @@ export type LayerOptions = {
 export type NodeDatum = {
   /** SWMM node ID. */
   id: string;
+  /** Node kind: `junction`, `outfall`, `storage` or `divider`. */
+  kind: string;
+  /** Outfall boundary type, for example `FREE`, from the typed `attributes.outfall` Struct. Null for other kinds. */
+  outfallType: string | null;
   /** Row of the node in the `nodeResults` table. */
   resultRow: number;
   /** WGS84 longitude and latitude. */
@@ -153,6 +157,9 @@ export function getNetworkGeometry(model: SWMMModel): NetworkGeometry {
   const nodeY = getNumbers(model.nodes, 'y');
   const invertElevations = getNumbers(model.nodes, 'invertElevation');
   const maximumDepths = getNumbers(model.nodes, 'maxDepth');
+  const nodeKinds = model.nodes.getChild('kind')?.toArray() as string[];
+  // `attributes` has one child Struct per node kind; the `outfall` child is null for other kinds.
+  const outfallTypes = model.nodes.getChild('attributes')?.getChild('outfall')?.getChild('outfallType');
   const nodes: NodeDatum[] = [];
   const nodesById = new Map<string, NodeDatum & {x: number; y: number}>();
   nodeIds.forEach((id, row) => {
@@ -162,6 +169,8 @@ export function getNetworkGeometry(model: SWMMModel): NetworkGeometry {
     }
     const node = {
       id,
+      kind: nodeKinds[row],
+      outfallType: (outfallTypes?.get(row) as string | null) ?? null,
       resultRow,
       position: model.toLngLat(nodeX[row], nodeY[row]),
       invertMeters: invertElevations[row] * METERS_PER_FOOT,

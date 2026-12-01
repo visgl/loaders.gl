@@ -3,11 +3,13 @@
 // Copyright (c) vis.gl contributors
 
 import {
+  Bool,
   Field,
   FixedSizeList,
   Float64,
   Int32,
   List,
+  Struct,
   Table,
   Utf8,
   vectorFromArray
@@ -30,7 +32,7 @@ type NodeRecord = {
   /** Node name. */
   id: string;
   /** Node type: junction, outfall, divider or storage. */
-  kind: string;
+  kind: SWMMNodeKind;
   /** Invert elevation. */
   invertElevation: number | null;
   /** Maximum depth. */
@@ -41,8 +43,8 @@ type NodeRecord = {
   surchargeDepth: number | null;
   /** Ponded area. */
   pondedArea: number | null;
-  /** Type-specific values that have no column. */
-  attributes: Record<string, string | string[]>;
+  /** Type-specific value tokens that have no column, by attribute field name. */
+  attributes: Record<string, string>;
 };
 
 /** One edge row before it is converted to Arrow columns. */
@@ -50,7 +52,7 @@ type EdgeRecord = {
   /** Link name. */
   id: string;
   /** Link type: conduit, pump, orifice, weir or outlet. */
-  kind: string;
+  kind: SWMMLinkKind;
   /** Name of the upstream node. */
   sourceId: string;
   /** Name of the downstream node. */
@@ -63,7 +65,7 @@ type EdgeRecord = {
   inletOffset: number | null;
   /** Outlet offset. */
   outletOffset: number | null;
-  /** Type-specific values that have no column. */
+  /** Type-specific value tokens that have no column, by attribute field name. */
   attributes: Record<string, string>;
 };
 
@@ -163,6 +165,95 @@ const INFILTRATION_REQUIRED_COUNT: Record<string, number> = {
   CURVE_NUMBER: 3
 };
 
+/** Node kinds, one per node section of the `.inp` file. */
+type SWMMNodeKind = 'junction' | 'outfall' | 'storage' | 'divider';
+
+/** Link kinds, one per link section of the `.inp` file. */
+type SWMMLinkKind = 'conduit' | 'pump' | 'orifice' | 'weir' | 'outlet';
+
+/**
+ * Value type of one attribute field.
+ * `float` becomes Float64, `int` becomes Int32, `boolean` becomes Bool (`YES` or `NO`)
+ * and `string` becomes Utf8. A token that does not convert becomes null.
+ */
+type AttributeValueType = 'float' | 'int' | 'boolean' | 'string';
+
+/** Attribute field names and value types, in column order, for each object kind. */
+type AttributeFields<Kind extends string> = Record<Kind, Record<string, AttributeValueType>>;
+
+/**
+ * Type-specific node fields (SWMM 5.2 Users Manual, Appendix D).
+ * Each kind is one child Struct of the `attributes` column. A junction has no type-specific fields.
+ */
+const NODE_ATTRIBUTE_FIELDS: AttributeFields<SWMMNodeKind> = {
+  junction: {},
+  outfall: {
+    outfallType: 'string',
+    fixedStage: 'float',
+    tideCurve: 'string',
+    stageSeries: 'string',
+    gated: 'boolean',
+    routeTo: 'string'
+  },
+  storage: {
+    storageShape: 'string',
+    curveId: 'string',
+    parameter1: 'float',
+    parameter2: 'float',
+    parameter3: 'float',
+    evaporationFraction: 'float',
+    suction: 'float',
+    conductivity: 'float',
+    initialDeficit: 'float'
+  },
+  divider: {
+    divertedLink: 'string',
+    dividerType: 'string',
+    curveId: 'string',
+    minFlow: 'float',
+    weirHeight: 'float',
+    dischargeCoefficient: 'float'
+  }
+};
+
+/**
+ * Type-specific link fields (SWMM 5.2 Users Manual, Appendix D).
+ * Each kind is one child Struct of the `attributes` column.
+ */
+const LINK_ATTRIBUTE_FIELDS: AttributeFields<SWMMLinkKind> = {
+  conduit: {initialFlow: 'float', maxFlow: 'float'},
+  pump: {
+    pumpCurve: 'string',
+    initialStatus: 'string',
+    startupDepth: 'float',
+    shutoffDepth: 'float'
+  },
+  orifice: {
+    orificeType: 'string',
+    dischargeCoefficient: 'float',
+    gated: 'boolean',
+    closeTime: 'float'
+  },
+  weir: {
+    weirType: 'string',
+    dischargeCoefficient: 'float',
+    gated: 'boolean',
+    endContractions: 'int',
+    endCoefficient: 'float',
+    surcharge: 'boolean',
+    roadWidth: 'float',
+    roadSurface: 'string',
+    coefficientCurve: 'string'
+  },
+  outlet: {
+    outletType: 'string',
+    curveId: 'string',
+    coefficient: 'float',
+    exponent: 'float',
+    gated: 'boolean'
+  }
+};
+
 /** Infiltration model that SWMM uses when `[OPTIONS]` has no `INFILTRATION` entry. */
 const DEFAULT_INFILTRATION_MODEL = 'HORTON';
 
@@ -196,23 +287,20 @@ function buildAttributes(names: string[], tokens: string[]): Record<string, stri
   return attributes;
 }
 
-/** Number of shape parameters that follow a storage shape name. */
-function getStorageParameterCount(shape: string): number {
-  return shape.toUpperCase() === 'TABULAR' ? 1 : 3;
-}
+/** Attribute field of the stage data token for each outfall type that has one. */
+const OUTFALL_STAGE_FIELDS: Record<string, string> = {
+  FIXED: 'fixedStage',
+  TIDAL: 'tideCurve',
+  TIMESERIES: 'stageSeries'
+};
 
-/** Number of parameters that follow a divider type name. */
-function getDividerParameterCount(type: string): number {
-  switch (type.toUpperCase()) {
-    case 'CUTOFF':
-    case 'TABULAR':
-      return 1;
-    case 'WEIR':
-      return 3;
-    default:
-      return 0;
-  }
-}
+/** Attribute fields of the parameters that follow each divider type name. */
+const DIVIDER_PARAMETER_FIELDS: Record<string, string[]> = {
+  CUTOFF: ['minFlow'],
+  TABULAR: ['curveId'],
+  WEIR: ['minFlow', 'weirHeight', 'dischargeCoefficient'],
+  OVERFLOW: []
+};
 
 /** Builds a node record from a node section line (SWMM 5.2 Users Manual, Appendix D). */
 function buildNodeRecord(section: string, tokens: string[]): NodeRecord | null {
@@ -239,20 +327,21 @@ function buildNodeRecord(section: string, tokens: string[]): NodeRecord | null {
       };
     case 'OUTFALLS': {
       // FIXED, TIDAL and TIMESERIES outfalls have a stage data token. FREE and NORMAL do not.
-      const outfallType = rest[0] ?? '';
-      const hasStageData = ['FIXED', 'TIDAL', 'TIMESERIES'].includes(outfallType.toUpperCase());
+      const stageField = OUTFALL_STAGE_FIELDS[(rest[0] ?? '').toUpperCase()];
       return {
         ...base,
         kind: 'outfall',
         attributes: {
           ...buildAttributes(['outfallType'], rest),
-          ...(hasStageData ? buildAttributes(['stageData'], rest.slice(1)) : {}),
-          ...buildAttributes(['gated', 'routeTo'], rest.slice(hasStageData ? 2 : 1))
+          ...(stageField ? buildAttributes([stageField], rest.slice(1)) : {}),
+          ...buildAttributes(['gated', 'routeTo'], rest.slice(stageField ? 2 : 1))
         }
       };
     }
     case 'STORAGE': {
-      const parameterCount = getStorageParameterCount(rest[2] ?? '');
+      // A TABULAR storage unit has a curve name. The other shapes have three numbers.
+      const isTabular = (rest[2] ?? '').toUpperCase() === 'TABULAR';
+      const parameterCount = isTabular ? 1 : 3;
       return {
         ...base,
         kind: 'storage',
@@ -262,7 +351,7 @@ function buildNodeRecord(section: string, tokens: string[]): NodeRecord | null {
         attributes: {
           ...buildAttributes(['storageShape'], rest.slice(2)),
           ...buildAttributes(
-            ['parameter1', 'parameter2', 'parameter3'].slice(0, parameterCount),
+            isTabular ? ['curveId'] : ['parameter1', 'parameter2', 'parameter3'],
             rest.slice(3)
           ),
           ...buildAttributes(
@@ -273,8 +362,8 @@ function buildNodeRecord(section: string, tokens: string[]): NodeRecord | null {
       };
     }
     case 'DIVIDERS': {
-      const parameterCount = getDividerParameterCount(rest[1] ?? '');
-      const depthTokens = rest.slice(2 + parameterCount);
+      const parameterFields = DIVIDER_PARAMETER_FIELDS[(rest[1] ?? '').toUpperCase()] ?? [];
+      const depthTokens = rest.slice(2 + parameterFields.length);
       return {
         ...base,
         kind: 'divider',
@@ -284,10 +373,7 @@ function buildNodeRecord(section: string, tokens: string[]): NodeRecord | null {
         pondedArea: parseNumber(depthTokens[3]),
         attributes: {
           ...buildAttributes(['divertedLink', 'dividerType'], rest),
-          ...buildAttributes(
-            ['parameter1', 'parameter2', 'parameter3'].slice(0, parameterCount),
-            rest.slice(2)
-          )
+          ...buildAttributes(parameterFields, rest.slice(2))
         }
       };
     }
@@ -517,7 +603,95 @@ function buildTable(columns: Record<string, unknown[]>, types: Record<string, Da
   return new Table(vectors);
 }
 
-/** Builds the `nodes` table. */
+/** Returns the Arrow type of one attribute value type. */
+function getAttributeArrowType(valueType: AttributeValueType): DataType {
+  switch (valueType) {
+    case 'float':
+      return new Float64();
+    case 'int':
+      return new Int32();
+    case 'boolean':
+      return new Bool();
+    default:
+      return new Utf8();
+  }
+}
+
+/** Builds the `attributes` Struct type: one nullable child Struct per object kind. */
+function buildAttributeStructType<Kind extends string>(
+  fieldsByKind: AttributeFields<Kind>
+): Struct {
+  return new Struct(
+    Object.entries<Record<string, AttributeValueType>>(fieldsByKind).map(
+      ([kind, fields]) =>
+        new Field(
+          kind,
+          new Struct(
+            Object.entries(fields).map(
+              ([name, valueType]) => new Field(name, getAttributeArrowType(valueType), true)
+            )
+          ),
+          true
+        )
+    )
+  );
+}
+
+/** Converts one attribute token to its value type. Returns null for a missing or invalid token. */
+function convertAttributeToken(
+  token: string | undefined,
+  valueType: AttributeValueType
+): string | number | boolean | null {
+  if (token === undefined) return null;
+  switch (valueType) {
+    case 'float':
+      return parseNumber(token);
+    case 'int': {
+      const value = parseNumber(token);
+      return value !== null && Number.isInteger(value) && Math.abs(value) <= 2147483647
+        ? value
+        : null;
+    }
+    case 'boolean': {
+      const keyword = token.toUpperCase();
+      return keyword === 'YES' ? true : keyword === 'NO' ? false : null;
+    }
+    default:
+      return token;
+  }
+}
+
+/**
+ * Builds the `attributes` value of one row.
+ * The child Struct of the row kind holds the converted tokens. The child Structs of the other kinds are null.
+ */
+function buildAttributeValue<Kind extends string>(
+  kind: Kind,
+  tokens: Record<string, string>,
+  fieldsByKind: AttributeFields<Kind>
+): Record<string, Record<string, unknown> | null> {
+  const value: Record<string, Record<string, unknown> | null> = {};
+  for (const [candidateKind, fields] of Object.entries<Record<string, AttributeValueType>>(
+    fieldsByKind
+  )) {
+    value[candidateKind] =
+      candidateKind === kind
+        ? Object.fromEntries(
+            Object.entries(fields).map(([name, valueType]) => [
+              name,
+              convertAttributeToken(tokens[name], valueType)
+            ])
+          )
+        : null;
+  }
+  return value;
+}
+
+/**
+ * Builds the `nodes` table.
+ * The first columns are the graph node columns `id`, `label` and `attributes`,
+ * in the order and with the types of the other graph loaders. SWMM columns follow.
+ */
 function buildNodeTable(
   records: NodeRecord[],
   coordinates: Map<string, [number | null, number | null]>
@@ -526,6 +700,10 @@ function buildNodeTable(
   return buildTable(
     {
       id: records.map(record => record.id),
+      label: records.map(() => null),
+      attributes: records.map(record =>
+        buildAttributeValue(record.kind, record.attributes, NODE_ATTRIBUTE_FIELDS)
+      ),
       kind: records.map(record => record.kind),
       invertElevation: records.map(record => record.invertElevation),
       maxDepth: records.map(record => record.maxDepth),
@@ -533,11 +711,12 @@ function buildNodeTable(
       surchargeDepth: records.map(record => record.surchargeDepth),
       pondedArea: records.map(record => record.pondedArea),
       x: records.map(record => coordinates.get(record.id)?.[0] ?? null),
-      y: records.map(record => coordinates.get(record.id)?.[1] ?? null),
-      attributes: records.map(record => JSON.stringify(record.attributes))
+      y: records.map(record => coordinates.get(record.id)?.[1] ?? null)
     },
     {
       id: new Utf8(),
+      label: new Utf8(),
+      attributes: buildAttributeStructType(NODE_ATTRIBUTE_FIELDS),
       kind: new Utf8(),
       invertElevation: float,
       maxDepth: float,
@@ -545,13 +724,17 @@ function buildNodeTable(
       surchargeDepth: float,
       pondedArea: float,
       x: float,
-      y: float,
-      attributes: new Utf8()
+      y: float
     }
   );
 }
 
-/** Builds the `edges` table. */
+/**
+ * Builds the `edges` table.
+ * The first columns are the graph edge columns `id`, `sourceId`, `targetId`, `directed`, `label`
+ * and `attributes`, in the order and with the types of the other graph loaders. SWMM columns follow.
+ * A SWMM link always goes from its inlet node to its outlet node, so `directed` is true.
+ */
 function buildEdgeTable(
   records: EdgeRecord[],
   crossSections: Map<string, CrossSection>,
@@ -564,9 +747,14 @@ function buildEdgeTable(
   return buildTable(
     {
       id: records.map(record => record.id),
-      kind: records.map(record => record.kind),
       sourceId: records.map(record => record.sourceId),
       targetId: records.map(record => record.targetId),
+      directed: records.map(() => true),
+      label: records.map(() => null),
+      attributes: records.map(record =>
+        buildAttributeValue(record.kind, record.attributes, LINK_ATTRIBUTE_FIELDS)
+      ),
+      kind: records.map(record => record.kind),
       length: records.map(record => record.length),
       roughness: records.map(record => record.roughness),
       inletOffset: records.map(record => record.inletOffset),
@@ -577,14 +765,16 @@ function buildEdgeTable(
       geom3: geometry(2),
       geom4: geometry(3),
       barrels: records.map(record => crossSections.get(record.id)?.barrels ?? null),
-      vertices: records.map(record => vertices.get(record.id) ?? []),
-      attributes: records.map(record => JSON.stringify(record.attributes))
+      vertices: records.map(record => vertices.get(record.id) ?? [])
     },
     {
       id: new Utf8(),
-      kind: new Utf8(),
       sourceId: new Utf8(),
       targetId: new Utf8(),
+      directed: new Bool(),
+      label: new Utf8(),
+      attributes: buildAttributeStructType(LINK_ATTRIBUTE_FIELDS),
+      kind: new Utf8(),
       length: float,
       roughness: float,
       inletOffset: float,
@@ -597,8 +787,7 @@ function buildEdgeTable(
       barrels: new Int32(),
       vertices: new List(
         new Field('item', new FixedSizeList(2, new Field('item', new Float64(), false)), false)
-      ),
-      attributes: new Utf8()
+      )
     }
   );
 }

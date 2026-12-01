@@ -4,7 +4,9 @@
 
 import {beforeAll, describe, expect, test} from 'vitest';
 import type {Table} from 'apache-arrow';
+import {buildGraphTables} from '../src/lib/build-graph-tables';
 import {getSWMMTable, parseSWMMInp} from '../src/lib/parse-swmm-inp';
+import type {GraphTables} from '../src/graph-types';
 import type {SWMMTables} from '../src/swmm-types';
 import example1Inp from './data/swmm/Example1.inp?raw';
 import example1Reference from './data/swmm/example1-reference.json';
@@ -23,8 +25,37 @@ function getRows(table: Table): Row[] {
         );
       }
     }
+    if (json.attributes) {
+      json.attributes = JSON.parse(JSON.stringify(json.attributes));
+    }
     return json;
   });
+}
+
+/** Returns the `name: type` text of each field of a table schema. */
+function getFieldTypes(table: Table): string[] {
+  return table.schema.fields.map(field => `${field.name}: ${String(field.type)}`);
+}
+
+/** Returns the `name: type` text of each child field of a Struct column, by child Struct name. */
+function getAttributeTypes(table: Table): Record<string, string[]> {
+  const attributes = table.schema.fields.find(field => field.name === 'attributes');
+  return Object.fromEntries(
+    (attributes?.type.children ?? []).map(kind => [
+      kind.name,
+      kind.type.children.map(field => `${field.name}: ${String(field.type)}`)
+    ])
+  );
+}
+
+/** Node `attributes` value of a row of the given kind: other kinds are null. */
+function nodeAttributes(kind: string, fields: Record<string, unknown>): Row {
+  return {junction: null, outfall: null, storage: null, divider: null, [kind]: fields};
+}
+
+/** Edge `attributes` value of a row of the given kind: other kinds are null. */
+function edgeAttributes(kind: string, fields: Record<string, unknown>): Row {
+  return {conduit: null, pump: null, orifice: null, weir: null, outlet: null, [kind]: fields};
 }
 
 /** Small model with LF line ends, a quoted name and a trailing comment. */
@@ -90,6 +121,142 @@ describe('SWMM .inp parser', () => {
     });
   });
 
+  test('starts nodes and edges with the columns of the other graph loaders', () => {
+    const graph = buildGraphTables(
+      [{id: 'a'}],
+      [{id: 'e', sourceId: 'a', targetId: 'a', directed: true}],
+      'arrow'
+    ) as GraphTables;
+    const [graphNodes, graphEdges] = graph.tables.map(entry => entry.table);
+    const nodes = getSWMMTable(example1, 'nodes');
+    const edges = getSWMMTable(example1, 'edges');
+    // Same names, order and types as the generic graph tables. Only `attributes` children differ.
+    expect(getFieldTypes(nodes).slice(0, 2)).toEqual(getFieldTypes(graphNodes).slice(0, 2));
+    expect(getFieldTypes(edges).slice(0, 5)).toEqual(getFieldTypes(graphEdges).slice(0, 5));
+    expect(nodes.schema.fields.map(field => field.name)).toEqual([
+      'id',
+      'label',
+      'attributes',
+      'kind',
+      'invertElevation',
+      'maxDepth',
+      'initialDepth',
+      'surchargeDepth',
+      'pondedArea',
+      'x',
+      'y'
+    ]);
+    expect(getFieldTypes(edges).slice(0, 7)).toEqual([
+      'id: Utf8',
+      'sourceId: Utf8',
+      'targetId: Utf8',
+      'directed: Bool',
+      'label: Utf8',
+      expect.stringMatching(/^attributes: Struct<\{conduit:Struct<\{/),
+      'kind: Utf8'
+    ]);
+    // Every SWMM link goes from its inlet node to its outlet node.
+    expect(edges.getChild('directed')!.toArray()).toEqual(new Array(edges.numRows).fill(true));
+    expect(edges.getChild('directed')!.nullCount).toBe(0);
+    expect(edges.getChild('label')!.nullCount).toBe(edges.numRows);
+    expect(nodes.getChild('label')!.nullCount).toBe(nodes.numRows);
+  });
+
+  test('types the attribute fields of each object kind', () => {
+    expect(getAttributeTypes(getSWMMTable(example1, 'nodes'))).toEqual({
+      junction: [],
+      outfall: [
+        'outfallType: Utf8',
+        'fixedStage: Float64',
+        'tideCurve: Utf8',
+        'stageSeries: Utf8',
+        'gated: Bool',
+        'routeTo: Utf8'
+      ],
+      storage: [
+        'storageShape: Utf8',
+        'curveId: Utf8',
+        'parameter1: Float64',
+        'parameter2: Float64',
+        'parameter3: Float64',
+        'evaporationFraction: Float64',
+        'suction: Float64',
+        'conductivity: Float64',
+        'initialDeficit: Float64'
+      ],
+      divider: [
+        'divertedLink: Utf8',
+        'dividerType: Utf8',
+        'curveId: Utf8',
+        'minFlow: Float64',
+        'weirHeight: Float64',
+        'dischargeCoefficient: Float64'
+      ]
+    });
+    expect(getAttributeTypes(getSWMMTable(example1, 'edges'))).toEqual({
+      conduit: ['initialFlow: Float64', 'maxFlow: Float64'],
+      pump: [
+        'pumpCurve: Utf8',
+        'initialStatus: Utf8',
+        'startupDepth: Float64',
+        'shutoffDepth: Float64'
+      ],
+      orifice: [
+        'orificeType: Utf8',
+        'dischargeCoefficient: Float64',
+        'gated: Bool',
+        'closeTime: Float64'
+      ],
+      weir: [
+        'weirType: Utf8',
+        'dischargeCoefficient: Float64',
+        'gated: Bool',
+        'endContractions: Int32',
+        'endCoefficient: Float64',
+        'surcharge: Bool',
+        'roadWidth: Float64',
+        'roadSurface: Utf8',
+        'coefficientCurve: Utf8'
+      ],
+      outlet: [
+        'outletType: Utf8',
+        'curveId: Utf8',
+        'coefficient: Float64',
+        'exponent: Float64',
+        'gated: Bool'
+      ]
+    });
+    // An empty model has the same schema.
+    const empty = parseSWMMInp('[TITLE]\nEmpty\n');
+    expect(getFieldTypes(getSWMMTable(empty, 'edges'))).toEqual(
+      getFieldTypes(getSWMMTable(example1, 'edges'))
+    );
+    expect(getFieldTypes(getSWMMTable(empty, 'nodes'))).toEqual(
+      getFieldTypes(getSWMMTable(example1, 'nodes'))
+    );
+  });
+
+  test('reads typed attribute values of Example1', () => {
+    const nodes = getRows(getSWMMTable(example1, 'nodes'));
+    // "10  995  3  0  0  0": a junction has no type-specific fields.
+    expect(nodes.find(row => row.id === '10')?.attributes).toEqual(nodeAttributes('junction', {}));
+    // "18  975  FREE  NO".
+    expect(nodes.find(row => row.id === '18')?.attributes).toEqual(
+      nodeAttributes('outfall', {
+        outfallType: 'FREE',
+        fixedStage: null,
+        tideCurve: null,
+        stageSeries: null,
+        gated: false,
+        routeTo: null
+      })
+    );
+    // "1  9  10  400  0.01  0  0  0  0".
+    const conduit = getRows(getSWMMTable(example1, 'edges')).find(row => row.id === '1');
+    expect(conduit).toMatchObject({sourceId: '9', targetId: '10', directed: true, label: null});
+    expect(conduit?.attributes).toEqual(edgeAttributes('conduit', {initialFlow: 0, maxFlow: 0}));
+  });
+
   test('joins coordinates and vertices', () => {
     const node = getRows(getSWMMTable(example1, 'nodes')).find(row => row.id === '9');
     expect(node).toMatchObject({x: 4042.11, y: 9600});
@@ -136,20 +303,32 @@ L99 CIRCULAR 1 0 0 0 1
   });
 
   test('maps outfall fields per outfall type', () => {
-    const outfall = getRows(getSWMMTable(example1, 'nodes')).find(row => row.id === '18');
-    expect(JSON.parse(outfall?.attributes as string)).toEqual({outfallType: 'FREE', gated: 'NO'});
     const tables = parseSWMMInp(`[OUTFALLS]
 OF1 5 FIXED 12.5 YES Sub1
 OF2 6 NORMAL
+OF3 4 TIDAL Tide1 NO
+OF4 3 TIMESERIES Stage1 maybe
 `);
     const rows = getRows(getSWMMTable(tables, 'nodes'));
-    expect(JSON.parse(rows[0].attributes as string)).toEqual({
-      outfallType: 'FIXED',
-      stageData: '12.5',
-      gated: 'YES',
-      routeTo: 'Sub1'
-    });
-    expect(JSON.parse(rows[1].attributes as string)).toEqual({outfallType: 'NORMAL'});
+    const outfall = (fields: Row) =>
+      nodeAttributes('outfall', {
+        outfallType: null,
+        fixedStage: null,
+        tideCurve: null,
+        stageSeries: null,
+        gated: null,
+        routeTo: null,
+        ...fields
+      });
+    expect(rows[0].attributes).toEqual(
+      outfall({outfallType: 'FIXED', fixedStage: 12.5, gated: true, routeTo: 'Sub1'})
+    );
+    expect(rows[1].attributes).toEqual(outfall({outfallType: 'NORMAL'}));
+    expect(rows[2].attributes).toEqual(
+      outfall({outfallType: 'TIDAL', tideCurve: 'Tide1', gated: false})
+    );
+    // A gate token that is not YES or NO is null.
+    expect(rows[3].attributes).toEqual(outfall({outfallType: 'TIMESERIES', stageSeries: 'Stage1'}));
   });
 
   test('maps storage and divider fields', () => {
@@ -159,7 +338,32 @@ S2 11 6 0 TABULAR Curve1 0.25
 [DIVIDERS]
 D1 12 C1 CUTOFF 3.5 4 1 0.5 0
 D2 13 C2 OVERFLOW 4 0 0 0
+D3 14 C3 TABULAR Curve3 5 0 0 0
+D4 15 C4 WEIR 2 1.5 3.3 6 0 0 0
 `);
+    const storage = (fields: Row) =>
+      nodeAttributes('storage', {
+        storageShape: null,
+        curveId: null,
+        parameter1: null,
+        parameter2: null,
+        parameter3: null,
+        evaporationFraction: null,
+        suction: null,
+        conductivity: null,
+        initialDeficit: null,
+        ...fields
+      });
+    const divider = (fields: Row) =>
+      nodeAttributes('divider', {
+        divertedLink: null,
+        dividerType: null,
+        curveId: null,
+        minFlow: null,
+        weirHeight: null,
+        dischargeCoefficient: null,
+        ...fields
+      });
     const rows = getRows(getSWMMTable(tables, 'nodes'));
     expect(rows[0]).toMatchObject({
       kind: 'storage',
@@ -169,18 +373,17 @@ D2 13 C2 OVERFLOW 4 0 0 0
       surchargeDepth: 0.5,
       pondedArea: null
     });
-    expect(JSON.parse(rows[0].attributes as string)).toEqual({
-      storageShape: 'FUNCTIONAL',
-      parameter1: '100',
-      parameter2: '2',
-      parameter3: '50',
-      evaporationFraction: '0.1'
-    });
+    expect(rows[0].attributes).toEqual(
+      storage({
+        storageShape: 'FUNCTIONAL',
+        parameter1: 100,
+        parameter2: 2,
+        parameter3: 50,
+        evaporationFraction: 0.1
+      })
+    );
     expect(rows[1]).toMatchObject({kind: 'storage', surchargeDepth: 0.25, pondedArea: null});
-    expect(JSON.parse(rows[1].attributes as string)).toEqual({
-      storageShape: 'TABULAR',
-      parameter1: 'Curve1'
-    });
+    expect(rows[1].attributes).toEqual(storage({storageShape: 'TABULAR', curveId: 'Curve1'}));
     expect(rows[2]).toMatchObject({
       kind: 'divider',
       maxDepth: 4,
@@ -188,12 +391,25 @@ D2 13 C2 OVERFLOW 4 0 0 0
       surchargeDepth: 0.5,
       pondedArea: 0
     });
-    expect(JSON.parse(rows[2].attributes as string)).toEqual({
-      divertedLink: 'C1',
-      dividerType: 'CUTOFF',
-      parameter1: '3.5'
-    });
+    expect(rows[2].attributes).toEqual(
+      divider({divertedLink: 'C1', dividerType: 'CUTOFF', minFlow: 3.5})
+    );
     expect(rows[3]).toMatchObject({maxDepth: 4, initialDepth: 0, pondedArea: 0});
+    expect(rows[3].attributes).toEqual(divider({divertedLink: 'C2', dividerType: 'OVERFLOW'}));
+    expect(rows[4]).toMatchObject({maxDepth: 5, initialDepth: 0});
+    expect(rows[4].attributes).toEqual(
+      divider({divertedLink: 'C3', dividerType: 'TABULAR', curveId: 'Curve3'})
+    );
+    expect(rows[5]).toMatchObject({maxDepth: 6, initialDepth: 0});
+    expect(rows[5].attributes).toEqual(
+      divider({
+        divertedLink: 'C4',
+        dividerType: 'WEIR',
+        minFlow: 2,
+        weirHeight: 1.5,
+        dischargeCoefficient: 3.3
+      })
+    );
   });
 
   test('maps pump, orifice, weir and outlet fields', () => {
@@ -206,47 +422,77 @@ W1 A B ROADWAY 3 3.33 NO 2 3.1 YES 20 PAVED Curve2
 [OUTLETS]
 OT1 A B 1.5 TABULAR/HEAD Rating1 YES
 OT2 A B 2.5 FUNCTIONAL/DEPTH 0.7 1.2 NO
+[WEIRS]
+W2 A B TRANSVERSE 1 3.33 X 1.5
 `);
     const rows = getRows(getSWMMTable(tables, 'edges'));
     expect(rows[0]).toMatchObject({kind: 'pump', sourceId: 'A', targetId: 'B'});
-    expect(JSON.parse(rows[0].attributes as string)).toEqual({
-      pumpCurve: 'Curve1',
-      initialStatus: 'ON',
-      startupDepth: '1.5',
-      shutoffDepth: '0.5'
-    });
+    expect(rows[0].attributes).toEqual(
+      edgeAttributes('pump', {
+        pumpCurve: 'Curve1',
+        initialStatus: 'ON',
+        startupDepth: 1.5,
+        shutoffDepth: 0.5
+      })
+    );
     expect(rows[1]).toMatchObject({kind: 'orifice', inletOffset: 2});
-    expect(JSON.parse(rows[1].attributes as string)).toEqual({
-      orificeType: 'SIDE',
-      dischargeCoefficient: '0.65',
-      gated: 'YES',
-      closeTime: '4'
-    });
+    expect(rows[1].attributes).toEqual(
+      edgeAttributes('orifice', {
+        orificeType: 'SIDE',
+        dischargeCoefficient: 0.65,
+        gated: true,
+        closeTime: 4
+      })
+    );
     expect(rows[2]).toMatchObject({kind: 'weir', inletOffset: 3});
-    expect(JSON.parse(rows[2].attributes as string)).toEqual({
-      weirType: 'ROADWAY',
-      dischargeCoefficient: '3.33',
-      gated: 'NO',
-      endContractions: '2',
-      endCoefficient: '3.1',
-      surcharge: 'YES',
-      roadWidth: '20',
-      roadSurface: 'PAVED',
-      coefficientCurve: 'Curve2'
-    });
+    expect(rows[2].attributes).toEqual(
+      edgeAttributes('weir', {
+        weirType: 'ROADWAY',
+        dischargeCoefficient: 3.33,
+        gated: false,
+        endContractions: 2,
+        endCoefficient: 3.1,
+        surcharge: true,
+        roadWidth: 20,
+        roadSurface: 'PAVED',
+        coefficientCurve: 'Curve2'
+      })
+    );
     expect(rows[3]).toMatchObject({kind: 'outlet', inletOffset: 1.5});
-    expect(JSON.parse(rows[3].attributes as string)).toEqual({
-      outletType: 'TABULAR/HEAD',
-      curveId: 'Rating1',
-      gated: 'YES'
-    });
+    expect(rows[3].attributes).toEqual(
+      edgeAttributes('outlet', {
+        outletType: 'TABULAR/HEAD',
+        curveId: 'Rating1',
+        coefficient: null,
+        exponent: null,
+        gated: true
+      })
+    );
     expect(rows[4]).toMatchObject({kind: 'outlet', inletOffset: 2.5});
-    expect(JSON.parse(rows[4].attributes as string)).toEqual({
-      outletType: 'FUNCTIONAL/DEPTH',
-      coefficient: '0.7',
-      exponent: '1.2',
-      gated: 'NO'
-    });
+    expect(rows[4].attributes).toEqual(
+      edgeAttributes('outlet', {
+        outletType: 'FUNCTIONAL/DEPTH',
+        curveId: null,
+        coefficient: 0.7,
+        exponent: 1.2,
+        gated: false
+      })
+    );
+    // A fractional end contraction count is not an Int32 and is null.
+    expect(rows[5].attributes).toEqual(
+      edgeAttributes('weir', {
+        weirType: 'TRANSVERSE',
+        dischargeCoefficient: 3.33,
+        gated: null,
+        endContractions: null,
+        endCoefficient: null,
+        surcharge: null,
+        roadWidth: null,
+        roadSurface: null,
+        coefficientCurve: null
+      })
+    );
+    expect(rows.map(row => row.directed)).toEqual([true, true, true, true, true, true]);
   });
 
   test('parses Example1 subcatchments', () => {

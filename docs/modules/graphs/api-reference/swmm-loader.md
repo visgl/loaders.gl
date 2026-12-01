@@ -53,6 +53,10 @@ const crs = nodes.schema.metadata.get("swmm:crs"); // 'EPSG:32164'
 `getSWMMTable(tables, name)` returns the named table, for example `nodes` or `edges`.
 It throws an error when the table is absent. Import it from `@loaders.gl/graphs/swmm`.
 
+The `nodes` and `edges` tables start with the columns of the other graph loaders:
+`id`, `label` and `attributes` for nodes, and `id`, `sourceId`, `targetId`, `directed`, `label` and `attributes` for edges.
+`directed` is always true. `attributes` is a typed Struct with one child Struct per object kind.
+
 See [SWMM input format](../formats/swmm.md) for the output tables.
 
 To read the binary results of a SWMM run (`.out`), use [SWMMOutputLoader](./swmm-output-loader.md).
