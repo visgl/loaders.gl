@@ -42,6 +42,8 @@ export const DATA_BASE_URL =
   'https://raw.githubusercontent.com/visgl/deck.gl-data/master/formats/swmm/sioux-falls/';
 /** Basemap used by the geospatial examples. */
 const MAP_STYLE = 'https://loaders.gl/mapstyle/deck-light.json';
+/** Highest camera pitch, in degrees. The basemap gets the same limit, so it tilts with the layers. */
+const MAX_PITCH = 85;
 /** Initial 3D view of the Sioux Falls sub-network. */
 const INITIAL_VIEW_STATE = {
   longitude: -96.7312,
@@ -49,7 +51,7 @@ const INITIAL_VIEW_STATE = {
   zoom: 14.6,
   pitch: 55,
   bearing: -25,
-  maxPitch: 85
+  maxPitch: MAX_PITCH
 };
 /** Default multiplier for heights. */
 const DEFAULT_VERTICAL_SCALE = 5;
@@ -204,7 +206,7 @@ export default function App({baseUrl = DATA_BASE_URL}: AppProps) {
           model && info.object ? getTooltipText(model, shownPeriod, info) : null
         }
       >
-        <MapLibreMap mapStyle={MAP_STYLE} />
+        <MapLibreMap mapStyle={MAP_STYLE} maxPitch={MAX_PITCH} />
       </DeckGL>
       {model && flowPath && (
         <ProfilePanel
