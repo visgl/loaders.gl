@@ -20,17 +20,13 @@ import {
   sampleRaster,
   rasterCoordinateToPixel
 } from '@loaders.gl/core/loader-utils';
-import {Map} from 'react-map-gl/maplibre';
-import * as maplibregl from 'maplibre-gl';
+import {createOpenFreeMapBasemap, OpenFreeMapAttribution} from '../shared/openfreemap-basemap';
 import {
   createDeckFullscreenWidget,
   createDeckStatsWidget
 } from '../shared/create-deck-stats-widget';
 
-maplibregl.setWorkerUrl(new URL('maplibre-gl/dist/maplibre-gl-worker.mjs', import.meta.url).toString());
-
 const DATA_URL = '/gfw-azores.tif';
-const MAP_STYLE = 'https://tiles.openfreemap.org/styles/positron';
 const INITIAL_VIEW_STATE: MapViewState = {
   longitude: -27.2,
   latitude: 38.9,
@@ -70,6 +66,7 @@ export default function App(props: AppProps = {}) {
 
   const layers = useMemo(
     () => [
+      createOpenFreeMapBasemap('positron'),
       new SourceLayer({
         id: 'geotiff-source',
         data: DATA_URL,
@@ -146,9 +143,8 @@ export default function App(props: AppProps = {}) {
         onViewStateChange={({viewState: nextViewState}) =>
           setViewState(nextViewState as MapViewState)
         }
-      >
-        <Map reuseMaps mapLib={maplibregl as never} mapStyle={MAP_STYLE} />
-      </DeckGL>
+      />
+      <OpenFreeMapAttribution />
       {loading ? <div style={STATUS_STYLE}>Loading GeoTIFF viewport…</div> : null}
       {!props.hideChrome ? (
         <div style={INFO_STYLE}>
