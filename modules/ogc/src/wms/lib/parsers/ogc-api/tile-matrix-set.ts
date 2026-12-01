@@ -73,7 +73,7 @@ export type OGCTileMatrixSetOptions = {
   metersPerUnit?: number | null;
   /**
    * Axis order of `pointOfOrigin`. This changes tuple order only. It overrides `orderedAxes` and the
-   * built-in table of latitude-first and northing-first EPSG CRSs (see `getServiceCRSAxisOrder`).
+   * built-in table of latitude-first, northing-first and southing-first EPSG CRSs (see `getServiceCRSAxisOrder`).
    */
   axisOrder?: ServiceCRSAxisOrder;
 };
@@ -104,6 +104,7 @@ export function convertOGCTileMatrixSetToTileGrid(
     throw new Error('OGC TileMatrixSet requires unique tile matrix identifiers');
   }
   const grid = createTileGrid(crs, matrices);
+  if (reverseAxes) grid.nativeAxesWestingSouthing = true;
   if (matrices.some(matrix => matrix.variableMatrixWidths?.length)) validateTileGrid(grid);
   return grid;
 }
@@ -138,7 +139,7 @@ function toTileGridMatrix(
       'OGC TileMatrixSet matrix dimensions require both matrixWidth and matrixHeight'
     );
   }
-  const level = createTileGridMatrix({
+  return createTileGridMatrix({
     id: matrix.id,
     resolution:
       Number.isFinite(matrix.cellSize) && matrix.cellSize! > 0
@@ -146,6 +147,7 @@ function toTileGridMatrix(
         : getScaleDenominatorResolution(matrix.scaleDenominator, metersPerUnit),
     point: matrix.pointOfOrigin,
     swapAxes,
+    reverseAxes,
     cornerOfOrigin: matrix.cornerOfOrigin,
     tileWidth: matrix.tileWidth,
     tileHeight: matrix.tileHeight,
@@ -153,9 +155,6 @@ function toTileGridMatrix(
     matrixHeight: matrix.matrixHeight,
     variableMatrixWidths: matrix.variableMatrixWidths
   });
-  // TileGrid geometry increases east and north. The origin still names the same physical corner.
-  if (reverseAxes && level.origin) level.origin = [-level.origin[0], -level.origin[1]];
-  return level;
 }
 
 /** Returns the CRS URI or URN, or undefined for an embedded definition. */
@@ -173,9 +172,9 @@ const Y_FIRST_AXIS_NAME =
 
 /**
  * Returns the axis order of `pointOfOrigin`. Declared `orderedAxes` win: a first axis naming
- * latitude, northing or southing means the point is written Y first. X/Y abbreviations use the
+ * latitude, northing or southing means the point is written Y first. Axis abbreviations use the
  * CRS meaning when known. Without declared axes the shared service rule applies: `yx` for
- * latitude-first and northing-first EPSG CRSs in the built-in table, such as EPSG:4326,
+ * latitude-first, northing-first and southing-first EPSG CRSs in the built-in table, such as EPSG:4326,
  * EPSG:4258 and EPSG:3035.
  */
 function getAxisOrder(

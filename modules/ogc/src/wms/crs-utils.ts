@@ -139,7 +139,10 @@ const PROJECTED_EPSG_COORDINATE_SYSTEMS: ReadonlyMap<number, number> = new Map([
   [22287, 6503],
   [22289, 6503],
   [22291, 6503],
-  [22293, 6503]
+  [22293, 6503],
+  // EPSG:6509: Southing (P), westing (M).
+  [2963, 6509],
+  [5017, 6509]
 ]);
 
 /** The WMS 1.3.0 `CRS:` codes, which are the normalized form of the OGC CRS84, CRS83 and CRS27. */
@@ -206,7 +209,7 @@ function getEPSGCode(crs: ServiceCRS | undefined): number | undefined {
 }
 
 /**
- * Interprets an X/Y abbreviation in the CRS coordinate system when its axes use those labels.
+ * Interprets axis abbreviations in known CRS coordinate systems.
  * Other labels and CRSs fall back to the caller's usual name handling.
  */
 export function getServiceCRSAbbreviatedAxisOrder(
@@ -214,10 +217,14 @@ export function getServiceCRSAbbreviatedAxisOrder(
   firstAxis: string
 ): ServiceCRSAxisOrder | undefined {
   const axisAbbreviation = firstAxis.toUpperCase();
-  if (axisAbbreviation !== 'X' && axisAbbreviation !== 'Y') return undefined;
   const code = getEPSGCode(crs);
   const coordinateSystem =
     code === undefined ? undefined : PROJECTED_EPSG_COORDINATE_SYSTEMS.get(code);
+  if (coordinateSystem === 6509) {
+    if (axisAbbreviation === 'P') return 'yx';
+    if (axisAbbreviation === 'M') return 'xy';
+  }
+  if (axisAbbreviation !== 'X' && axisAbbreviation !== 'Y') return undefined;
   switch (coordinateSystem) {
     case 4498:
     case 4530:
@@ -238,7 +245,12 @@ export function hasWestingAndSouthingAxes(crs: ServiceCRS | undefined): boolean 
   const code = getEPSGCode(crs);
   const coordinateSystem =
     code === undefined ? undefined : PROJECTED_EPSG_COORDINATE_SYSTEMS.get(code);
-  return coordinateSystem === 6501 || coordinateSystem === 6502 || coordinateSystem === 6503;
+  return (
+    coordinateSystem === 6501 ||
+    coordinateSystem === 6502 ||
+    coordinateSystem === 6503 ||
+    coordinateSystem === 6509
+  );
 }
 
 /** Returns whether two CRS identifiers refer to the same service coordinate system. */
@@ -274,8 +286,7 @@ export function selectServiceCRS(
  * returned in the order of the response.
  *
  * The result is `yx` for a small built-in table of EPSG geographic 2D CRSs (latitude first, for
- * example EPSG:4326 and EPSG:4258) and EPSG projected CRSs with northing first (for example
- * EPSG:3035). Versioned EPSG identifiers use the table entry of their code. All CRS84 forms,
+ * example EPSG:4326 and EPSG:4258) and EPSG projected CRSs with northing or southing first. Versioned EPSG identifiers use the table entry of their code. All CRS84 forms,
  * other EPSG codes, other authorities and the legacy `epsg.xml#<code>` form are `xy`.
  * `options.axisOrder` overrides the table. A later math.gl authority axis-order query will
  * replace the built-in table.

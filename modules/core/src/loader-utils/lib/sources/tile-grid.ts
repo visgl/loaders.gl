@@ -105,6 +105,8 @@ export type TileMatrixFields = {
   point?: number[];
   /** Whether the advertised coordinates are Y first. */
   swapAxes: boolean;
+  /** Convert a native westing/southing origin to east/north XY. */
+  reverseAxes?: boolean;
   /** Corner located by the origin; defaults to top-left. */
   cornerOfOrigin?: 'topLeft' | 'bottomLeft';
   /** Advertised tile width in pixels. */
@@ -126,7 +128,8 @@ export function createTileGridMatrix(fields: TileMatrixFields): TileGridMatrix {
   if (fields.resolution !== undefined) tileGridMatrix.resolution = fields.resolution;
   if (fields.resolutionY !== undefined) tileGridMatrix.resolutionY = fields.resolutionY;
   if (point && point.length >= 2) {
-    tileGridMatrix.origin = fields.swapAxes ? [point[1], point[0]] : [point[0], point[1]];
+    const [x, y] = fields.swapAxes ? [point[1], point[0]] : point;
+    tileGridMatrix.origin = fields.reverseAxes ? [-x!, -y!] : [x!, y!];
   }
   if (String(fields.cornerOfOrigin).toLowerCase() === 'bottomleft') {
     tileGridMatrix.cornerOfOrigin = 'bottomLeft';
