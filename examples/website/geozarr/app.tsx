@@ -16,6 +16,9 @@ import {type GeoZarrSourceMetadata} from '@loaders.gl/scientific/zarr';
 
 import {createOpenFreeMapBasemap, OpenFreeMapAttribution} from '../shared/openfreemap-basemap';
 
+/** OpenFreeMap style for the basemap and attribution. */
+const BASEMAP_STYLE = 'dark';
+
 const DATA_URL =
   'https://nasa-power.s3.us-west-2.amazonaws.com/syn1deg/spatial/power_syn1deg_climatology_spatial_utc.zarr';
 const DATA_ARRAY = 'ALLSKY_SFC_SW_DWN';
@@ -108,7 +111,7 @@ export default function App(props: AppProps = {}) {
     return () => globalThis.clearTimeout(timeout);
   }, [loading, playing, timeIndex]);
 
-  const basemap = useMemo(() => createOpenFreeMapBasemap('dark'), []);
+  const basemap = useMemo(() => createOpenFreeMapBasemap(BASEMAP_STYLE), []);
   const layers = [
     basemap,
     new SourceLayer({
@@ -145,7 +148,7 @@ export default function App(props: AppProps = {}) {
         initialViewState={INITIAL_VIEW_STATE}
         layers={layers}
       >
-        <OpenFreeMapAttribution />
+        <OpenFreeMapAttribution style={BASEMAP_STYLE} />
       </DeckGL>
       {loading && !rasterState ? <LoadingSpinner /> : null}
       {!props.hideChrome ? (

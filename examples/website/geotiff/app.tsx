@@ -26,6 +26,9 @@ import {
   createDeckStatsWidget
 } from '../shared/create-deck-stats-widget';
 
+/** OpenFreeMap style for the basemap and attribution. */
+const BASEMAP_STYLE = 'positron';
+
 const DATA_URL = '/gfw-azores.tif';
 const INITIAL_VIEW_STATE: MapViewState = {
   longitude: -27.2,
@@ -66,7 +69,7 @@ export default function App(props: AppProps = {}) {
 
   const layers = useMemo(
     () => [
-      createOpenFreeMapBasemap('positron'),
+      createOpenFreeMapBasemap(BASEMAP_STYLE),
       new SourceLayer({
         id: 'geotiff-source',
         data: DATA_URL,
@@ -144,7 +147,7 @@ export default function App(props: AppProps = {}) {
           setViewState(nextViewState as MapViewState)
         }
       >
-        <OpenFreeMapAttribution />
+        <OpenFreeMapAttribution style={BASEMAP_STYLE} />
       </DeckGL>
       {loading ? <div style={STATUS_STYLE}>Loading GeoTIFF viewport…</div> : null}
       {!props.hideChrome ? (
