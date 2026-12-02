@@ -447,6 +447,11 @@ Pass `signal: controller.signal` to `load()` or `parse()`. Aborting the controll
 cancels pending response reads and linked resource requests, including requests made by nested
 glTF assets. A cancelled load rejects with the abort reason.
 
+With `gltf.streamGLB`, aborting cancels the response reader and releases its lock.
+The GLB parser discards buffered input when parsing stops. Downloaded chunks retained to
+assemble the final result become eligible for garbage collection as the load unwinds.
+An image decode already underway can still finish after cancellation.
+
 ## Interactivity graphs
 
 The loader preserves `KHR_interactivity` graph declarations. See the
