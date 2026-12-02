@@ -23,7 +23,13 @@ describe('GLBWriter', () => {
         {chunkIndex: 1, byteOffset: 0, byteLength: 3, arrayBuffer: new Uint8Array([7, 8, 9]).buffer}
       ]
     });
-    expect(GLBWriter.encodeSync(parseSync(input, GLBLoader))).toEqual(input);
+    const table = parseSync(input, GLBLoader);
+    expect(GLBWriter.encodeSync(table)).toEqual(input);
+    expect(GLBWriter.encodeSync(table, {byteOffset: 8}).slice(8)).toEqual(input);
+    expect(() => GLBWriter.encodeSync(table, {byteOffset: -1})).toThrow(/invalid .* offset/i);
+    expect(() => GLBWriter.encodeSync(table.slice(0, 1))).toThrow(/complete container/);
+    expect(() => GLBWriter.encodeSync(table.slice(1))).toThrow(/complete chunks in order/);
+    expect(() => GLBWriter.encodeSync(table, {glb: {version: 1}})).toThrow(/cannot change/);
   });
 
   test('rejects the lossy Arrow bufferView layout', () => {
