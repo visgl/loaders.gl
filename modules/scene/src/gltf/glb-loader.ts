@@ -5,6 +5,7 @@
 import type {LoaderContext, LoaderWithParser} from '@loaders.gl/core/loader-utils';
 import type {GLB} from './lib/types/glb-types';
 import {concatenateArrayBuffersAsync} from '@loaders.gl/core/loader-utils';
+import {parseGLBBufferViewsInBatches} from './lib/parsers/parse-glb-buffer-views';
 import {parseGLBInBatches} from './lib/parsers/parse-glb-in-batches';
 import {parseGLBSync} from './lib/parsers/parse-glb';
 import {GLBLoader as GLBLoaderMetadata} from './glb-loader-types';
@@ -43,8 +44,14 @@ async function* parseInBatches(
   options?: GLBLoaderOptions,
   context?: LoaderContext
 ): AsyncIterable<GLBLoaderBatch> {
+  const byteOffset = options?.glb?.byteOffset ?? 0;
+  const signal = options?.signal ?? context?.signal;
+  if (options?.glb?.streamBufferViews) {
+    yield* parseGLBBufferViewsInBatches(input, byteOffset, signal);
+    return;
+  }
   if (options?.glb?.streamChunks) {
-    yield* parseGLBInBatches(input, options.glb.byteOffset ?? 0, options.signal ?? context?.signal);
+    yield* parseGLBInBatches(input, byteOffset, signal);
     return;
   }
 

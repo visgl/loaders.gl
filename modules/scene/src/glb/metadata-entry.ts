@@ -4,6 +4,7 @@
 
 export {GLBLoader} from '../gltf/glb-loader-types';
 export {GLBFormat} from '../gltf/gltf-format';
+export type {GLBBufferViewBatch} from '../gltf/lib/parsers/parse-glb-buffer-views';
 export type {GLBChunkBatch} from '../gltf/lib/parsers/parse-glb-in-batches';
 export type {GLBLoaderBatch, GLBLoaderOptions} from '../gltf/glb-loader-types';
 export type {GLBLoaderWithParser} from '../gltf/glb-loader';

@@ -5,21 +5,29 @@
 import {RecordBatch} from 'apache-arrow';
 import {expect, test, vi} from 'vitest';
 import {loadInBatches, parseInBatches} from '@loaders.gl/core';
-import {GLBLoader, type GLBChunkBatch} from '@loaders.gl/scene/glb';
+import {GLBLoader, type GLBBufferViewBatch, type GLBChunkBatch} from '@loaders.gl/scene/glb';
 
 const JSON_TYPE = 0x4e4f534a;
 const BIN_TYPE = 0x004e4942;
 
 const document = {
   asset: {version: '2.0'},
-  buffers: [{byteLength: 12}],
-  bufferViews: [{buffer: 0, byteOffset: 2, byteLength: 4}],
+  buffers: [{byteLength: 12}, {uri: 'other.bin', byteLength: 4}],
+  bufferViews: [
+    {buffer: 0, byteOffset: 2, byteLength: 4},
+    {buffer: 0, byteLength: 2},
+    {buffer: 1, byteLength: 4},
+    {buffer: 0, byteOffset: 1, byteLength: 5}
+  ],
   images: [{uri: 'logo.png'}, {bufferView: 0, mimeType: 'image/png'}]
 };
 
 /** Makes the GLB prefix through JSON, with a declared binary payload. */
-function makeJSONPrefix(binaryByteLength = 12): Uint8Array<ArrayBuffer> {
-  const json = new TextEncoder().encode(JSON.stringify(document));
+function makeJSONPrefix(
+  binaryByteLength = 12,
+  manifest: object = document
+): Uint8Array<ArrayBuffer> {
+  const json = new TextEncoder().encode(JSON.stringify(manifest));
   const paddedLength = Math.ceil(json.length / 4) * 4;
   const prefix = new Uint8Array(20 + paddedLength);
   const header = new DataView(prefix.buffer);
@@ -59,7 +67,21 @@ async function readChunk(iterator: AsyncIterator<unknown>) {
   };
 }
 
-test('GLBLoader yields JSON and a complete bufferView before the rest of BIN arrives', async () => {
+/** Retrieves manifest or complete embedded view rows from the public batch API. */
+async function readBufferViews(iterator: AsyncIterator<unknown>) {
+  const next = await iterator.next();
+  expect(next.done).toBe(false);
+  expect(next.value).toBeInstanceOf(RecordBatch);
+  const batch = next.value as GLBBufferViewBatch;
+  const indices = batch.getChild('bufferViewIndex')!;
+  const data = batch.getChild('data')!;
+  return Array.from({length: batch.numRows}, (_, index) => ({
+    index: indices.get(index),
+    data: data.get(index)!
+  }));
+}
+
+test('GLBLoader yields complete bufferViews as their BIN ranges arrive', async () => {
   let controller!: ReadableStreamDefaultController<Uint8Array>;
   const body = new ReadableStream<Uint8Array>({
     start(streamController) {
@@ -74,7 +96,7 @@ test('GLBLoader yields JSON and a complete bufferView before the rest of BIN arr
   const url = 'https://example.invalid/assets/model.glb';
   const batches = await loadInBatches(url, GLBLoader, {
     core: {fetch},
-    glb: {streamChunks: true}
+    glb: {streamBufferViews: true}
   });
   const iterator = batches[Symbol.asyncIterator]();
 
@@ -82,37 +104,30 @@ test('GLBLoader yields JSON and a complete bufferView before the rest of BIN arr
   controller.enqueue(prefix.subarray(0, 3));
   controller.enqueue(prefix.subarray(3, 17));
   controller.enqueue(prefix.subarray(17));
-  const json = await readChunk(iterator);
-  expect(json).toMatchObject({type: JSON_TYPE, index: 0, offset: 0});
+  const [json] = await readBufferViews(iterator);
+  expect(json.index).toBe(null);
   const manifest: typeof document = JSON.parse(new TextDecoder().decode(json.data));
   expect(manifest).toEqual(document);
   const externalImageURL = new URL(manifest.images[0].uri!, url).href;
   const externalImage = fetch(externalImageURL);
   expect(fetch).toHaveBeenLastCalledWith(externalImageURL);
 
-  // Only read the GLB-backed memory layout. The view starts partway into the
-  // first slice and ends in the second. Later bytes have not been enqueued.
-  const view = manifest.bufferViews[manifest.images[1].bufferView!];
-  const viewEnd = view.byteOffset + view.byteLength;
-  const assembled = new Uint8Array(view.byteLength);
-
   const binaryPrefix = makeChunkPrefix(BIN_TYPE, 12, [0, 1, 2, 3]);
   controller.enqueue(binaryPrefix.subarray(0, 6));
   controller.enqueue(binaryPrefix.subarray(6));
-  const first = await readChunk(iterator);
-  expect(first).toMatchObject({type: BIN_TYPE, index: 1, offset: 0, length: 12});
-  assembled.set(first.data.subarray(view.byteOffset));
+  // Index 1 finishes before index 0 and can be emitted immediately.
+  expect(await readBufferViews(iterator)).toEqual([{index: 1, data: Uint8Array.of(0, 1)}]);
 
+  // These overlapping views span two slices. Later BIN bytes are still withheld.
   controller.enqueue(Uint8Array.of(4, 5, 6, 7));
-  const second = await readChunk(iterator);
-  expect(second).toMatchObject({type: BIN_TYPE, index: 1, offset: 4, length: 12});
-  assembled.set(second.data.subarray(0, viewEnd - second.offset), second.offset - view.byteOffset);
-  expect(assembled).toEqual(Uint8Array.of(2, 3, 4, 5));
+  expect(await readBufferViews(iterator)).toEqual([
+    {index: manifest.images[1].bufferView, data: Uint8Array.of(2, 3, 4, 5)},
+    {index: 3, data: Uint8Array.of(1, 2, 3, 4, 5)}
+  ]);
   expect(await (await externalImage).text()).toBe('external image bytes');
 
   controller.enqueue(Uint8Array.of(8, 9, 10, 11));
   controller.close();
-  expect(await readChunk(iterator)).toMatchObject({type: BIN_TYPE, offset: 8});
   expect((await iterator.next()).done).toBe(true);
 });
 
@@ -202,4 +217,66 @@ test.each([
   const batches = await parseInBatches([prefix], GLBLoader, {glb: {streamChunks: true}});
   const iterator = (batches as AsyncIterable<unknown>)[Symbol.asyncIterator]();
   await expect(iterator.next()).rejects.toThrow(error);
+});
+
+test('GLBLoader returns the manifest for a URI-backed buffer without BIN', async () => {
+  const prefix = makeJSONPrefix(0, {
+    ...document,
+    buffers: [{uri: 'external.bin', byteLength: 4}],
+    bufferViews: [{buffer: 0, byteLength: 4}]
+  });
+  new DataView(prefix.buffer).setUint32(8, prefix.length, true);
+  const batches = await parseInBatches([prefix], GLBLoader, {glb: {streamBufferViews: true}});
+  const iterator = (batches as AsyncIterable<unknown>)[Symbol.asyncIterator]();
+  expect((await readBufferViews(iterator))[0].index).toBe(null);
+  expect((await iterator.next()).done).toBe(true);
+});
+
+test('GLBLoader rejects a bufferView that points into BIN padding', async () => {
+  const prefix = makeJSONPrefix(12, {
+    ...document,
+    buffers: [{byteLength: 9}],
+    bufferViews: [{buffer: 0, byteOffset: 8, byteLength: 2}]
+  });
+  const batches = await parseInBatches([prefix], GLBLoader, {glb: {streamBufferViews: true}});
+  const iterator = (batches as AsyncIterable<unknown>)[Symbol.asyncIterator]();
+  await expect(iterator.next()).rejects.toThrow('Invalid GLB bufferView 0 byte range');
+});
+
+test('GLBLoader rejects an embedded view when BIN is missing', async () => {
+  const prefix = makeJSONPrefix();
+  new DataView(prefix.buffer).setUint32(8, prefix.length, true);
+  const batches = await parseInBatches([prefix], GLBLoader, {glb: {streamBufferViews: true}});
+  const iterator = (batches as AsyncIterable<unknown>)[Symbol.asyncIterator]();
+  expect((await readBufferViews(iterator))[0].index).toBe(null);
+  await expect(iterator.next()).rejects.toThrow(
+    'GLB ended before its embedded bufferViews were available'
+  );
+});
+
+test('GLBLoader splits completed views when their combined payload exceeds the batch budget', async () => {
+  const length = 512 * 1024 + 4;
+  const prefix = makeJSONPrefix(length, {
+    ...document,
+    buffers: [{byteLength: length}],
+    bufferViews: [
+      {buffer: 0, byteLength: length},
+      {buffer: 0, byteLength: length}
+    ]
+  });
+  const binary = new Uint8Array(length);
+  binary[length - 1] = 42;
+  const input = [prefix, makeChunkPrefix(BIN_TYPE, length, []), binary];
+  const batches = await parseInBatches(input, GLBLoader, {glb: {streamBufferViews: true}});
+  const iterator = (batches as AsyncIterable<unknown>)[Symbol.asyncIterator]();
+  expect((await readBufferViews(iterator))[0].index).toBe(null);
+
+  for (const index of [0, 1]) {
+    const rows = await readBufferViews(iterator);
+    expect(rows).toHaveLength(1);
+    expect(rows[0].index).toBe(index);
+    expect(rows[0].data.byteLength).toBe(length);
+    expect(rows[0].data[length - 1]).toBe(42);
+  }
+  expect((await iterator.next()).done).toBe(true);
 });

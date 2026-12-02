@@ -109,6 +109,39 @@ arrived. In GLB v2, the embedded BIN payload backs buffer zero when that buffer 
 Each batch can be consumed immediately. Continue iterating through the declared end of the
 container to detect a truncated stream.
 
+## Stream completed bufferViews
+
+Set `glb.streamBufferViews: true` to receive the JSON and one row per completed view in
+the embedded BIN buffer. This option takes priority if both streaming modes are enabled.
+
+```typescript
+import {loadInBatches} from '@loaders.gl/core';
+import {GLBLoader, type GLBBufferViewBatch} from '@loaders.gl/scene/glb';
+
+const batches = await loadInBatches(url, GLBLoader, {glb: {streamBufferViews: true}});
+for await (const batch of batches) {
+  const view = batch as GLBBufferViewBatch;
+  const indices = view.getChild('bufferViewIndex')!;
+  const data = view.getChild('data')!;
+  for (let rowIndex = 0; rowIndex < view.numRows; rowIndex++) {
+    const index = indices.get(rowIndex);
+    const bytes = data.get(rowIndex)!;
+    if (index === null) {
+      const json = JSON.parse(new TextDecoder().decode(bytes));
+      // Inspect images and their bufferView references, and start any external requests.
+    } else {
+      // bytes contains the complete raw payload for json.bufferViews[index].
+    }
+  }
+}
+```
+
+The Arrow schema has a nullable `Uint32` column named `bufferViewIndex` and a `Binary` column named
+`data`. The first row contains the UTF-8 JSON and has a null index. Completed views can arrive
+out of index order. Views completed by the same input slice may share a batch. Each view is
+limited to the Arrow Binary value range. Views backed by
+URI buffers can be resolved by the consumer using the manifest.
+
 ## Options
 
 | Option                    | Type    | Default | Description                                                  |

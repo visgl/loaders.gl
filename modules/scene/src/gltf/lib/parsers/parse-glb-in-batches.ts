@@ -5,12 +5,15 @@
 import {Binary, Uint32, RecordBatch, makeData} from 'apache-arrow';
 import {BinaryChunkReader} from '@loaders.gl/core/loader-utils';
 
-const JSON_CHUNK_TYPE = 0x4e4f534a;
-const BINARY_CHUNK_TYPE = 0x004e4942;
+/** GLB v2 chunk type for the JSON manifest. */
+export const JSON_CHUNK_TYPE = 0x4e4f534a;
+/** GLB v2 chunk type for the embedded buffer. */
+export const BINARY_CHUNK_TYPE = 0x004e4942;
 const FILE_HEADER_LENGTH = 12;
 const CHUNK_HEADER_LENGTH = 8;
 const MAX_BINARY_SLICE_LENGTH = 64 * 1024;
-const MAX_ARROW_BINARY_LENGTH = 0x7fffffff;
+/** Maximum payload length for one Arrow Binary value. */
+export const MAX_ARROW_BINARY_LENGTH = 0x7fffffff;
 
 /** Arrow columns for a GLB chunk payload or a slice of one. */
 type GLBChunkColumns = {
@@ -29,7 +32,21 @@ type GLBChunkColumns = {
 /** One row of GLB v2 payload bytes. */
 export type GLBChunkBatch = RecordBatch<GLBChunkColumns>;
 
-/** Reads a GLB v2 stream up to its declared end, with complete JSON and bounded binary slices. */
+/** One complete JSON payload or bounded slice requested from the GLB stream. */
+export type GLBPayloadSlice = {
+  /** Unsigned chunk type from the file. */
+  chunkType: number;
+  /** Zero-based chunk index in the container. */
+  chunkIndex: number;
+  /** Byte offset of this slice relative to the chunk payload. */
+  chunkOffset: number;
+  /** Declared size of the chunk payload, including format padding. */
+  chunkByteLength: number;
+  /** Payload bytes in this slice. */
+  chunkData: Uint8Array;
+};
+
+/** Emits incremental Arrow RecordBatches for the chunks in a GLB v2 container. */
 export async function* parseGLBInBatches(
   input:
     | AsyncIterable<ArrayBufferLike | ArrayBufferView>
@@ -37,6 +54,19 @@ export async function* parseGLBInBatches(
   startOffset: number,
   signal?: AbortSignal
 ): AsyncIterable<GLBChunkBatch> {
+  for await (const slice of parseGLBPayloadSlices(input, startOffset, signal)) {
+    yield makeChunkBatch(slice);
+  }
+}
+
+/** Reads a GLB v2 stream up to its declared end, with complete JSON and bounded binary slices. */
+export async function* parseGLBPayloadSlices(
+  input:
+    | AsyncIterable<ArrayBufferLike | ArrayBufferView>
+    | Iterable<ArrayBufferLike | ArrayBufferView>,
+  startOffset: number,
+  signal?: AbortSignal
+): AsyncIterable<GLBPayloadSlice> {
   if (!Number.isSafeInteger(startOffset) || startOffset < 0) {
     throw new Error('Invalid GLB start offset.');
   }
@@ -117,7 +147,13 @@ export async function* parseGLBInBatches(
           throw new Error('GLB JSON length is outside the supported Arrow Binary range.');
         }
         await requireBytes(chunkByteLength);
-        yield makeChunkBatch(chunkType, chunkIndex, 0, chunkByteLength, takeBytes(chunkByteLength));
+        yield {
+          chunkType,
+          chunkIndex,
+          chunkOffset: 0,
+          chunkByteLength,
+          chunkData: takeBytes(chunkByteLength)
+        };
         continue;
       }
 
@@ -131,13 +167,13 @@ export async function* parseGLBInBatches(
           chunkByteLength - chunkOffset,
           MAX_BINARY_SLICE_LENGTH
         );
-        yield makeChunkBatch(
+        yield {
           chunkType,
           chunkIndex,
           chunkOffset,
           chunkByteLength,
-          takeBytes(sliceLength)
-        );
+          chunkData: takeBytes(sliceLength)
+        };
         chunkOffset += sliceLength;
       } while (chunkOffset < chunkByteLength);
     }
@@ -157,13 +193,13 @@ async function* iterateInput(
 }
 
 /** Wraps a payload view in a single-row record batch without copying its values. */
-function makeChunkBatch(
-  chunkType: number,
-  chunkIndex: number,
-  chunkOffset: number,
-  chunkByteLength: number,
-  chunkData: Uint8Array
-): GLBChunkBatch {
+function makeChunkBatch({
+  chunkType,
+  chunkIndex,
+  chunkOffset,
+  chunkByteLength,
+  chunkData
+}: GLBPayloadSlice): GLBChunkBatch {
   const type = new Uint32();
   return new RecordBatch<GLBChunkColumns>({
     chunkType: makeData({type, data: Uint32Array.of(chunkType)}),
