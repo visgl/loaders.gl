@@ -29,6 +29,9 @@ import {TileFoldExtension, type TileFoldExtensionProps} from './tile-fold-extens
 
 maplibregl.setWorkerUrl(new URL('maplibre-gl/dist/maplibre-gl-worker.mjs', import.meta.url).toString());
 
+/** Pitch limit shared by the deck.gl controller and the MapLibre basemap. MapLibre stops at 60 by default. */
+const MAX_PITCH = 85;
+
 const TILESET_SERVER_URL = 'https://assets.ion.cesium.com';
 
 const DREAM_SEQUENCE_DURATION = 18000;
@@ -785,7 +788,7 @@ export default class App extends PureComponent<AppProps, AppState> {
     const tile3DLayer = this._renderTile3DLayer();
     const controller = this.props.hideChrome && !isFullscreen
       ? false
-      : {type: MapController, maxPitch: 85, inertia: true};
+      : {type: MapController, maxPitch: MAX_PITCH, inertia: true};
 
     return (
       <div style={{position: 'relative', height: '100%'}}>
@@ -803,6 +806,7 @@ export default class App extends PureComponent<AppProps, AppState> {
             reuseMaps
             mapLib={maplibregl}
             mapStyle={selectedMapStyle}
+            maxPitch={MAX_PITCH}
             style={{
               opacity: foldAmount > 0.02 || sequenceProgress > 0.14 ? 0 : 1,
               transition: 'opacity 500ms ease'

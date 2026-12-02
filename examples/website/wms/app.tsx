@@ -26,6 +26,9 @@ import {createDeckFullscreenWidget, createDeckStatsWidget} from '../shared/creat
 
 maplibregl.setWorkerUrl(new URL('maplibre-gl/dist/maplibre-gl-worker.mjs', import.meta.url).toString());
 
+/** Pitch limit shared by the deck.gl controller and the MapLibre basemap. MapLibre stops at 60 by default. */
+const MAX_PITCH = 85;
+
 export const MAP_STYLE = 'https://loaders.gl/mapstyle/deck-light.json';
 
 const VIEW_STATE = {
@@ -129,10 +132,10 @@ export default function App(props: AppProps = {}) {
           onViewStateChange={onViewStateChange}
           onError={(error: Error) => setState(state => ({...state, error: error.message}))}
           getTooltip={getTooltip}
-          controller={{type: MapController, maxPitch: 85}}
+          controller={{type: MapController, maxPitch: MAX_PITCH}}
         >
           {examplePanel}
-          <Map reuseMaps mapLib={maplibregl} mapStyle={MAP_STYLE} preventStyleDiffing />
+          <Map reuseMaps mapLib={maplibregl} mapStyle={MAP_STYLE} maxPitch={MAX_PITCH} preventStyleDiffing />
         </DeckGL>
       )}
     </div>
@@ -479,7 +482,7 @@ function createImageSource(example: Example) {
           viewState={viewState}
           onViewStateChange={this._onViewStateChange}
           onError={(error: Error) => this.setState(state => {...state, error: error.message})}
-          controller={{type: MapController, maxPitch: 85}}
+          controller={{type: MapController, maxPitch: MAX_PITCH}}
           getTooltip={({object}) =>
             this.state?.featureInfo && {
               html: `<h2>Feature Info</h2><div>${this.state.featureInfo}</div>`,
@@ -492,7 +495,7 @@ function createImageSource(example: Example) {
             }
           }
         >
-          <Map reuseMaps mapLib={maplibregl} mapStyle={INITIAL_MAP_STYLE} preventStyleDiffing />
+          <Map reuseMaps mapLib={maplibregl} mapStyle={INITIAL_MAP_STYLE} maxPitch={MAX_PITCH} preventStyleDiffing />
         </DeckGL>
       </div>
     );

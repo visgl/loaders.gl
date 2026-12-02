@@ -101,6 +101,9 @@ const LOADER_OPTIONS = {
   }
 } as const;
 
+/** Pitch limit shared by the deck.gl controller and the MapLibre basemap. */
+const MAX_PITCH = 85;
+
 type TableFormat = 'geojson' | 'geoarrow';
 type ParquetLoaderName = 'parquet' | 'geoparquet';
 type LoadedDataName = 'geojson' | 'geoarrow';
@@ -328,11 +331,12 @@ export default function App(props: AppProps = {}) {
         layers={renderLayer(state)}
         viewState={state.viewState}
         onViewStateChange={({viewState}) => setState((state) => ({...state, viewState}))}
-        controller={{type: MapController, maxPitch: 85} as any}
+        controller={{type: MapController, maxPitch: MAX_PITCH} as any}
         getTooltip={({object}) => getTooltipData({object}, state)}
         widgets={widgets}
       >
-        <Map reuseMaps mapLib={maplibregl} mapStyle={INITIAL_MAP_STYLE} />
+        {/* Keep the same pitch limit as the deck.gl controller. MapLibre stops at 60 by default. */}
+        <Map reuseMaps mapLib={maplibregl} mapStyle={INITIAL_MAP_STYLE} maxPitch={MAX_PITCH} />
       </DeckGL>
     </div>
   );
