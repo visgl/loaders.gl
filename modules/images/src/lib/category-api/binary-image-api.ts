@@ -9,6 +9,8 @@ import {getISOBMFFMediaType} from './parse-isobmff-binary';
 
 /** MIME type, width and height extracted from binary compressed image data */
 export type BinaryImageMetadata = {
+  /** EXIF orientation when declared by a JPEG image. Values 5–8 swap the display axes. */
+  orientation?: number;
   mimeType: string;
   width: number;
   height: number;
@@ -140,6 +142,7 @@ function getJpegMetadata(binaryData: DataView | ArrayBuffer): BinaryImageMetadat
 
   // Exclude the two byte SOI marker.
   let i = 2;
+  let orientation: number | undefined;
   while (i + 9 < dataView.byteLength) {
     const marker = dataView.getUint16(i, BIG_ENDIAN);
 
@@ -147,6 +150,7 @@ function getJpegMetadata(binaryData: DataView | ArrayBuffer): BinaryImageMetadat
     if (sofMarkers.has(marker)) {
       return {
         mimeType: 'image/jpeg',
+        ...(orientation && {orientation}),
         height: dataView.getUint16(i + 5, BIG_ENDIAN), // Number of lines
         width: dataView.getUint16(i + 7, BIG_ENDIAN) // Number of pixels per line
       };
@@ -158,11 +162,43 @@ function getJpegMetadata(binaryData: DataView | ArrayBuffer): BinaryImageMetadat
     }
 
     // Length includes size of length parameter but not the two byte header.
-    i += 2;
-    i += dataView.getUint16(i, BIG_ENDIAN);
+    const segmentLength = dataView.getUint16(i + 2, BIG_ENDIAN);
+    if (segmentLength < 2 || i + 2 + segmentLength > dataView.byteLength) return null;
+    if (marker === 0xffe1 && !orientation) {
+      orientation = getExifOrientation(
+        new DataView(dataView.buffer, dataView.byteOffset + i + 4, segmentLength - 2)
+      );
+    }
+    i += 2 + segmentLength;
   }
 
   return null;
+}
+
+/** Read the orientation SHORT from the first TIFF directory of an EXIF APP1 segment. */
+function getExifOrientation(segment: DataView): number | undefined {
+  if (segment.byteLength < 14 || segment.getUint32(0) !== 0x45786966 || segment.getUint16(4) !== 0)
+    return undefined;
+  const byteOrder = segment.getUint16(6);
+  const littleEndian = byteOrder === 0x4949;
+  if ((!littleEndian && byteOrder !== 0x4d4d) || segment.getUint16(8, littleEndian) !== 42)
+    return undefined;
+  const directory = 6 + segment.getUint32(10, littleEndian);
+  if (directory < 14 || directory + 2 > segment.byteLength) return undefined;
+  const count = segment.getUint16(directory, littleEndian);
+  for (let index = 0; index < count; index++) {
+    const entry = directory + 2 + index * 12;
+    if (entry + 12 > segment.byteLength) break;
+    if (
+      segment.getUint16(entry, littleEndian) === 0x112 &&
+      segment.getUint16(entry + 2, littleEndian) === 3 &&
+      segment.getUint32(entry + 4, littleEndian) === 1
+    ) {
+      const orientation = segment.getUint16(entry + 8, littleEndian);
+      return orientation >= 1 && orientation <= 8 ? orientation : undefined;
+    }
+  }
+  return undefined;
 }
 
 function getJpegMarkers() {

@@ -587,7 +587,9 @@ async function loadImage(
   ) {
     const metadata = getBinaryImageMetadata(arrayBuffer);
     if (metadata && (metadata.mimeType === 'image/png' || metadata.mimeType === 'image/jpeg')) {
-      const {width, height} = metadata;
+      const swapAxes = (metadata.orientation ?? 1) >= 5 && bitmap?.imageOrientation !== 'none';
+      const width = swapAxes ? metadata.height : metadata.width;
+      const height = swapAxes ? metadata.width : metadata.height;
       const longestEdge = Math.max(width, height);
       if (longestEdge > limit && width > 0 && height > 0) {
         gltfOptions.imagebitmap = {
