@@ -17,7 +17,7 @@ import {GeoArrowLayer} from '@deck.gl-community/layers/source-layers';
 import {ParquetDatasetSource} from '@loaders.gl/tables/parquet/bundled';
 import {type ParquetDatasetTelemetry} from '@loaders.gl/tables/parquet';
 import type {ParquetPredicate} from '@loaders.gl/tables/parquet';
-import type {Table as ArrowTable} from 'apache-arrow';
+import {Table as ArrowTable} from 'apache-arrow';
 
 import {
   FsqPlacesCatalogProvider,
@@ -137,11 +137,11 @@ export default function App(props: AppProps = {}) {
           return;
         }
         const nextBatch: ResultBatch = {
-          id: `fsq-${batch.datasetFileIndex}-${batch.rowGroupIndex}-${batchIndex++}`,
-          table: batch.data,
-          rowCount: batch.length
+          id: `fsq-${batchIndex++}`,
+          table: new ArrowTable(batch.schema, [batch]),
+          rowCount: batch.numRows
         };
-        rowCount += batch.length;
+        rowCount += batch.numRows;
         setResultBatches(current => [...current, nextBatch]);
         setTelemetry(source.getTelemetry());
         setStatus(`Streaming ${formatInteger(rowCount)} exact viewport matches into Arrow layers…`);

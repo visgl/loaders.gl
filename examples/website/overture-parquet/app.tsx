@@ -16,8 +16,8 @@ import {FullscreenWidget} from '@deck.gl/widgets';
 import {GeoArrowLayer} from '@deck.gl-community/layers/source-layers';
 import {ParquetDatasetSource} from '@loaders.gl/tables/parquet/bundled';
 import {type ParquetDatasetTelemetry} from '@loaders.gl/tables/parquet';
-import type {Table as ArrowTable} from 'apache-arrow';
-import {CatalogExplorerPanel} from '@site/src/components/docs/catalog-explorer-panel';
+import {Table as ArrowTable} from 'apache-arrow';
+import {CatalogExplorerPanel} from '../../../website/src/components/docs/catalog-explorer-panel';
 
 import {OverturePlacesCatalog, type OvertureRelease} from './overture-catalog';
 import {createOpenFreeMapBasemap, OpenFreeMapAttribution} from '../shared/openfreemap-basemap';
@@ -137,11 +137,11 @@ export default function App(props: AppProps = {}) {
           return;
         }
         const nextBatch: ResultBatch = {
-          id: `overture-${batch.datasetFileIndex}-${batch.rowGroupIndex}-${batchIndex++}`,
-          table: batch.data,
-          rowCount: batch.length
+          id: `overture-${batchIndex++}`,
+          table: new ArrowTable(batch.schema, [batch]),
+          rowCount: batch.numRows
         };
-        rowCount += batch.length;
+        rowCount += batch.numRows;
         setResultBatches(current => [...current, nextBatch]);
         setTelemetry(source.getTelemetry());
         setStatus(`Streaming ${formatInteger(rowCount)} candidate places into Arrow layers…`);

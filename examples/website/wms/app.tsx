@@ -72,6 +72,7 @@ type AppState = {
 };
 
 export default function App(props: AppProps = {}) {
+  const [container, setContainer] = useState<HTMLDivElement | null>(null);
   const [state, setState] = useState<AppState>({
     example: null,
     metadata: '',
@@ -82,17 +83,21 @@ export default function App(props: AppProps = {}) {
 
   // Keep source options stable when loading and metadata callbacks update React state.
   const layers = useMemo(() => renderLayer(state.example), [state.example]);
-  const widgets = useMemo(
-    () => [createDeckFullscreenWidget('wms-fullscreen'), createDeckStatsWidget('wms-stats')],
-    []
+  const isArcGISExample = Boolean(
+    state.example?.type.startsWith('arcgis-') || props.format?.startsWith('arcgis-')
   );
-
-  const isArcGISExample =
-    state.example?.type.startsWith('arcgis-') || props.format?.startsWith('arcgis-');
   // Switching map hosts remounts DeckGL and finalizes its layers.
+
   const basemap = useMemo(
     () => (isArcGISExample ? null : createOpenFreeMapBasemap(BASEMAP_STYLE)),
     [isArcGISExample]
+  );
+  const widgets = useMemo(
+    () =>
+      !isArcGISExample && container
+        ? [createDeckFullscreenWidget('wms-fullscreen', {container}), createDeckStatsWidget('wms-stats')]
+        : [],
+    [container, isArcGISExample]
   );
   const examplePanel = (
     <ExamplePanel
@@ -110,19 +115,16 @@ export default function App(props: AppProps = {}) {
   );
 
   return (
-    <div style={{position: 'relative', height: '100%'}}>
+    <div ref={setContainer} style={{position: 'relative', height: '100%'}}>
       {isArcGISExample ? (
-        <>
-          <ArcGISMap
-            layers={layers || []}
-            viewState={state.viewState}
-            controlPosition="top-left"
-            onViewStateChange={viewState => onViewStateChange({viewState})}
-            onError={(error: Error) => setState(state => ({...state, error: error.message}))}
-            getTooltip={getTooltip}
-          />
-          {examplePanel}
-        </>
+        <ArcGISMap
+          layers={layers || []}
+          viewState={state.viewState}
+          controlPosition="top-left"
+          onViewStateChange={viewState => onViewStateChange({viewState})}
+          onError={(error: Error) => setState(state => ({...state, error: error.message}))}
+          getTooltip={getTooltip}
+        />
       ) : (
         <DeckGL
           layers={[basemap, ...(layers || [])]}
@@ -133,10 +135,10 @@ export default function App(props: AppProps = {}) {
           getTooltip={getTooltip}
           controller={{type: MapController, maxPitch: 85}}
         >
-          {examplePanel}
           <OpenFreeMapAttribution style={BASEMAP_STYLE} />
         </DeckGL>
       )}
+      {examplePanel}
     </div>
   );
 

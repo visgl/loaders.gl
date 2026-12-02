@@ -27,6 +27,9 @@ import {
 /** OpenFreeMap style for the basemap and attribution. */
 const BASEMAP_STYLE = 'liberty';
 
+/** Keep source loader identity stable as the tileset reports progress. */
+const POINT_TILE_SOURCE_LOADERS = [COPCLoader, PotreeLoader] as const;
+
 const INITIAL_MAP_VIEW_STATE: PointTileMapViewState = {
   longitude: -96,
   latitude: 37.8,
@@ -332,7 +335,7 @@ export default function App({
         new SourceLayer({
           id: 'point-tile-source-layer',
           data: selectedUrl,
-          loaders: [COPCLoader, PotreeLoader],
+          loaders: POINT_TILE_SOURCE_LOADERS,
           sourceOptions: {
             core: {type: selectedExample.format},
             copc: {},
