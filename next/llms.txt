@@ -495,10 +495,13 @@ Geospatial vector formats and geometry loader/writer descriptors share one packa
 
 #### graphs
 
-Load GraphML, DOT, and GEXF documents into Arrow node and edge tables.
+Load GraphML, DOT, GEXF, and EPA SWMM files into Arrow tables.
 
-- [Load GraphML, DOT, and GEXF into reusable graph tables.](https://loaders.gl/next/docs/modules/graphs.md): Load GraphML, DOT, and GEXF documents into Arrow node and edge tables.
+- [Load GraphML, DOT, GEXF, and SWMM into reusable graph tables.](https://loaders.gl/next/docs/modules/graphs.md): Load GraphML, DOT, GEXF, and EPA SWMM files into Arrow tables.
+- [SWMMLoader](https://loaders.gl/next/docs/modules/graphs/api-reference/swmm-loader.md): Read EPA SWMM input files (.inp) into Apache Arrow tables.
+- [SWMMOutputLoader](https://loaders.gl/next/docs/modules/graphs/api-reference/swmm-output-loader.md): Read EPA SWMM binary output files (.out) into Apache Arrow tables.
 - [@loaders.gl/graphs/dot](https://loaders.gl/next/docs/modules/graphs/dot.md): Read Graphviz DOT graphs, including nodes, edges, attributes, and subgraphs.
+- [EPA SWMM format](https://loaders.gl/next/docs/modules/graphs/formats/swmm.md): The EPA Storm Water Management Model (SWMM) describes a drainage network in a text input file.
 - [@loaders.gl/graphs/gexf](https://loaders.gl/next/docs/modules/graphs/gexf.md): Read GEXF graph documents into node and edge tables with their authored metadata.
 - [@loaders.gl/graphs/graph](https://loaders.gl/next/docs/modules/graphs/graph.md): Shared graph node, edge, table, and output contracts.
 - [@loaders.gl/graphs/graphml](https://loaders.gl/next/docs/modules/graphs/graphml.md): Read GraphML XML documents into node and edge tables with graph attributes and defaults.

@@ -1,8 +1,8 @@
 Graphs module
 
-# Load GraphML, DOT, and GEXF into reusable graph tables.
+# Load GraphML, DOT, GEXF, and SWMM into reusable graph tables.
 
-`@loaders.gl/graphs` parses GraphML, DOT, and GEXF documents into nodes and edges with attributes and defaults.
+`@loaders.gl/graphs` parses GraphML, DOT, and GEXF documents into nodes and edges with attributes and defaults. It also parses EPA SWMM stormwater input and output files.
 
 [Loader categories](https://loaders.gl/next/docs/developer-guide/loader-categories.md)
 
@@ -24,7 +24,7 @@ The module keeps serialization details at the edge so applications can work with
 
 Supported format
 
-GraphML, DOT, and GEXF
+GraphML, DOT, GEXF, and SWMM
 
 02
 
@@ -42,7 +42,7 @@ Standard loaders.gl loader contracts
 
 Current status
 
-GraphML, DOT, and GEXF loaders available
+GraphML, DOT, GEXF, and SWMM loaders available
 
 Detailed guide
 
@@ -50,7 +50,7 @@ Detailed guide
 
 Use the asynchronous metadata loader or the synchronous parser subpath according to your application needs.
 
-Framework-independent loaders for GraphML, Graphviz DOT, and GEXF documents.
+Framework-independent loaders for GraphML, Graphviz DOT, GEXF, and EPA SWMM files.
 
 ## Graph output shapes[​](#graph-output-shapes "Direct link to Graph output shapes")
 
@@ -186,25 +186,47 @@ Native edge weight and kind properties are retained under `attributes.gexf.weigh
 
 This is a static graph parser, not a complete GEXF schema validator. Dynamic graphs, slice graphs, temporal values/spells, hierarchical/parent structures, mutual edges, unsupported attribute types, and document type declarations are rejected explicitly. Duplicate IDs or attribute declarations, undeclared application attributes, missing required record attributes, and endpoints referencing undeclared nodes are rejected. Foreign namespace extensions are ignored. See the [GEXF specification](https://gexf.net/schema.html).
 
+## SWMM loaders[​](#swmm-loaders "Direct link to SWMM loaders")
+
+`SWMMLoader` reads an EPA SWMM `.inp` input file into named Arrow tables for nodes, edges, subcatchments, rain gauges, time series and options. `SWMMOutputLoader` reads a binary `.out` result file into one table of time series per object type. Both loaders return `shape: 'tables'`. Import them from `@loaders.gl/graphs/swmm`.
+
+```
+import {load} from '@loaders.gl/core';
+
+import {getSWMMTable, SWMMLoader} from '@loaders.gl/graphs/swmm';
+
+
+
+const model = await load('Example1.inp', SWMMLoader);
+
+const nodes = getSWMMTable(model, 'nodes');
+```
+
+See [SWMMLoader](https://loaders.gl/next/docs/modules/graphs/api-reference/swmm-loader.md), [SWMMOutputLoader](https://loaders.gl/next/docs/modules/graphs/api-reference/swmm-output-loader.md) and the [SWMM format](https://loaders.gl/next/docs/modules/graphs/formats/swmm.md).
+
 ## Sources and credits[​](#sources-and-credits "Direct link to Sources and credits")
 
 See the [package source and license inventory](https://github.com/visgl/loaders.gl/blob/master/modules/graphs/THIRD-PARTY-NOTICES.md) and the project-wide [Attributions and Credits](https://loaders.gl/next/docs/references-and-credits.md).
 
 ## Package exports[​](#package-exports "Direct link to Package exports")
 
-All exported subpaths (<!-- -->10<!-- -->)
+All exported subpaths (<!-- -->14<!-- -->)
 
 These are the package's public exports, including format entry points, parsers, writers, sources, and worker assets.
 
-| Format | Import subpath                       |
-| ------ | ------------------------------------ |
-|        | `@loaders.gl/graphs/dot`             |
-|        | `@loaders.gl/graphs/dot-loader`      |
-|        | `@loaders.gl/graphs/dot/bundled`     |
-|        | `@loaders.gl/graphs/gexf`            |
-|        | `@loaders.gl/graphs/gexf-loader`     |
-|        | `@loaders.gl/graphs/gexf/bundled`    |
-|        | `@loaders.gl/graphs/graph`           |
-|        | `@loaders.gl/graphs/graphml`         |
-|        | `@loaders.gl/graphs/graphml-loader`  |
-|        | `@loaders.gl/graphs/graphml/bundled` |
+| Format | Import subpath                          |
+| ------ | --------------------------------------- |
+|        | `@loaders.gl/graphs/dot`                |
+|        | `@loaders.gl/graphs/dot-loader`         |
+|        | `@loaders.gl/graphs/dot/bundled`        |
+|        | `@loaders.gl/graphs/gexf`               |
+|        | `@loaders.gl/graphs/gexf-loader`        |
+|        | `@loaders.gl/graphs/gexf/bundled`       |
+|        | `@loaders.gl/graphs/graph`              |
+|        | `@loaders.gl/graphs/graphml`            |
+|        | `@loaders.gl/graphs/graphml-loader`     |
+|        | `@loaders.gl/graphs/graphml/bundled`    |
+|        | `@loaders.gl/graphs/swmm`               |
+|        | `@loaders.gl/graphs/swmm-loader`        |
+|        | `@loaders.gl/graphs/swmm-output-loader` |
+|        | `@loaders.gl/graphs/swmm/bundled`       |
