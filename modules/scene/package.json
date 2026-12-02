@@ -44,6 +44,11 @@
       "import": "./dist/colmap/colmap-loader.js",
       "require": "./dist/colmap/colmap-loader.cjs"
     },
+    "./colmap/source": {
+      "types": "./dist/colmap/colmap-source.d.ts",
+      "import": "./dist/colmap/colmap-source.js",
+      "require": "./dist/colmap/colmap-source.cjs"
+    },
     "./colmap/bundled": {
       "types": "./dist/colmap/bundled.d.ts",
       "import": "./dist/colmap/bundled.js",

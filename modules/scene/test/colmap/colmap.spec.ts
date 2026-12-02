@@ -6,6 +6,7 @@ import {expect, test} from 'vitest';
 import {load} from '@loaders.gl/core';
 import {COLMAPLoader, COLMAP_INVALID_POINT3D_ID} from '@loaders.gl/scene/colmap';
 import {parseCOLMAPSparseModel} from '@loaders.gl/scene/colmap/bundled';
+import {COLMAPSource} from '@loaders.gl/scene/colmap/source';
 
 // Independently packed little-endian records: camera 7, image 41, and a point ID above 2^63.
 function decode(text: string) {
@@ -98,4 +99,57 @@ test('reports a missing sibling file', async () => {
       }
     })
   ).rejects.toThrow(/Failed to load COLMAP .*404/);
+});
+
+test('opens a reconstruction once and decodes one requested training photograph', async () => {
+  const modelRequests: string[] = [];
+  const photoRequests: string[] = [];
+  const controller = new AbortController();
+  const canvas = new OffscreenCanvas(32, 24);
+  canvas.getContext('2d')!.fillRect(0, 0, 32, 24);
+  const photograph = await canvas.convertToBlob();
+  const source = await COLMAPSource.open(
+    'https://capture.invalid/sparse/0/cameras.bin',
+    {
+      imageBaseUrl: 'https://photos.invalid/capture?token=photo',
+      modelOptions: {
+        core: {
+          fetch: async url => {
+            modelRequests.push(String(url));
+            const name = new URL(String(url)).pathname.split('/').pop()!.split('.')[0];
+            return new Response(files[name as keyof typeof files]);
+          }
+        }
+      },
+      imageFetch: async (url, options) => {
+        photoRequests.push(String(url));
+        expect(options?.signal).toBe(controller.signal);
+        return new Response(photograph);
+      }
+    },
+    {load}
+  );
+
+  expect(modelRequests).toHaveLength(3);
+  expect(photoRequests).toEqual([]);
+  expect(source.model.images.get(41)?.cameraId).toBe(7);
+  expect(() => source.getImageURL(42)).toThrow(/Unknown COLMAP image ID 42/);
+  const bitmap = await source.loadImage(41, {signal: controller.signal});
+  try {
+    expect([bitmap.width, bitmap.height]).toEqual([32, 24]);
+    expect(photoRequests).toEqual(['https://photos.invalid/capture/room/%C3%A4.jpg?token=photo']);
+  } finally {
+    bitmap.close();
+  }
+});
+
+test('reports invalid photograph paths and failed photograph requests', async () => {
+  const model = parseCOLMAPSparseModel(files);
+  const source = new COLMAPSource(model, {
+    imageBaseUrl: '/capture/images/',
+    imageFetch: async () => new Response(null, {status: 404})
+  });
+  await expect(source.fetchImage(41)).rejects.toThrow(/image 41 \(HTTP 404\)/);
+  model.images.set(41, {...model.images.get(41)!, name: '../outside.jpg'});
+  expect(() => source.getImageURL(41)).toThrow(/Invalid relative photo path/);
 });

@@ -453,6 +453,9 @@
       "@loaders.gl/scene/colmap/parser": [
         "modules/scene/src/colmap/colmap-loader.ts"
       ],
+      "@loaders.gl/scene/colmap/source": [
+        "modules/scene/src/colmap/colmap-source.ts"
+      ],
       "@loaders.gl/scene/colmap/bundled": [
         "modules/scene/src/colmap/bundled.ts"
       ],

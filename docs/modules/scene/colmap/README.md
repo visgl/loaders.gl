@@ -20,3 +20,33 @@ Camera parameters retain COLMAP model order, including distortion coefficients. 
 To check an undistorted PINHOLE or SIMPLE_PINHOLE capture after building the repository, run `node modules/scene/scripts/colmap/verify-reprojection.mjs /path/to/sparse/0`. The script checks track identities in both directions and reports the pixel residual distribution over all linked observations. The [COLMAP format reference](https://colmap.github.io/format.html) describes the source conventions.
 
 For a reproducible example, use the three files from the [Mip-NeRF 360 Bonsai sparse model](https://huggingface.co/datasets/nvs-bench/mipnerf360/tree/2e0758f7f5d2bf82d5a29c795d3cbfb64af35474/bonsai/sparse/0). Across 292 images and 206,613 points, its 1,795,457 linked observations give a median residual of 0.729 pixels and a 95th percentile of 2.341 pixels.
+
+## Fetch training photographs on demand
+
+A sparse reconstruction contains image paths and camera parameters. The image directory can be
+hosted separately. Open the reconstruction once and request each photograph by its registered ID.
+
+```ts
+import {load} from '@loaders.gl/core';
+import {COLMAPSource} from '@loaders.gl/scene/colmap/source';
+
+const source = await COLMAPSource.open('/capture/sparse/0/cameras.bin', {
+  imageBaseUrl: '/capture/images/'
+}, {load});
+const image = source.model.images.values().next().value;
+if (image) {
+  const camera = source.model.cameras.get(image.cameraId);
+  const bitmap = await source.loadImage(image.id);
+  try {
+    // Use bitmap, camera calibration, and image pose as a training view.
+  } finally {
+    bitmap.close();
+  }
+}
+```
+
+Use `getImageURL(id)` to resolve a photo path or `fetchImage(id, {signal})` to obtain its original
+bytes. In a browser or worker, `loadImage(id, {signal})` decodes a bitmap at the original resolution
+without applying EXIF orientation. Match the bitmap dimensions to the recorded camera dimensions
+before training. Set `imageFetch` for separate photograph credentials and `modelOptions` for the
+model requests.
