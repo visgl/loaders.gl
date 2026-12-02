@@ -246,7 +246,7 @@ export const EXAMPLES: Record<string, Record<string, Example>> = {
   TopoJSON: {
     Countries: {
       format: 'topojson',
-      data: `${DECKGL_DATA_URL}/formats/topojson/world/countries-110m.topojson`,
+      data: `${LOADERS_URL}/modules/geospatial/test/topojson/data/world-atlas-countries-110m.topojson`,
       attributions: [
         'world-atlas 2.0.2, Copyright 2013-2019 Michael Bostock (ISC)',
         'Natural Earth (public domain)'
