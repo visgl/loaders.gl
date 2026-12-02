@@ -2,6 +2,9 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) vis.gl contributors
 
+/** Schema metadata key for the serialized manifest in a GLB bufferView table. */
+export const GLB_JSON_METADATA_KEY = 'gltf.json';
+
 export type GLBBinChunk = {
   /** Zero-based index of this chunk in the GLB container. */
   chunkIndex: number;
