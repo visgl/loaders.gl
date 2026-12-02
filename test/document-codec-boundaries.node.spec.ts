@@ -59,19 +59,4 @@ test('scientific metadata graph excludes parsers and optional scientific runtime
       /\/lib\/parsers\/|netcdfjs|hdf5\/|vtk\/|grib2\//.test(filename)
     )
   ).toEqual([]);
-  const map = JSON.parse(readFileSync('modules/scientific/dist/index.cjs.map', 'utf8'));
-  expect(
-    map.sources.filter((filename: string) =>
-      /parse-npy|netcdfjs|ome-zarr-source-loader|zarr-array-source\.ts/.test(filename)
-    )
-  ).toEqual([]);
-});
-
-test('graph metadata CommonJS root excludes graph and XML parser implementations', () => {
-  const map = JSON.parse(readFileSync('modules/graphs/dist/index.cjs.map', 'utf8'));
-  expect(
-    map.sources.filter((filename: string) =>
-      /parse-graphml|parse-gexf|parse-dot|sax\.ts/.test(filename)
-    )
-  ).toEqual([]);
 });

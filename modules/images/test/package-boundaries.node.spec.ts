@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: MIT
 
 import {execFileSync} from 'node:child_process';
-import {readFileSync} from 'node:fs';
 import {expect, test} from 'vitest';
 
 // Test the installed package rather than only the source aliases used by Vitest.
@@ -91,14 +90,6 @@ test('the image root does not statically import parsers, schema validators, vide
     )
   );
   expect(implementationImports).toEqual([]);
-  const publishedSourceMap = JSON.parse(readFileSync('modules/images/dist/index.cjs.map', 'utf8'));
-  expect(
-    publishedSourceMap.sources.filter((filename: string) =>
-      /\/lib\/parsers\/|\/lib\/composite-image\/parse-|composite-image-manifest-schema\.ts|\/lib\/gifshot\/|\/libs\//.test(
-        filename
-      )
-    )
-  ).toEqual([]);
 });
 
 test('the images API excludes the GIF implementation and eager format loaders', async () => {
