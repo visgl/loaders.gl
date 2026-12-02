@@ -1,7 +1,7 @@
 {
   "name": "@loaders.gl/graphs",
-  "version": "5.0.3",
-  "description": "Graph loaders for Graphviz DOT, GraphML, and GEXF",
+  "version": "5.0.0",
+  "description": "Graph loaders for Graphviz DOT, GraphML, GEXF, and EPA SWMM input and output files",
   "license": "MIT",
   "type": "module",
   "repository": {
@@ -13,6 +13,7 @@
     "dot",
     "graphml",
     "gexf",
+    "swmm",
     "parser",
     "loader",
     "loaders.gl"
@@ -41,6 +42,16 @@
       "import": "./dist/gexf-loader.js",
       "require": "./dist/gexf-loader.cjs"
     },
+    "./swmm-loader": {
+      "types": "./dist/swmm-loader.d.ts",
+      "import": "./dist/swmm-loader.js",
+      "require": "./dist/swmm-loader.cjs"
+    },
+    "./swmm-output-loader": {
+      "types": "./dist/swmm-output-loader.d.ts",
+      "import": "./dist/swmm-output-loader.js",
+      "require": "./dist/swmm-output-loader.cjs"
+    },
     "./graphml": {
       "types": "./dist/graphml.d.ts",
       "import": "./dist/graphml.js",
@@ -61,6 +72,11 @@
       "import": "./dist/gexf.js",
       "require": "./dist/gexf.cjs"
     },
+    "./swmm": {
+      "types": "./dist/swmm.d.ts",
+      "import": "./dist/swmm.js",
+      "require": "./dist/swmm.cjs"
+    },
     "./graphml/bundled": {
       "types": "./dist/graphml-bundled.d.ts",
       "import": "./dist/graphml-bundled.js",
@@ -75,6 +91,11 @@
       "types": "./dist/gexf-bundled.d.ts",
       "import": "./dist/gexf-bundled.js",
       "require": "./dist/gexf-bundled.cjs"
+    },
+    "./swmm/bundled": {
+      "types": "./dist/swmm-bundled.d.ts",
+      "import": "./dist/swmm-bundled.js",
+      "require": "./dist/swmm-bundled.cjs"
     }
   },
   "sideEffects": false,

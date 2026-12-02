@@ -66,7 +66,8 @@ const sidebars = {
         'geospatial/kml',
         'geospatial/gpx',
         'geospatial/tcx',
-        'geospatial/gtfs'
+        'geospatial/gtfs',
+        'geospatial/swmm'
       ]
     },
     {

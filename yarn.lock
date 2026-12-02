@@ -5694,7 +5694,7 @@ __metadata:
   languageName: unknown
   linkType: soft
 
-"@loaders.gl/graphs@workspace:modules/graphs":
+"@loaders.gl/graphs@workspace:*, @loaders.gl/graphs@workspace:modules/graphs":
   version: 0.0.0-use.local
   resolution: "@loaders.gl/graphs@workspace:modules/graphs"
   dependencies:
@@ -21037,6 +21037,13 @@ __metadata:
   languageName: node
   linkType: hard
 
+"mgrs@npm:1.0.0":
+  version: 1.0.0
+  resolution: "mgrs@npm:1.0.0"
+  checksum: 10c0/a360853be5a3b4f4734dbf0a193851c08039ccb6077362ab0f890cccd170ef88b59585129757da9fea4d7a313d7dc3ee88f37f594fc1ae3e4e8efc5353144d77
+  languageName: node
+  linkType: hard
+
 "micromark-core-commonmark@npm:^2.0.0":
   version: 2.0.3
   resolution: "micromark-core-commonmark@npm:2.0.3"
@@ -24816,6 +24823,21 @@ __metadata:
   languageName: node
   linkType: hard
 
+"proj4@npm:^2.22.0":
+  version: 2.23.0
+  resolution: "proj4@npm:2.23.0"
+  dependencies:
+    mgrs: "npm:1.0.0"
+    wkt-parser: "npm:^1.9.0"
+  peerDependencies:
+    geotiff: "*"
+  peerDependenciesMeta:
+    geotiff:
+      optional: true
+  checksum: 10c0/f7fef6991efcd6f1562691cd5bef261d4e641414a1dc8c3e2c65c7ac4e8a315916376ea563fae929e511bbf4d1f51a73ee4da781c62412d2137924e07836556f
+  languageName: node
+  linkType: hard
+
 "project-website@workspace:website":
   version: 0.0.0-use.local
   resolution: "project-website@workspace:website"
@@ -27625,6 +27647,36 @@ __metadata:
   languageName: node
   linkType: hard
 
+"swmm-loaders-example@workspace:examples/website/swmm":
+  version: 0.0.0-use.local
+  resolution: "swmm-loaders-example@workspace:examples/website/swmm"
+  dependencies:
+    "@deck.gl/core": "npm:10.0.0-alpha.3"
+    "@deck.gl/extensions": "npm:10.0.0-alpha.3"
+    "@deck.gl/geo-layers": "npm:10.0.0-alpha.3"
+    "@deck.gl/layers": "npm:10.0.0-alpha.3"
+    "@deck.gl/mesh-layers": "npm:10.0.0-alpha.3"
+    "@deck.gl/react": "npm:10.0.0-alpha.3"
+    "@loaders.gl/core": "workspace:*"
+    "@loaders.gl/graphs": "workspace:*"
+    "@loaders.gl/raster": "workspace:*"
+    "@luma.gl/core": "npm:10.0.0"
+    "@luma.gl/engine": "npm:10.0.0"
+    "@luma.gl/shaders": "npm:10.0.0"
+    "@types/react": "npm:^19.0.0"
+    "@types/react-dom": "npm:^19.0.0"
+    apache-arrow: "npm:^21.1.0"
+    mapbox-gl: "npm:maplibre-gl@^6.16.0"
+    maplibre-gl: "npm:^6.16.0"
+    proj4: "npm:^2.22.0"
+    react: "npm:^19.2.5"
+    react-dom: "npm:^19.2.5"
+    react-map-gl: "npm:^8.1.3"
+    typescript: "npm:^5.6.0"
+    vite: "npm:^8.3.5"
+  languageName: unknown
+  linkType: soft
+
 "tabbable@npm:^6.4.0":
   version: 6.5.0
   resolution: "tabbable@npm:6.5.0"
@@ -29378,6 +29430,13 @@ __metadata:
   version: 2.0.1
   resolution: "wildcard@npm:2.0.1"
   checksum: 10c0/08f70cd97dd9a20aea280847a1fe8148e17cae7d231640e41eb26d2388697cbe65b67fd9e68715251c39b080c5ae4f76d71a9a69fa101d897273efdfb1b58bf7
+  languageName: node
+  linkType: hard
+
+"wkt-parser@npm:^1.9.0":
+  version: 1.9.0
+  resolution: "wkt-parser@npm:1.9.0"
+  checksum: 10c0/5e82ec2f72e5978b3cb15ed3c4d798e401d142b0a810a970e996bf196c348e97099ca3a97a5523531003ff094a0d5b00cb99941a4c098535816ee200c54a41f0
   languageName: node
   linkType: hard
 

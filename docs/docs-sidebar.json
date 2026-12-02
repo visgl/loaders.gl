@@ -1747,7 +1747,10 @@
             "type": "doc",
             "id": "modules/graphs/gexf/README",
             "label": "@loaders.gl/graphs/gexf"
-          }
+          },
+          "modules/graphs/api-reference/swmm-loader",
+          "modules/graphs/api-reference/swmm-output-loader",
+          "modules/graphs/formats/swmm"
         ]
       },
       {

@@ -1,8 +1,8 @@
 # @loaders.gl/graphs
 
-Graph loaders for Graphviz DOT, GraphML, and GEXF.
+Graph loaders for Graphviz DOT, GraphML, GEXF, and EPA SWMM input and output files.
 
-Supported formats: DOT, GraphML, GEXF.
+Supported formats: DOT, GraphML, GEXF, EPA SWMM (`.inp`, `.out`).
 
 ## Graph output shapes
 
@@ -178,6 +178,35 @@ unsupported attribute types, and document type declarations are rejected explici
 Duplicate IDs or attribute declarations, undeclared application attributes, missing
 required record attributes, and endpoints referencing undeclared nodes are rejected.
 Foreign namespace extensions are ignored. See the [GEXF specification](https://gexf.net/schema.html).
+
+## SWMM loader
+
+`SWMMLoader` reads EPA SWMM `.inp` input files into named Arrow tables:
+`nodes`, `edges`, `subcatchments`, `raingages`, `timeseries`, `options` and `unparsed`.
+
+```typescript
+import {load} from '@loaders.gl/core';
+import {SWMMLoader} from '@loaders.gl/graphs/swmm';
+
+const model = await load('Example1.inp', SWMMLoader, {swmm: {crs: 'EPSG:32164'}});
+```
+
+The `swmm.crs` option stores the CRS as `swmm:crs` in the schema metadata of the
+`nodes`, `edges` and `subcatchments` tables. Use `SWMMLoaderWithParser` from
+`@loaders.gl/graphs/swmm/bundled` for synchronous parsing.
+
+`SWMMOutputLoader` reads EPA SWMM binary `.out` result files into named Arrow tables:
+`metadata`, `times`, `subcatchmentResults`, `nodeResults`, `linkResults` and `systemResults`.
+Each variable is a `FixedSizeList<Float32>` column with one value per reporting period.
+
+```typescript
+import {load} from '@loaders.gl/core';
+import {SWMMOutputLoader} from '@loaders.gl/graphs/swmm';
+
+const results = await load('Example1.out', SWMMOutputLoader, {
+  'swmm-out': {variables: {node: ['depth']}}
+});
+```
 
 ## Sources and credits
 
