@@ -89,3 +89,19 @@
   overflow-wrap: anywhere;
   font: 13px/1.45 system-ui, sans-serif;
 }
+
+.gtfs-panel select {
+  width: 100%;
+  margin-bottom: 10px;
+  padding: 5px 8px;
+  border: 1px solid #b8c6d6;
+  border-radius: 5px;
+  color: inherit;
+  background: white;
+  font: inherit;
+}
+
+.gtfs-panel .gtfs-attribution {
+  color: #4a5a6c;
+  font-size: 12px;
+}

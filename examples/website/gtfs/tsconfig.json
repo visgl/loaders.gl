@@ -7,6 +7,6 @@
     "noEmit": true,
     "types": ["node", "vite/client"]
   },
-  "include": ["./app.tsx", "./vite.config.ts"],
+  "include": ["./app.tsx", "./feed-sources.ts", "./vite.config.ts"],
   "exclude": []
 }
