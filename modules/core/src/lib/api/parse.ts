@@ -31,6 +31,7 @@ import {normalizeOptions} from '../loader-utils/option-utils';
 import {getArrayBufferOrStringFromData} from '../loader-utils/get-data';
 import {getArrayBufferFromData} from '../loader-utils/get-data';
 import {getLoaderContext, getLoadersFromContext} from '../loader-utils/loader-context';
+import {checkResponse} from '../utils/response-utils';
 import {getResourceUrl} from '../utils/resource-utils';
 import {getLoaderImplementation, isLoaderWithParser} from './load-loader';
 import {selectLoader} from './select-loader';
@@ -183,6 +184,14 @@ async function parseWithLoader(
   const output = loaderWithParser.prepareParseOutput?.(options);
   const parseOptions = output?.options ?? options;
   let result: unknown;
+
+  if (loaderWithParser.parseResponse && isResponse(data)) {
+    await checkResponse(data);
+    result = await loaderWithParser.parseResponse(data, parseOptions, context);
+    if (result !== undefined) {
+      return output ? output.convert(result) : result;
+    }
+  }
 
   if (shouldParseWithWorker(loaderWithParser, data, parseOptions, context, loader)) {
     // Start the worker while the response body downloads. Transfer only the complete buffer.

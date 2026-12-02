@@ -426,6 +426,19 @@ legacy fallback rules.
 | `buffers[\*].byteLength`  | `ArrayBuffer` | `null`  | length of buffer (embedded in larger binary block)               |
 | `_glb`?                   | `Object`      | N/A     | Container details if the parsed file was GLB formatted |
 
+## Decode images during a GLB download
+
+Set `gltf.streamGLB: true` when loading a GLB v2 response to start URI image requests when
+the manifest arrives and decode embedded images as their complete bufferViews arrive.
+
+```typescript
+const gltf = await load(url, GLTFLoader, {gltf: {streamGLB: true}});
+```
+
+The promise resolves to the complete glTF result after the response and all required resources
+have been processed. This option uses the streamed response body. Already-buffered input and
+other container versions use the ordinary parser.
+
 ## Interactivity graphs
 
 The loader preserves `KHR_interactivity` graph declarations. See the

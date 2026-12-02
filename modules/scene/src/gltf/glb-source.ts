@@ -3,7 +3,7 @@
 // Copyright (c) vis.gl contributors
 
 import {BlobFile, type ReadableFile} from '@loaders.gl/core/loader-utils';
-import type {GLTF} from '../gltf/lib/types/gltf-json-schema';
+import type {GLTF} from './lib/types/gltf-json-schema';
 
 const JSON_CHUNK_TYPE = 0x4e4f534a;
 const BINARY_CHUNK_TYPE = 0x004e4942;
