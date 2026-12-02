@@ -2,11 +2,13 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) vis.gl contributors
 
-import {MapboxOverlay} from '@deck.gl/mapbox';
 import {
   CompositeLayer,
+  Deck,
+  FlyToInterpolator,
   type CompositeLayerProps,
   type DefaultProps,
+  type MapViewState,
   type PickingInfo,
   type UpdateParameters
 } from '@deck.gl/core';
@@ -20,17 +22,16 @@ import {
 import {ColumnPanel, CustomPanel} from '@deck.gl-community/panels';
 import {SidebarPanelWidget} from '@deck.gl-community/widgets';
 import {ClusterSource, getRepresentativePoint, type ClusterNode} from '@loaders.gl/core/geoarrow';
-import * as maplibregl from 'maplibre-gl';
+import {BasemapLayer} from '@tangram.gl/basemap-layers';
 import {createSampleData, type SampleGeometry} from './sample-data';
 import './style.css';
-import 'maplibre-gl/dist/maplibre-gl.css';
-
-maplibregl.setWorkerUrl(new URL('maplibre-gl/dist/maplibre-gl-worker.mjs', import.meta.url).toString());
 
 /** Public basemap style; sample data itself is generated locally. */
 const MAP_STYLE = 'https://tiles.openfreemap.org/styles/positron';
+/** Camera animation length for cluster expansion, member selection and reset. */
+const FLY_TO_DURATION_MS = 700;
 /** Starting camera fits all four synthetic site groups. */
-const INITIAL_VIEW_STATE = {
+const INITIAL_VIEW_STATE: MapViewState = {
   longitude: -122.35,
   latitude: 37.81,
   zoom: 11,
@@ -112,6 +113,11 @@ export function renderToDOM(container: HTMLElement): () => void {
     <main class="clustering-map" aria-label="Interactive cluster map">
       <div class="clustering-map-canvas"></div>
       <div class="clustering-zoom" aria-live="polite"></div>
+      <div class="clustering-attribution">
+        <a href="https://openfreemap.org/" target="_blank" rel="noreferrer">OpenFreeMap</a>
+        © <a href="https://openmaptiles.org/" target="_blank" rel="noreferrer">OpenMapTiles</a>
+        Data from <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap</a>
+      </div>
     </main>
   `;
   container.replaceChildren(root);
@@ -130,6 +136,8 @@ export function renderToDOM(container: HTMLElement): () => void {
   let radiusOutput: HTMLOutputElement | null = null;
   let geometrySelect: HTMLSelectElement | null = null;
   let hint: HTMLElement | null = null;
+  let viewState: MapViewState = INITIAL_VIEW_STATE;
+  const basemap = new BasemapLayer({id: 'openfreemap-basemap', style: MAP_STYLE, pickable: false});
 
   const controlsPanel = new CustomPanel({
     id: 'clustering-controls',
@@ -140,25 +148,21 @@ export function renderToDOM(container: HTMLElement): () => void {
     }
   });
 
-  const map = new maplibregl.Map({
-    container: root.querySelector<HTMLElement>('.clustering-map-canvas')!,
-    style: MAP_STYLE,
-    center: [INITIAL_VIEW_STATE.longitude, INITIAL_VIEW_STATE.latitude],
-    zoom: INITIAL_VIEW_STATE.zoom,
-    minZoom: INITIAL_VIEW_STATE.minZoom,
-    maxZoom: INITIAL_VIEW_STATE.maxZoom,
-    pitch: INITIAL_VIEW_STATE.pitch,
-    bearing: INITIAL_VIEW_STATE.bearing
-  });
-
-  const overlay = new MapboxOverlay({
-    interleaved: true,
+  const deck = new Deck({
+    parent: root.querySelector<HTMLDivElement>('.clustering-map-canvas')!,
+    initialViewState: INITIAL_VIEW_STATE,
+    controller: true,
+    onViewStateChange: ({viewState: nextViewState}) => {
+      viewState = nextViewState as MapViewState;
+      updateZoomLabel();
+    },
     layers: [],
     widgets: [
       new SidebarPanelWidget({
         id: 'clustering-sidebar',
         side: 'left',
-        placement: 'top-left',
+        // A fill placement gives the sidebar the full map height in a standalone Deck.
+        placement: 'fill',
         widthPx: 320,
         defaultOpen: true,
         panel: new ColumnPanel({
@@ -175,9 +179,7 @@ export function renderToDOM(container: HTMLElement): () => void {
           : String(source.getFeature(object.rowIndex!).properties?.name)
         : null
   });
-  map.addControl(overlay);
-  map.on('load', updateLayers);
-  map.on('move', updateZoomLabel);
+  updateLayers();
   updateZoomLabel();
 
   /** Rebuilds the cluster index when the pixel-radius control changes. */
@@ -210,13 +212,7 @@ export function renderToDOM(container: HTMLElement): () => void {
 
   /** Restores the initial map camera and clears the active feature selection. */
   function handleResetView(): void {
-    map.flyTo({
-      center: [INITIAL_VIEW_STATE.longitude, INITIAL_VIEW_STATE.latitude],
-      zoom: INITIAL_VIEW_STATE.zoom,
-      pitch: INITIAL_VIEW_STATE.pitch,
-      bearing: INITIAL_VIEW_STATE.bearing,
-      duration: 700
-    });
+    flyTo(INITIAL_VIEW_STATE);
     selectedCluster = null;
     selectedRow = null;
     renderPanels();
@@ -224,9 +220,21 @@ export function renderToDOM(container: HTMLElement): () => void {
   }
 
   return () => {
-    map.remove();
+    deck.finalize();
     container.replaceChildren();
   };
+
+  /** Animates the camera like MapLibre's `flyTo`, keeping zoom limits from the initial view. */
+  function flyTo(target: Partial<MapViewState>): void {
+    deck.setProps({
+      initialViewState: {
+        ...viewState,
+        ...target,
+        transitionDuration: FLY_TO_DURATION_MS,
+        transitionInterpolator: new FlyToInterpolator()
+      }
+    });
+  }
 
   /** Builds the immutable cluster hierarchy for current sample and radius. */
   function createSource(): ClusterSource {
@@ -238,12 +246,13 @@ export function renderToDOM(container: HTMLElement): () => void {
     });
   }
 
-  /** Updates the Deck overlay with the current clusters and selected geometry. */
+  /** Updates Deck with the basemap, the current clusters and the selected geometry. */
   function updateLayers(): void {
     const selectedFeature = selectedRow === null ? null : source.getFeature(selectedRow);
-    overlay.setProps({
+    deck.setProps({
       layers: [
-    new ExampleClusterLayer({
+        basemap,
+        new ExampleClusterLayer({
           id: 'sample-clusters',
           data: source,
           onClick: handleMarkerClick,
@@ -281,10 +290,10 @@ export function renderToDOM(container: HTMLElement): () => void {
       selectedRow = null;
       memberOffset = 0;
       const expansionZoom = source.index.getExpansionZoom(object.id);
-      map.flyTo({
-        center: object.position as [number, number],
-        zoom: Math.max(map.getZoom() + 1, expansionZoom),
-        duration: 700
+      flyTo({
+        longitude: object.position[0],
+        latitude: object.position[1],
+        zoom: Math.max(viewState.zoom + 1, expansionZoom)
       });
     } else if (object.rowIndex !== null) {
       selectedCluster = null;
@@ -298,11 +307,7 @@ export function renderToDOM(container: HTMLElement): () => void {
   function selectMember(rowIndex: number): void {
     selectedRow = rowIndex;
     const position = getRepresentativePoint(source.getFeature(rowIndex).geometry, 'centroid')!;
-    map.flyTo({
-      center: [position[0], position[1]],
-      zoom: Math.max(map.getZoom(), 17),
-      duration: 700
-    });
+    flyTo({longitude: position[0], latitude: position[1], zoom: Math.max(viewState.zoom, 17)});
   }
 
   /** Renders current cluster members and selected feature with safe text nodes. */
@@ -422,6 +427,6 @@ export function renderToDOM(container: HTMLElement): () => void {
 
   /** Updates the camera zoom indicator. */
   function updateZoomLabel(): void {
-    zoomLabel.textContent = `Zoom ${map.getZoom().toFixed(1)}`;
+    zoomLabel.textContent = `Zoom ${viewState.zoom.toFixed(1)}`;
   }
 }

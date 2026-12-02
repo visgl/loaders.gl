@@ -17,19 +17,13 @@ import {
 } from '@loaders.gl/ogc/wms/bundled';
 import {ARCGIS_LOADERS} from '@loaders.gl/arcgis/discovery';
 
-import {Map} from 'react-map-gl/maplibre';
-import * as maplibregl from 'maplibre-gl';
-
 import {ExamplePanel, Example, MetadataViewer} from './components/example-panel';
 import {INITIAL_CATEGORY_NAME, INITIAL_EXAMPLE_NAME, EXAMPLES} from './examples';
 import {createDeckFullscreenWidget, createDeckStatsWidget} from '../shared/create-deck-stats-widget';
+import {createOpenFreeMapBasemap, OpenFreeMapAttribution} from '../shared/openfreemap-basemap';
 
-maplibregl.setWorkerUrl(new URL('maplibre-gl/dist/maplibre-gl-worker.mjs', import.meta.url).toString());
-
-/** Pitch limit shared by the deck.gl controller and the MapLibre basemap. MapLibre stops at 60 by default. */
-const MAX_PITCH = 85;
-
-export const MAP_STYLE = 'https://loaders.gl/mapstyle/deck-light.json';
+/** OpenFreeMap style for the basemap and attribution. */
+const BASEMAP_STYLE = 'deck-light';
 
 const VIEW_STATE = {
   longitude: -122.4,
@@ -78,6 +72,7 @@ type AppState = {
 };
 
 export default function App(props: AppProps = {}) {
+  const [container, setContainer] = useState<HTMLDivElement | null>(null);
   const [state, setState] = useState<AppState>({
     example: null,
     metadata: '',
@@ -88,13 +83,22 @@ export default function App(props: AppProps = {}) {
 
   // Keep source options stable when loading and metadata callbacks update React state.
   const layers = useMemo(() => renderLayer(state.example), [state.example]);
-  const widgets = useMemo(
-    () => [createDeckFullscreenWidget('wms-fullscreen'), createDeckStatsWidget('wms-stats')],
-    []
+  const isArcGISExample = Boolean(
+    state.example?.type.startsWith('arcgis-') || props.format?.startsWith('arcgis-')
   );
+  // Switching map hosts remounts DeckGL and finalizes its layers.
 
-  const isArcGISExample =
-    state.example?.type.startsWith('arcgis-') || props.format?.startsWith('arcgis-');
+  const basemap = useMemo(
+    () => (isArcGISExample ? null : createOpenFreeMapBasemap(BASEMAP_STYLE)),
+    [isArcGISExample]
+  );
+  const widgets = useMemo(
+    () =>
+      !isArcGISExample && container
+        ? [createDeckFullscreenWidget('wms-fullscreen', {container}), createDeckStatsWidget('wms-stats')]
+        : [],
+    [container, isArcGISExample]
+  );
   const examplePanel = (
     <ExamplePanel
       examples={EXAMPLES}
@@ -111,33 +115,30 @@ export default function App(props: AppProps = {}) {
   );
 
   return (
-    <div style={{position: 'relative', height: '100%'}}>
+    <div ref={setContainer} style={{position: 'relative', height: '100%'}}>
       {isArcGISExample ? (
-        <>
-          <ArcGISMap
-            layers={layers || []}
-            viewState={state.viewState}
-            controlPosition="top-left"
-            onViewStateChange={viewState => onViewStateChange({viewState})}
-            onError={(error: Error) => setState(state => ({...state, error: error.message}))}
-            getTooltip={getTooltip}
-          />
-          {examplePanel}
-        </>
+        <ArcGISMap
+          layers={layers || []}
+          viewState={state.viewState}
+          controlPosition="top-left"
+          onViewStateChange={viewState => onViewStateChange({viewState})}
+          onError={(error: Error) => setState(state => ({...state, error: error.message}))}
+          getTooltip={getTooltip}
+        />
       ) : (
         <DeckGL
-          layers={layers || []}
+          layers={[basemap, ...(layers || [])]}
           viewState={state.viewState}
           widgets={widgets}
           onViewStateChange={onViewStateChange}
           onError={(error: Error) => setState(state => ({...state, error: error.message}))}
           getTooltip={getTooltip}
-          controller={{type: MapController, maxPitch: MAX_PITCH}}
+          controller={{type: MapController, maxPitch: 85}}
         >
-          {examplePanel}
-          <Map reuseMaps mapLib={maplibregl} mapStyle={MAP_STYLE} maxPitch={MAX_PITCH} preventStyleDiffing />
+          <OpenFreeMapAttribution style={BASEMAP_STYLE} />
         </DeckGL>
       )}
+      {examplePanel}
     </div>
   );
 
@@ -482,7 +483,7 @@ function createImageSource(example: Example) {
           viewState={viewState}
           onViewStateChange={this._onViewStateChange}
           onError={(error: Error) => this.setState(state => {...state, error: error.message})}
-          controller={{type: MapController, maxPitch: MAX_PITCH}}
+          controller={{type: MapController, maxPitch: 85}}
           getTooltip={({object}) =>
             this.state?.featureInfo && {
               html: `<h2>Feature Info</h2><div>${this.state.featureInfo}</div>`,
@@ -495,7 +496,7 @@ function createImageSource(example: Example) {
             }
           }
         >
-          <Map reuseMaps mapLib={maplibregl} mapStyle={INITIAL_MAP_STYLE} maxPitch={MAX_PITCH} preventStyleDiffing />
+          <Map reuseMaps mapLib={maplibregl} mapStyle={INITIAL_MAP_STYLE} preventStyleDiffing />
         </DeckGL>
       </div>
     );
