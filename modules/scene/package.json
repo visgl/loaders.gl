@@ -34,6 +34,26 @@
       "import": "./dist/index.js",
       "require": "./dist/index.cjs"
     },
+    "./colmap": {
+      "types": "./dist/colmap/metadata-entry.d.ts",
+      "import": "./dist/colmap/metadata-entry.js",
+      "require": "./dist/colmap/metadata-entry.cjs"
+    },
+    "./colmap/parser": {
+      "types": "./dist/colmap/colmap-loader.d.ts",
+      "import": "./dist/colmap/colmap-loader.js",
+      "require": "./dist/colmap/colmap-loader.cjs"
+    },
+    "./colmap/source": {
+      "types": "./dist/colmap/colmap-source.d.ts",
+      "import": "./dist/colmap/colmap-source.js",
+      "require": "./dist/colmap/colmap-source.cjs"
+    },
+    "./colmap/bundled": {
+      "types": "./dist/colmap/bundled.d.ts",
+      "import": "./dist/colmap/bundled.js",
+      "require": "./dist/colmap/bundled.cjs"
+    },
     "./obj": {
       "types": "./dist/obj/metadata-entry.d.ts",
       "import": "./dist/obj/metadata-entry.js",

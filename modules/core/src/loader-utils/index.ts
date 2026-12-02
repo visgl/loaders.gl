@@ -576,3 +576,5 @@ export type {
   TableQueryPushdownPlan
 } from './lib/scan-utils/scan-query-metadata';
 export type {QueryPushdownCapabilityHints} from './lib/scan-utils/table-query';
+
+export {applySearchParamsToUrl} from './lib/request-utils/apply-search-params';
