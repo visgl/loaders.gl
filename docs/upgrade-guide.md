@@ -18,6 +18,11 @@ import {DocPageHeader} from '@site/src/components/docs/doc-page-header';
 
 ## Updating from 5.0.0
 
+`GLBLoader` returns native Arrow tables and record batches. Replace reads of the former
+`glb.json` property with `getGLBJSONBytes(table)` from `@loaders.gl/scene/glb` followed by
+UTF-8 decoding and JSON parsing. Read raw BIN bytes from the table's `chunkData` column, using
+`chunkType` and `chunkIndex` to identify the chunk. Use `GLTFLoader` for the decoded scene.
+
 Format packages now expose their loaders through subpaths. Replace a package-root loader
 import with `@loaders.gl/<package>/<format>`. For eager parsing, writers, and direct source
 construction, use `@loaders.gl/<package>/<format>/bundled`. Both paths export loaders

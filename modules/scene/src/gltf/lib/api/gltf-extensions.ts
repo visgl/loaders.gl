@@ -107,19 +107,25 @@ const EXTENSIONS_ENCODING: GLTFExtensionPlugin[] = [
 /** Call before any resource loading starts */
 export async function preprocessExtensions(gltf, options: GLTFLoaderOptions = {}, context?) {
   const extensions = EXTENSIONS.filter(extension => useExtension(extension.name, options));
+  const signal = options.signal ?? context?.signal;
   for (const extension of extensions) {
+    signal?.throwIfAborted();
     await extension.preprocess?.(gltf, options, context);
   }
+  signal?.throwIfAborted();
 }
 
 /** Call after resource loading */
 export async function decodeExtensions(gltf, options: GLTFLoaderOptions = {}, context?) {
   const extensions = EXTENSIONS.filter(extension => useExtension(extension.name, options));
+  const signal = options.signal ?? context?.signal;
   for (const extension of extensions) {
+    signal?.throwIfAborted();
     // Await each decoder in EXTENSIONS order: later extensions consume buffers and
     // accessors populated by earlier decoders.
     await extension.decode?.(gltf, options, context);
   }
+  signal?.throwIfAborted();
 }
 
 /** Call before resource writing */

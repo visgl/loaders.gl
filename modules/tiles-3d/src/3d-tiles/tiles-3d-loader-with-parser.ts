@@ -12,6 +12,7 @@ import type {
 import type {DracoLoaderOptions} from '@loaders.gl/scene/draco';
 import type {ImageLoaderOptions} from '@loaders.gl/images/image';
 import {GLBLoader, GLTFLoader} from '@loaders.gl/scene/gltf';
+import {getGLBJSONBytes} from '@loaders.gl/scene/glb';
 import type {GLTFWithBuffers} from '@loaders.gl/scene/gltf';
 
 import {path} from '@loaders.gl/core/loader-utils';
@@ -524,7 +525,8 @@ async function getGltfClassificationJson(
     (options?.['3d-tiles']?.subloaders?.GLBLoader as Awaited<
       ReturnType<typeof GLBLoader.preload>
     >) || (await GLBLoader.preload());
-  return glbLoaderWithParser.parseSync(data).json;
+  const jsonBytes = getGLBJSONBytes(glbLoaderWithParser.parseSync(data));
+  return jsonBytes ? JSON.parse(new TextDecoder().decode(jsonBytes)) : {};
 }
 
 type GltfPreprocessedContent =

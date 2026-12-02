@@ -1,3 +1,4 @@
+import {readGLBForTest} from 'test/common/glb';
 import {expect, test} from 'vitest';
 import {parse} from '@loaders.gl/core';
 import {GLBLoader} from '@loaders.gl/scene/gltf';
@@ -125,7 +126,7 @@ test.each([
             countWorkerPrimitivePlacements(profile, compressed)
           );
           const content = metadata.root.children[0].content;
-          const glb = await parse(await archive.getFile(content.uri), GLBLoader);
+          const glb = readGLBForTest(await parse(await archive.getFile(content.uri), GLBLoader));
           expect(glb.json.extensionsRequired).toContain('KHR_draco_mesh_compression');
         }
       } finally {

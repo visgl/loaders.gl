@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) vis.gl contributors
 
+import {readGLBForTest} from 'test/common/glb';
 import {validateWriter} from 'test/common/conformance';
 import {describe, expect, test} from 'vitest';
 import {GLBWriter} from '@loaders.gl/scene/gltf/bundled';
@@ -40,7 +41,7 @@ describe('GLBWriter', () => {
       ]
     };
     const encoded = GLBWriter.encodeSync(glb);
-    const decoded = parseSync(encoded, GLBLoader);
+    const decoded = readGLBForTest(parseSync(encoded, GLBLoader));
     expect(decoded.version).toBe(3);
     expect(decoded.json.asset.version).toBe('2.1');
     expect(
@@ -64,7 +65,7 @@ describe('GLBWriter', () => {
       ]
     };
     const encoded = GLBWriter.encodeSync(glb);
-    const decoded = parseSync(encoded, GLBLoader);
+    const decoded = readGLBForTest(parseSync(encoded, GLBLoader));
     expect(decoded.version).toBe(2);
   });
   test('encodeSync(v2) round trips a JSON-only GLB', async () => {

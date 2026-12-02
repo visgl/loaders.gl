@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) vis.gl contributors
 
+import {readGLBForTest} from 'test/common/glb';
 import {expect, test} from 'vitest';
 import {fetchFile, parse} from '@loaders.gl/core';
 import {validateBytes} from 'gltf-validator';
@@ -74,7 +75,9 @@ test('v5 defaults to lossless Edge Breaker with no uncompressed geometry fallbac
   const input = createInput();
   const original = input.mesh.attributes.POSITION.value.slice();
   const output = await encodeInput(input);
-  const container = await parse(output.glb, GLBLoader, {glb: {strict: true}});
+  const container = readGLBForTest(
+    await parse(output.glb.slice(0), GLBLoader, {glb: {strict: true}})
+  );
   expect(container.json.extensionsRequired).toContain('KHR_draco_mesh_compression');
   const primitive = container.json.meshes[0].primitives[0];
   expect(container.json.bufferViews).toHaveLength(1);
@@ -145,7 +148,7 @@ test('v5 defaults to lossless Edge Breaker with no uncompressed geometry fallbac
 
 test('v5 draco false emits the existing uncompressed profile', async () => {
   const output = await encodeInput(createInput(), false);
-  const container = await parse(output.glb, GLBLoader, {glb: {strict: true}});
+  const container = readGLBForTest(await parse(output.glb, GLBLoader, {glb: {strict: true}}));
   expect(container.json.extensionsUsed ?? []).not.toContain('KHR_draco_mesh_compression');
   expect(container.json.accessors[0].bufferView).toBeDefined();
 });
@@ -188,7 +191,7 @@ test.each([
   };
   input.mesh.indices = indexed ? {size: 1, value: new Uint16Array([0, 1, 2])} : undefined;
   const output = await encodeInput(input);
-  const container = await parse(output.glb, GLBLoader);
+  const container = readGLBForTest(await parse(output.glb, GLBLoader));
   expect(container.json.accessors.map(accessor => accessor.count)).toEqual([3, 3]);
   expect(output.localBoundingBox).toEqual([
     [0, 0, 0],
@@ -219,7 +222,7 @@ test('compressed GLB retains encoded image bytes, sampler and texture transform'
     }
   };
   const output = await encodeInput(textured);
-  const container = await parse(output.glb, GLBLoader);
+  const container = readGLBForTest(await parse(output.glb, GLBLoader));
   const primitive = container.json.meshes[0].primitives[0];
   expect(container.json.extensionsRequired).toEqual(
     expect.arrayContaining(['KHR_draco_mesh_compression', 'KHR_texture_transform'])
