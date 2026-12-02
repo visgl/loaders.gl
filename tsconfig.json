@@ -451,7 +451,7 @@
         "modules/scene/src/colmap/metadata-entry.ts"
       ],
       "@loaders.gl/scene/colmap/parser": [
-        "modules/scene/src/colmap/parser.ts"
+        "modules/scene/src/colmap/colmap-loader.ts"
       ],
       "@loaders.gl/scene/colmap/bundled": [
         "modules/scene/src/colmap/bundled.ts"

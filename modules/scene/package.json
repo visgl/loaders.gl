@@ -40,9 +40,9 @@
       "require": "./dist/colmap/metadata-entry.cjs"
     },
     "./colmap/parser": {
-      "types": "./dist/colmap/parser.d.ts",
-      "import": "./dist/colmap/parser.js",
-      "require": "./dist/colmap/parser.cjs"
+      "types": "./dist/colmap/colmap-loader.d.ts",
+      "import": "./dist/colmap/colmap-loader.js",
+      "require": "./dist/colmap/colmap-loader.cjs"
     },
     "./colmap/bundled": {
       "types": "./dist/colmap/bundled.d.ts",

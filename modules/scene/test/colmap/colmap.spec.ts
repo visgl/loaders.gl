@@ -28,6 +28,7 @@ test('loads sibling files from the requested URL and preserves camera, image and
   const requests: string[] = [];
   const base = 'https://capture.invalid/sparse/0/';
   const model = await load(base + 'cameras.bin?token=abc', COLMAPLoader, {
+    searchParams: {token: 'ignored', session: 'configured'},
     core: {
       fetch: async url => {
         requests.push(String(url));
@@ -40,7 +41,7 @@ test('loads sibling files from the requested URL and preserves camera, image and
     }
   });
   expect(requests.sort()).toEqual(
-    ['cameras', 'images', 'points3D'].map(name => base + name + '.bin?token=abc')
+    ['cameras', 'images', 'points3D'].map(name => base + name + '.bin?token=abc&session=configured')
   );
   expect(model.cameras.get(7)).toEqual({
     id: 7,
