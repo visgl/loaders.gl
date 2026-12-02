@@ -31,7 +31,7 @@ export type ParseGLTFOptions = ParseGLBOptions & {
   /** Best-effort glTF 1 conversion; strict rejects reported unsupported features. @default true */
   normalize?: boolean | 'best-effort' | 'strict';
   loadImages?: boolean;
-  /** Decode GLB v2 images when their complete bufferViews arrive in a response. @default false */
+  /** Decode GLB v2 or v3 images when their complete bufferViews arrive in a response. @default false */
   streamGLB?: boolean;
   /** Load encoded KHR_audio_emitter clips independently of loadBuffers, without playback. @default true */
   loadAudio?: boolean;
@@ -92,7 +92,7 @@ export async function parseGLTF(
   return await parseGLTFWithExternalAssets(gltf, arrayBufferOrString, byteOffset, options, context);
 }
 
-/** Reads a GLB v2 response and schedules images from completed Arrow view rows. */
+/** Reads a GLB v2 or v3 response and schedules images from completed Arrow view rows. */
 export async function parseGLTFResponse(
   body: ReadableStream<Uint8Array>,
   options: GLTFLoaderOptions,
@@ -132,10 +132,11 @@ export async function parseGLTFResponse(
     }
 
     const header = new DataView(prefix.buffer);
+    const version = header.getUint32(4, true);
     const streamGLB =
       prefixLength === 8 &&
       header.getUint32(0, true) === 0x46546c67 &&
-      header.getUint32(4, true) === 2;
+      (version === 2 || version === 3);
     const gltf = {} as GLTFWithBuffers;
     const earlyImages = streamGLB
       ? await loadStreamingImages(gltf, replayAndRecord(), options, context)

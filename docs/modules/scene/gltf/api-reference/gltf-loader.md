@@ -428,8 +428,10 @@ legacy fallback rules.
 
 ## Decode images during a GLB download
 
-Set `gltf.streamGLB: true` when loading a GLB v2 response to start URI image requests when
-the manifest arrives and decode embedded images as their complete bufferViews arrive.
+Set `gltf.streamGLB: true` when loading a GLB v2 or draft GLB v3 response to start URI image requests when
+the manifest arrives and decode embedded images as their complete bufferViews arrive. In GLB v3, a buffer can reference a chunk before the
+manifest. The loader retains those bytes and starts decoding the image once the manifest
+identifies its bufferView.
 
 ```typescript
 const gltf = await load(url, GLTFLoader, {gltf: {streamGLB: true}});

@@ -5,6 +5,7 @@
 import {expect, test, vi} from 'vitest';
 import {load, parse} from '@loaders.gl/core';
 import {GLTFLoader} from '@loaders.gl/scene/gltf';
+import {createGLBV3} from './test-utils/create-glb-v3';
 
 test('GLTFLoader starts URI and embedded image work while the GLB response is still downloading', async () => {
   const canvas = new OffscreenCanvas(1, 1);
@@ -89,6 +90,47 @@ test('GLTFLoader starts URI and embedded image work while the GLB response is st
     expect(createImage).toHaveBeenCalledTimes(2);
   } finally {
     createImage.mockRestore();
+  }
+});
+
+test('GLTFLoader decodes GLB v3 images on both sides of the manifest before EOF', async () => {
+  const canvas = new OffscreenCanvas(2, 1);
+  canvas.getContext('2d')!.fillRect(0, 0, 2, 1);
+  const blob = await canvas.convertToBlob({type: 'image/png'});
+  const image = new Uint8Array(await blob.arrayBuffer());
+  const manifest = {
+    asset: {version: '2.0'},
+    buffers: [0, 2].map(chunk => ({chunk, byteLength: image.length})),
+    bufferViews: [0, 1].map(buffer => ({buffer, byteLength: image.length})),
+    images: [0, 1].map(bufferView => ({bufferView, mimeType: 'image/png'})),
+    textures: [{source: 0}, {source: 1}]
+  };
+  const bytes = new Uint8Array(
+    createGLBV3(manifest, [image, new Uint8Array(1)], [{type: 0x004e4942, data: image}])
+  );
+  const {readable, writable} = new TransformStream<Uint8Array>();
+  const writer = writable.getWriter();
+  const decode = vi.spyOn(globalThis, 'createImageBitmap');
+  try {
+    const loading = parse(new Response(readable), GLTFLoader, {gltf: {streamGLB: true}});
+    void loading.catch(() => {});
+    await writer.write(bytes.subarray(0, 5));
+    await writer.write(bytes.subarray(5, -1));
+    await vi.waitFor(() => expect(decode).toHaveBeenCalledTimes(2));
+    await writer.write(bytes.subarray(-1));
+    await writer.close();
+    const result = await loading;
+    const bitmaps = await Promise.all(decode.mock.results.map(call => call.value));
+    expect(result.images).toHaveLength(2);
+    bitmaps.forEach((bitmap, index) => {
+      expect(result.images?.[index]).toBe(bitmap);
+      expect(bitmap.width).toBe(2);
+      bitmap.close();
+    });
+    expect(decode).toHaveBeenCalledTimes(2);
+  } finally {
+    await writer.abort().catch(() => {});
+    decode.mockRestore();
   }
 });
 
