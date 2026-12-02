@@ -1,1 +1,0 @@
-"use strict";(self.webpackChunkproject_website=self.webpackChunkproject_website||[]).push([["86408"],{436475(s,r,e){e.d(r,{default:()=>o});var t=e(120733);class o extends t.p{constructor(){super(...arguments),this.errors=null}syntaxError(s,r,e,t,o,u){this.errors||(this.errors=[]),this.errors.push({line:e,column:t,msg:o,e:u})}}}}]);
