@@ -7,6 +7,7 @@ export type Example = {
     | 'geoarrow'
     | 'geoparquet'
     | 'geojson'
+    | 'topojson'
     | 'geopackage'
     | 'flatgeobuf'
     | 'shapefile'
@@ -19,6 +20,13 @@ export type Example = {
   viewState?: Record<string, unknown>;
   tileSize?: number[];
   layerProps?: Record<string, any>;
+  /** Loader options for this entry. Each key is merged into the option group of the same name. */
+  loaderOptions?: Record<string, Record<string, unknown>>;
+  /**
+   * Table format to show when this entry is selected. The user can still switch it.
+   * Defaults to the current format.
+   */
+  tableFormat?: 'geojson' | 'geoarrow';
   getTooltipData?: (event: {
     object?: {
       properties?: Record<string, unknown>;
@@ -233,6 +241,23 @@ export const EXAMPLES: Record<string, Record<string, Example>> = {
       format: 'geojson',
       data: 'https://d2ad6b4ur7yvpq.cloudfront.net/naturalearth-3.3.0/ne_50m_admin_0_scale_rank.geojson',
       viewState: {longitude: -4.65, latitude: -29.76, zoom: 1.76}
+    }
+  },
+  TopoJSON: {
+    Countries: {
+      format: 'topojson',
+      data: `${DECKGL_DATA_URL}/formats/topojson/world/countries-110m.topojson`,
+      attributions: [
+        'world-atlas 2.0.2, Copyright 2013-2019 Michael Bostock (ISC)',
+        'Natural Earth (public domain)'
+      ],
+      viewState: {longitude: -4.65, latitude: -29.76, zoom: 1.76},
+      // Convert only the countries. The `land` object would cover them.
+      loaderOptions: {topojson: {objects: ['countries']}},
+      // world-atlas does not cut rings at the antimeridian. Only GeoJsonLayer uses `wrapLongitude`,
+      // so this entry opens as GeoJSON.
+      tableFormat: 'geojson',
+      layerProps: {getFillColor: (_, {index}) => [0, 128, index % 255], wrapLongitude: true}
     }
   },
   GeoPackage: {

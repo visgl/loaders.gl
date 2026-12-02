@@ -59,6 +59,8 @@ const table = await load('countries-110m.topojson', TopoJSONLoader, {
 console.log(table.features[0].properties.name);
 ```
 
+The [TopoJSON entry of the geospatial example](/examples/geospatial/topojson) loads the world-atlas countries with `TopoJSONLoader`.
+
 The loader selects files with the `.topojson` extension and the `application/topo+json` MIME type. The TopoJSON specification does not define a media type, and IANA does not register `application/topo+json`. It is a common value only. Many TopoJSON files use the `.json` extension. For these files, pass `TopoJSONLoader` to `load` or `parse`.
 
 ## Shapes

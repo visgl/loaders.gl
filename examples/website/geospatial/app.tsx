@@ -44,6 +44,7 @@ import {ShapefileLoader} from '@loaders.gl/geospatial/shapefile';
 import {KMLLoader} from '@loaders.gl/geospatial/kml';
 import {GPXLoader} from '@loaders.gl/geospatial/gpx';
 import {TCXLoader} from '@loaders.gl/geospatial/tcx';
+import {TopoJSONLoader} from '@loaders.gl/geospatial/topojson';
 import {CSVLoader} from '@loaders.gl/tables/csv';
 import {GeoJSONLoader} from '@loaders.gl/tables/geojson/bundled';
 import {convertWKBTableToGeoJSON} from '@loaders.gl/core/geoarrow';
@@ -93,6 +94,9 @@ const LOADER_OPTIONS = {
     shape: 'geojson-table'
   },
   tcx: {
+    shape: 'geojson-table'
+  },
+  topojson: {
     shape: 'geojson-table'
   },
   csv: {
@@ -212,7 +216,7 @@ export default function App(props: AppProps = {}) {
       initialCategoryName,
       initialExampleName,
       initialExample,
-      previousTableFormat.current,
+      selectTableFormatForExample(initialExample, previousTableFormat.current),
       parquetLoaderName
     );
   }, [availableExamples, parquetLoaderName, props.format]);
@@ -293,7 +297,7 @@ export default function App(props: AppProps = {}) {
                         categoryName,
                         exampleName,
                         example,
-                        tableFormat,
+                        selectTableFormatForExample(example, tableFormat),
                         parquetLoaderName
                       );
                     }
@@ -340,6 +344,19 @@ export default function App(props: AppProps = {}) {
       </DeckGL>
     </div>
   );
+  /**
+   * Returns the table format for a newly selected example, and switches to the example's preferred
+   * format when it has one. The format effect does not reload, because the load below uses it.
+   */
+  function selectTableFormatForExample(example: Example, currentFormat: TableFormat): TableFormat {
+    const nextFormat = example.tableFormat ?? currentFormat;
+    if (nextFormat !== currentFormat) {
+      previousTableFormat.current = nextFormat;
+      setTableFormat(nextFormat);
+    }
+    return nextFormat;
+  }
+
   async function loadExample(
     categoryName: string,
     exampleName: string,
@@ -409,6 +426,7 @@ export default function App(props: AppProps = {}) {
       CSV: 'CSV',
       GeoArrow: 'GeoArrow',
       GeoJSON: 'GeoJSON',
+      TopoJSON: 'TopoJSON',
       GeoPackage: 'GeoPackage',
       GeoParquet: 'GeoParquet',
       FlatGeobuf: 'FlatGeobuf',
@@ -446,6 +464,8 @@ function getLoaders(
         return [TCXLoader];
       case 'geojson':
         return [GeoJSONLoader];
+      case 'topojson':
+        return [TopoJSONLoader];
       case 'csv':
         return [CSVLoader];
       case 'flatgeobuf':
@@ -472,6 +492,8 @@ function getLoaders(
       return [TCXLoader];
     case 'geojson':
       return [GeoJSONLoader];
+    case 'topojson':
+      return [TopoJSONLoader];
     case 'csv':
       return [CSVLoader];
     case 'flatgeobuf':
@@ -492,7 +514,7 @@ function getLoaderOptions(
 ): LoaderOptions {
   const nativeTableShape = tableFormat === 'geoarrow' ? 'arrow' : 'geojson-table';
 
-  return {
+  const options: Record<string, any> = {
     ...LOADER_OPTIONS,
     parquet: {
       ...LOADER_OPTIONS.parquet,
@@ -523,6 +545,10 @@ function getLoaderOptions(
       ...LOADER_OPTIONS.tcx,
       shape: nativeTableShape
     },
+    topojson: {
+      ...LOADER_OPTIONS.topojson,
+      shape: nativeTableShape
+    },
     flatgeobuf: {
       shape: nativeTableShape
     },
@@ -530,7 +556,14 @@ function getLoaderOptions(
       ...LOADER_OPTIONS.csv,
       shape: tableFormat === 'geoarrow' ? 'arrow' : 'object-row-table'
     }
-  } as unknown as LoaderOptions;
+  };
+
+  // Merge the options of the selected entry into the option groups.
+  for (const [group, groupOptions] of Object.entries(example.loaderOptions || {})) {
+    options[group] = {...options[group], ...groupOptions};
+  }
+
+  return options as LoaderOptions;
 }
 
 function normalizeLoadedTable(table: LoadedTable, example?: Example | null): LoadedTable {
@@ -573,6 +606,8 @@ function getLoaderDisplayName(
       return parquetLoaderName === 'parquet' ? 'ParquetLoader' : 'GeoParquetLoader';
     case 'GeoJSON':
       return 'GeoJSONLoader';
+    case 'TopoJSON':
+      return 'TopoJSONLoader';
     case 'CSV':
       return tableFormat === 'geoarrow' ? "CSVLoader (shape: 'arrow')" : 'CSVLoader';
     case 'GeoPackage':
