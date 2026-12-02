@@ -1,6 +1,6 @@
 # GeoZarr deck.gl Example
 
-Explore GeoZarr raster sources with deck.gl.
+Explore GeoZarr raster sources with deck.gl and an OpenFreeMap basemap rendered by `@tangram.gl/basemap-layers`.
 
 Supported formats: GeoZarr, Zarr.
 
