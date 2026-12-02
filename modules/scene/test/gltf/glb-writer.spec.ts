@@ -5,13 +5,40 @@
 import {readGLBForTest} from 'test/common/glb';
 import {validateWriter} from 'test/common/conformance';
 import {describe, expect, test} from 'vitest';
-import {GLBWriter} from '@loaders.gl/scene/gltf/bundled';
+import {GLBLoader, GLBWriter} from '@loaders.gl/scene/glb/bundled';
 import {parse, parseSync} from '@loaders.gl/core';
-import {GLBLoader, GLTFLoader} from '@loaders.gl/scene/gltf/bundled';
+import {GLTFLoader} from '@loaders.gl/scene/gltf/bundled';
 test('GLBWriter#loader conformance', () => {
   validateWriter(GLBWriter, 'GLBWriter');
 });
 describe('GLBWriter', () => {
+  test.each([2, 3])('round trips the public raw Arrow loader result for GLB v%i', version => {
+    const input = GLBWriter.encodeSync({
+      type: 'glTF',
+      version,
+      header: {byteOffset: 0, byteLength: 0, hasBinChunk: true},
+      json: {asset: {version: '2.0'}, buffers: [{byteLength: 3}]},
+      jsonChunkIndex: 0,
+      binChunks: [
+        {chunkIndex: 1, byteOffset: 0, byteLength: 3, arrayBuffer: new Uint8Array([7, 8, 9]).buffer}
+      ]
+    });
+    expect(GLBWriter.encodeSync(parseSync(input, GLBLoader))).toEqual(input);
+  });
+
+  test('rejects the lossy Arrow bufferView layout', () => {
+    const input = GLBWriter.encodeSync({
+      type: 'glTF',
+      version: 2,
+      header: {byteOffset: 0, byteLength: 0, hasBinChunk: false},
+      json: {asset: {version: '2.0'}},
+      jsonChunkIndex: 0,
+      binChunks: []
+    });
+    const table = parseSync(input, GLBLoader, {glb: {layout: 'buffer-views'}});
+    expect(() => GLBWriter.encodeSync(table)).toThrow(/requires a raw GLB chunk table/);
+  });
+
   test('encodeSync(v3) round trips multiple binary chunks', () => {
     const glb = {
       type: 'glTF',
