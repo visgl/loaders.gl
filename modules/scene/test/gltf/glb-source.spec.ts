@@ -4,7 +4,7 @@
 
 import {expect, test, vi} from 'vitest';
 import type {ReadableFile} from '@loaders.gl/core/loader-utils';
-import {GLBSource} from '@loaders.gl/scene/glb';
+import {GLBSource} from '@loaders.gl/scene/glb/bundled';
 import {GLBWriter} from '@loaders.gl/scene/glb/bundled';
 
 test('GLBSource indexes a sparse GLB v3 and reads only the requested view', async () => {

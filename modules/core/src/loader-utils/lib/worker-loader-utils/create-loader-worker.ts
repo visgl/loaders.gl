@@ -50,6 +50,8 @@ export async function processLoaderWorkerData(
   input: ArrayBuffer,
   options: {[key: string]: any} = {},
   workerContext?: {
+    /** Cancellation signal local to the worker task. */
+    signal?: WorkerContext['signal'];
     reportProgress?: WorkerContext['reportProgress'];
     process?: (data: any, options?: LoaderOptions, context?: Record<string, any>) => any;
   },
@@ -61,6 +63,7 @@ export async function processLoaderWorkerData(
     options,
     context: {
       ...loaderContext,
+      signal: workerContext?.signal ?? loaderContext.signal,
       reportProgress: workerContext?.reportProgress,
       coreApi: createWorkerCoreApi(),
       _parse: createParseOnMainThread(workerContext?.process)
@@ -80,6 +83,8 @@ export async function* processLoaderWorkerBatches(
     | Iterable<ArrayBufferLike | ArrayBufferView>,
   options: {[key: string]: any} = {},
   workerContext?: {
+    /** Cancellation signal local to the worker task. */
+    signal?: WorkerContext['signal'];
     reportProgress?: WorkerContext['reportProgress'];
     process?: (data: any, options?: LoaderOptions, context?: Record<string, any>) => any;
   },
@@ -92,6 +97,7 @@ export async function* processLoaderWorkerBatches(
   const parserOptions = getWorkerLoaderOptions(loader, options);
   const resultIterator = loader.parseInBatches(inputIterator, parserOptions, {
     ...loaderContext,
+    signal: workerContext?.signal ?? loaderContext.signal,
     reportProgress: workerContext?.reportProgress,
     coreApi: createWorkerCoreApi(),
     _parse: createParseOnMainThread(workerContext?.process)

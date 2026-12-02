@@ -36,7 +36,7 @@ test.each([
   const mesh = createMesh();
   if (IndexArray) mesh.indices = {value: new IndexArray([0, 1, 2]), size: 1};
   const output = encodeMeshTile(mesh);
-  const container = readGLBForTest(await parse(output, GLBLoader, {glb: {strict: true}}));
+  const container = readGLBForTest(await parse(output.slice(0), GLBLoader, {glb: {strict: true}}));
   const validation = GLTF2Schema.safeParse(container.json);
   expect(validation.success, validation.error?.message).toBe(true);
   expect(container.version).toBe(2);
@@ -448,7 +448,7 @@ test.each([
   mesh.attributes.TEXCOORD_0.value = coordinateStorage.subarray(1, -1);
   const before = structuredClone({mesh, texture});
   const output = encodeMeshTile(mesh, {material: {baseColorTexture: texture}});
-  const container = readGLBForTest(await parse(output, GLBLoader, {glb: {strict: true}}));
+  const container = readGLBForTest(await parse(output.slice(0), GLBLoader, {glb: {strict: true}}));
   expect(GLTF2Schema.safeParse(container.json).success).toBe(true);
   const primitive = container.json.meshes[0].primitives[0];
   expect(container.json.accessors[primitive.attributes.TEXCOORD_0]).toMatchObject({
@@ -798,9 +798,9 @@ test.each([
   });
   expect(scenegraph.getTypedArrayForAccessor(accessorIndex)).toBeInstanceOf(ArrayType);
   expect(Array.from(scenegraph.getTypedArrayForAccessor(accessorIndex))).toEqual(values);
-  expect(GLTF2Schema.safeParse(readGLBForTest(await parse(output, GLBLoader)).json).success).toBe(
-    true
-  );
+  expect(
+    GLTF2Schema.safeParse(readGLBForTest(await parse(output.slice(0), GLBLoader)).json).success
+  ).toBe(true);
   if (name === 'TEXCOORD_0') {
     const primitive = scenegraph.json.meshes![0].primitives[0];
     const textureInfo = scenegraph.json.materials![0].pbrMetallicRoughness!.baseColorTexture!;

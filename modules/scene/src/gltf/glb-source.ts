@@ -6,7 +6,9 @@ import {BlobFile, type ReadableFile} from '@loaders.gl/core/loader-utils';
 import type {GLTF} from './lib/types/gltf-json-schema';
 import {getGLBV3ChunkPadding} from './lib/gltf-utils/glb-layout';
 
+/** Chunk type carrying JSON, including the main glTF manifest. */
 const JSON_CHUNK_TYPE = 0x4e4f534a;
+/** Chunk type for the implicitly bound GLB buffer. */
 const BINARY_CHUNK_TYPE = 0x004e4942;
 
 /** Location of an unencoded payload in a seekable GLB. */

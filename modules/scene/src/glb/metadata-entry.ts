@@ -16,4 +16,4 @@ export type {GLBLoaderWithParser} from '../gltf/glb-loader';
 export type {GLBChunk, GLB} from '../gltf/lib/types/glb-types';
 export type {GLBWriterOptions} from '../gltf/glb-writer';
 export {GLBWriter} from '../gltf/glb-writer-types';
-export {GLBSource, type GLBSourceChunk} from '../gltf/glb-source';
+export type {GLBSource, GLBSourceChunk} from '../gltf/glb-source';

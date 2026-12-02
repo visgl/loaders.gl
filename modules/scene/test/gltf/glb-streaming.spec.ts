@@ -3,20 +3,22 @@
 // Copyright (c) vis.gl contributors
 
 import {RecordBatch, Table} from 'apache-arrow';
-import {expect, test, vi} from 'vitest';
+import {afterEach, expect, test, vi} from 'vitest';
 import {load, loadInBatches, parse, parseInBatches, parseSync} from '@loaders.gl/core';
+import {destroyWorkerTasks} from '@loaders.gl/core/worker-utils';
 import {
   GLB_JSON_METADATA_KEY,
   getGLBJSONBytes,
   GLBLoader,
-  GLBSource,
   type GLBBufferViewBatch,
   type GLBChunkBatch
 } from '@loaders.gl/scene/glb';
 import {GLBLoaderWithParser} from '@loaders.gl/scene/glb/parser';
-import {GLBWriter} from '@loaders.gl/scene/glb/bundled';
+import {GLBSource, GLBWriter} from '@loaders.gl/scene/glb/bundled';
 import {createGLBV1} from './test-utils/create-glb-v1';
 import {createGLBV3} from './test-utils/create-glb-v3';
+
+afterEach(() => destroyWorkerTasks());
 
 const JSON_TYPE = 0x4e4f534a;
 const BIN_TYPE = 0x004e4942;
@@ -309,6 +311,7 @@ test('GLBLoader loads an Arrow table of only embedded views with the JSON in sch
   bytes.set(prefix);
   bytes.set(bin, prefix.length);
 
+  const bytesForSync = bytes.buffer.slice(0);
   const table = await load(bytes.buffer, GLBLoader, {glb: {layout: 'buffer-views'}});
   expect(table).toBeInstanceOf(Table);
   expect(table.numRows).toBe(3);
@@ -320,7 +323,7 @@ test('GLBLoader loads an Arrow table of only embedded views with the JSON in sch
     Uint8Array.of(1, 2, 3, 4, 5)
   ]);
 
-  const synchronous = parseSync(bytes.buffer, GLBLoaderWithParser, {glb: {layout: 'buffer-views'}});
+  const synchronous = parseSync(bytesForSync, GLBLoaderWithParser, {glb: {layout: 'buffer-views'}});
   expect(synchronous.numRows).toBe(table.numRows);
   expect(synchronous.schema.metadata).toEqual(table.schema.metadata);
 });
@@ -346,7 +349,8 @@ test.each([
   {version: 3, fixture: createGLBV3({asset: {version: '2.1'}}, [Uint8Array.of(1, 2, 3, 4)])}
 ])('GLBLoader streams raw GLB v$version chunks as Arrow', async ({fixture, version}) => {
   const input = new Uint8Array(fixture);
-  const batches = await parseInBatches([input.subarray(0, 10), input.subarray(10)], GLBLoader);
+  const fragments = [new DataView(fixture, 0, 10), input.subarray(10)];
+  const batches = await parseInBatches(fragments, GLBLoader);
   const iterator = batches[Symbol.asyncIterator]();
   expect((await readChunk(iterator)).type).toBe(JSON_TYPE);
   expect(await readChunk(iterator)).toMatchObject({
@@ -389,6 +393,102 @@ test.each([
   expect(source.jsonChunkIndex).toBe(1);
   expect(source.chunks[1].byteOffset).toBe(64);
   expect(new Uint8Array(await source.readChunk(2))).toEqual(binary);
+});
+
+test.each([
+  false,
+  true
+])('GLB v3 emits views across chunks before and after the manifest with worker=%s', async worker => {
+  const manifest = {
+    asset: {version: '2.1'},
+    buffers: [
+      {chunk: 2, byteLength: 5},
+      {chunk: 0, byteLength: 9}
+    ],
+    bufferViews: [
+      {buffer: 0, byteOffset: 1, byteLength: 2},
+      {buffer: 1, byteOffset: 2, byteLength: 3}
+    ]
+  };
+  const fixture = createGLBV3(
+    manifest,
+    [Uint8Array.of(21, 22, 23, 24, 25)],
+    [{type: 0, data: Uint8Array.of(1, 2, 3, 4, 5, 6, 7, 8, 9)}]
+  );
+  const deserializeTable = vi.fn(GLBLoaderWithParser.deserializeWorkerResult);
+  const deserializeBatch = vi.fn(GLBLoaderWithParser.deserializeWorkerBatch);
+  const loader = {
+    ...GLBLoaderWithParser,
+    deserializeWorkerResult: deserializeTable,
+    deserializeWorkerBatch: deserializeBatch
+  };
+  const options = {core: {worker, _workerType: 'test'}, glb: {layout: 'buffer-views'}} as const;
+  const source = await GLBSource.open(new Blob([fixture]));
+  const binaryHeaderOffset = source.chunks[2].byteOffset - 16;
+  const table = await parse(fixture.slice(0), loader, options);
+  expect(table).toBeInstanceOf(Table);
+  expect(JSON.parse(table.schema.metadata.get(GLB_JSON_METADATA_KEY)!)).toEqual(manifest);
+  expect(Array.from(table.getChild('bufferViewIndex')!)).toEqual([0, 1]);
+  expect(Array.from(table.getChild('data')!)).toEqual([
+    Uint8Array.of(22, 23),
+    Uint8Array.of(3, 4, 5)
+  ]);
+
+  let controller!: ReadableStreamDefaultController<ArrayBuffer>;
+  const input = new ReadableStream<ArrayBuffer>({
+    start(streamController) {
+      controller = streamController;
+    }
+  });
+  const batches = await parseInBatches(input, loader, options);
+  const iterator = batches[Symbol.asyncIterator]();
+  controller.enqueue(fixture.slice(0, binaryHeaderOffset));
+  expect(await readBufferViewManifest(iterator)).toEqual(manifest);
+  expect(await readBufferViews(iterator)).toEqual([{index: 1, data: Uint8Array.of(3, 4, 5)}]);
+  controller.enqueue(fixture.slice(binaryHeaderOffset));
+  controller.close();
+  expect(await readBufferViews(iterator)).toEqual([{index: 0, data: Uint8Array.of(22, 23)}]);
+  expect((await iterator.next()).done).toBe(true);
+  expect(deserializeTable).toHaveBeenCalledTimes(worker ? 1 : 0);
+  expect(deserializeBatch).toHaveBeenCalledTimes(worker ? 3 : 0);
+});
+
+test('GLB worker transfers exact raw output slices without detaching unread input', async () => {
+  const deserialize = vi.fn(GLBLoaderWithParser.deserializeWorkerBatch);
+  const loader = {...GLBLoaderWithParser, deserializeWorkerBatch: deserialize};
+  const prefix = makeJSONPrefix(8);
+  const firstBinary = makeChunkPrefix(BIN_TYPE, 8, [1, 2, 3, 4]);
+  const firstInput = new Uint8Array(prefix.length + firstBinary.length);
+  firstInput.set(prefix);
+  firstInput.set(firstBinary, prefix.length);
+  let controller!: ReadableStreamDefaultController<Uint8Array>;
+  const input = new ReadableStream<Uint8Array>({
+    start(streamController) {
+      controller = streamController;
+    }
+  });
+  const batches = await parseInBatches(input, loader, {core: {worker: true, _workerType: 'test'}});
+  const iterator = batches[Symbol.asyncIterator]();
+  controller.enqueue(firstInput);
+
+  const json = await readChunk(iterator);
+  expect(json.data).toEqual(prefix.subarray(20));
+  expect(json.data.buffer.byteLength).toBe(json.data.byteLength);
+  expect(await readChunk(iterator)).toMatchObject({
+    type: BIN_TYPE,
+    offset: 0,
+    data: Uint8Array.of(1, 2, 3, 4)
+  });
+  controller.enqueue(Uint8Array.of(5, 6, 7, 8));
+  controller.close();
+  expect(await readChunk(iterator)).toMatchObject({
+    type: BIN_TYPE,
+    offset: 4,
+    data: Uint8Array.of(5, 6, 7, 8)
+  });
+  expect((await iterator.next()).done).toBe(true);
+  expect(deserialize).toHaveBeenCalledTimes(3);
+  expect(deserialize.mock.calls[0][0]).toMatchObject({transport: 'arrow-record-batch'});
 });
 
 test('GLBWriter emits GLB v3 data readable by both the Arrow loader and the seekable source', async () => {
@@ -444,6 +544,53 @@ test.each(['atomic', 'batches'])('GLBLoader aborts a stalled %s response read', 
   expect(cancel).toHaveBeenCalledOnce();
   expect(cancel.mock.calls[0]?.[0]).toBe(reason);
   expect(body.locked).toBe(false);
+});
+
+test('GLBLoader aborts a worker waiting for more input and can load again', async () => {
+  const deserialize = vi.fn(GLBLoaderWithParser.deserializeWorkerBatch);
+  const loader = {...GLBLoaderWithParser, deserializeWorkerBatch: deserialize};
+  const abortController = new AbortController();
+  const core = {worker: true, _workerType: 'test'};
+  let notifyWaiting!: () => void;
+  const waitingForBinary = new Promise<void>(resolve => {
+    notifyWaiting = resolve;
+  });
+  const cancel = vi.fn();
+  let started = false;
+  const input = new ReadableStream<Uint8Array>(
+    {
+      pull(controller) {
+        if (started) {
+          notifyWaiting();
+        } else {
+          started = true;
+          controller.enqueue(makeJSONPrefix());
+        }
+      },
+      cancel
+    },
+    {highWaterMark: 0}
+  );
+  const response = new Response(input, {headers: {'content-type': 'model/gltf-binary'}});
+  const batches = await parseInBatches(response, loader, {core, signal: abortController.signal});
+  const iterator = batches[Symbol.asyncIterator]();
+  expect((await readChunk(iterator)).type).toBe(JSON_TYPE);
+  expect(deserialize).toHaveBeenCalledOnce();
+
+  const pending = iterator.next();
+  void pending.catch(() => {});
+  await waitingForBinary;
+  const reason = new Error('GLB example changed');
+  abortController.abort(reason);
+  await expect(pending).rejects.toBe(reason);
+  expect(cancel).toHaveBeenCalledOnce();
+  expect(cancel.mock.calls[0]?.[0]).toBe(reason);
+  expect(input.locked).toBe(false);
+  expect(deserialize).toHaveBeenCalledOnce();
+
+  const complete = createGLBV3({asset: {version: '2.1'}}, [Uint8Array.of(1)]);
+  const table = await parse(complete, loader, {core});
+  expect(table.numRows).toBe(2);
 });
 
 test('GLBLoader rejects an aborted synchronous parse before reading the file', () => {

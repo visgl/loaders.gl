@@ -75,7 +75,9 @@ test('v5 defaults to lossless Edge Breaker with no uncompressed geometry fallbac
   const input = createInput();
   const original = input.mesh.attributes.POSITION.value.slice();
   const output = await encodeInput(input);
-  const container = readGLBForTest(await parse(output.glb, GLBLoader, {glb: {strict: true}}));
+  const container = readGLBForTest(
+    await parse(output.glb.slice(0), GLBLoader, {glb: {strict: true}})
+  );
   expect(container.json.extensionsRequired).toContain('KHR_draco_mesh_compression');
   const primitive = container.json.meshes[0].primitives[0];
   expect(container.json.bufferViews).toHaveLength(1);

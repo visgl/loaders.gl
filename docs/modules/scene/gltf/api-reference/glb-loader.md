@@ -14,7 +14,7 @@ import {DocOrientation, ReferenceBoundary} from '@site/src/components/docs/desig
   title="Open the binary envelope around a glTF asset."
   description="`GLBLoader` parses the GLB container and returns raw JSON and binary chunk bytes as Arrow. Use `GLTFLoader` when the goal is a complete glTF scenegraph; use this lower-level loader when the envelope itself is the data you need."
   tone="blue"
-  meta={['GLB v1 and v2', 'JSON and BIN chunks', 'Binary envelope']}
+  meta={['GLB v1, v2, and draft v3', 'Arrow tables and batches', 'Worker support']}
   links={[
     {label: 'glTF module', to: '/docs/modules/scene/gltf'},
     {label: 'GLB format', to: '/docs/modules/scene/gltf/formats/glb'},
@@ -89,7 +89,7 @@ parser-bearing loader from `@loaders.gl/scene/glb/bundled`.
 
 ## Load completed bufferViews
 
-Use `glb.layout: 'buffer-views'` with a GLB v2 container. Both APIs return Arrow data with a
+Use `glb.layout: 'buffer-views'` with a GLB v2 or v3 container. Both APIs return Arrow data with a
 `Uint32` column named `bufferViewIndex` and a `Binary` column named `data`. They store the UTF-8
 manifest as `gltf.json` schema metadata, exposed by `GLB_JSON_METADATA_KEY`.
 
@@ -101,10 +101,22 @@ const batches = await loadInBatches(url, GLBLoader, {glb: {layout: 'buffer-views
 The atomic table contains embedded bufferViews in index order. With batch loading, a zero-row
 batch supplies the manifest as soon as it arrives, followed by rows for completed embedded
 views. Views can arrive out of index order. Views completed by the same input slice can share a
-batch. Use the manifest to resolve URI-backed resources.
+batch. GLB v3 views can reference any chunk by index. The stream retains payloads that precede
+the main JSON so it can emit referenced views once their byte ranges are known. Use the
+manifest to resolve URI-backed resources.
+
+## Parse on a worker
+
+Asynchronous GLB loading supports workers for both layouts. The worker transfers the Arrow
+column buffers back to the caller, where they are restored as an Arrow Table or RecordBatch.
+Use `core.worker: false` to parse on the caller, or `glb.workerUrl` to host a worker bundle
+yourself. For a custom URL, also set `core.workerInBatches: true` to offload batch parsing.
+`parseSync` always runs on the caller. A worker may take ownership of an input
+`ArrayBuffer`. Pass a copy if you need to keep using the original.
 
 Pass `signal: controller.signal` to cancel an outstanding response or batch read. A
-cancelled read rejects with the abort reason and releases its stream.
+cancelled read rejects with the abort reason and releases its stream. This also cancels
+the active worker job.
 
 ## Read a local GLB on demand
 
@@ -113,7 +125,7 @@ chunk header once and skips the payload by its declared length. The source can t
 selected chunk, the raw JSON, or just the byte range of an embedded bufferView.
 
 ```typescript
-import {GLBSource} from '@loaders.gl/scene/glb';
+import {GLBSource} from '@loaders.gl/scene/glb/bundled';
 
 const source = await GLBSource.open(file);
 const bytes = await source.readBufferView(0);

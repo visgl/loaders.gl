@@ -22,8 +22,11 @@ import {parseGLBSync, type ParseGLBOptions} from './parse-glb';
 export const JSON_CHUNK_TYPE = 0x4e4f534a;
 /** GLB v2 chunk type for the embedded buffer. */
 export const BINARY_CHUNK_TYPE = 0x004e4942;
+/** Bytes in the GLB v1 and v2 file header. */
 const FILE_HEADER_LENGTH = 12;
+/** Bytes in the GLB v1 content header or GLB v2 chunk header. */
 const CHUNK_HEADER_LENGTH = 8;
+/** Upper bound for one emitted slice of a non-JSON payload. */
 const MAX_BINARY_SLICE_LENGTH = 64 * 1024;
 /** Maximum payload length for one Arrow Binary value. */
 export const MAX_ARROW_BINARY_LENGTH = 0x7fffffff;

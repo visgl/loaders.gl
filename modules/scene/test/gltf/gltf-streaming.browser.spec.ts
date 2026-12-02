@@ -41,11 +41,17 @@ test('GLTFLoader starts URI and embedded image work while the GLB response is st
   const external = new Promise<Response>(resolve => {
     resolveExternal = resolve;
   });
-  const fetch = vi.fn(async (url: string) =>
-    url.endsWith('model.glb')
-      ? new Response(body, {headers: {'content-type': 'model/gltf-binary'}})
-      : await external
-  );
+  let notifyExternalStarted!: () => void;
+  const externalStarted = new Promise<void>(resolve => {
+    notifyExternalStarted = resolve;
+  });
+  const fetch = vi.fn(async (url: string) => {
+    if (url.endsWith('model.glb')) {
+      return new Response(body, {headers: {'content-type': 'model/gltf-binary'}});
+    }
+    notifyExternalStarted();
+    return await external;
+  });
   const createImage = vi.spyOn(globalThis, 'createImageBitmap');
   const loading = load('https://example.invalid/model.glb', GLTFLoader, {
     core: {fetch},
@@ -57,7 +63,8 @@ test('GLTFLoader starts URI and embedded image work while the GLB response is st
   try {
     controller.enqueue(prefix.subarray(0, 3));
     controller.enqueue(prefix.subarray(3));
-    await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
+    await Promise.race([externalStarted, loading]);
+    expect(fetch).toHaveBeenCalledTimes(2);
     expect(fetch.mock.calls[1][0]).toBe('https://example.invalid/texture.png');
     expect(createImage).not.toHaveBeenCalled();
 

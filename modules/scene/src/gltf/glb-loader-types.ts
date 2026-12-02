@@ -22,8 +22,10 @@ export type GLBLoaderOptions = StrictLoaderOptions & {
     byteOffset?: number;
     /** GLBLoader returns native Arrow. @default 'arrow' */
     shape?: 'arrow';
-    /** Selects raw chunks or complete embedded GLB v2 bufferViews. @default 'chunks' */
+    /** Selects raw chunks or complete embedded GLB v2 or v3 bufferViews. @default 'chunks' */
     layout?: 'chunks' | 'buffer-views';
+    /** Overrides the URL of the prebuilt GLB worker. */
+    workerUrl?: string;
   };
 };
 
@@ -37,9 +39,15 @@ async function preload() {
 export const GLBLoader = {
   dataType: null as unknown as GLBLoaderData,
   defaultShape: 'arrow',
+  supportsNativeArrow: true,
   batchType: null as unknown as GLBLoaderBatch,
   ...GLBFormat,
   version: VERSION,
+  worker: true,
+  /** Keeps a single GLB parser alive across input slices. */
+  workerInBatches: true,
+  workerNode: 'glb-worker-node.cjs',
+  workerSourceNode: 'gltf/workers/glb-worker-node.ts',
   preload,
   options: {
     glb: {
