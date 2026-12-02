@@ -6,8 +6,11 @@ import type {Table} from 'apache-arrow';
 import {getGLBV3ChunkPadding} from '../gltf-utils/glb-layout';
 import type {GLBEncodeOptions} from './encode-glb';
 
+/** Magic value for the ASCII glTF file signature. */
 const GLB_MAGIC = 0x46546c67;
+/** GLB chunk marker for a JSON payload. */
 const JSON_CHUNK_TYPE = 0x4e4f534a;
+/** GLB chunk marker for a binary payload. */
 const BIN_CHUNK_TYPE = 0x004e4942;
 
 /** Rebuilds a GLB v2 or v3 envelope from the loader's raw Arrow chunk rows. */
