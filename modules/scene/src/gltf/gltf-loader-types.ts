@@ -53,6 +53,7 @@ export const GLTFLoader = {
       loadExternalAssets: false, // Recursively parse glTF 2.1 external assets
       streamGLB: false, // Decode GLB v2 or v3 images during download when requested
       loadImages: true, // Create image objects
+      maxTextureDimension: undefined,
       loadAudio: true, // Load encoded KHR_audio_emitter clips
       decompressMeshes: true // Decompress Draco and KHR/EXT meshopt encoded data
     }

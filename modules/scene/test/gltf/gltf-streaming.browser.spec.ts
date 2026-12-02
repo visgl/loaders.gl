@@ -112,7 +112,9 @@ test('GLTFLoader decodes GLB v3 images on both sides of the manifest before EOF'
   const writer = writable.getWriter();
   const decode = vi.spyOn(globalThis, 'createImageBitmap');
   try {
-    const loading = parse(new Response(readable), GLTFLoader, {gltf: {streamGLB: true}});
+    const loading = parse(new Response(readable), GLTFLoader, {
+      gltf: {streamGLB: true, maxTextureDimension: 1}
+    });
     void loading.catch(() => {});
     await writer.write(bytes.subarray(0, 5));
     await writer.write(bytes.subarray(5, -1));
@@ -124,7 +126,7 @@ test('GLTFLoader decodes GLB v3 images on both sides of the manifest before EOF'
     expect(result.images).toHaveLength(2);
     bitmaps.forEach((bitmap, index) => {
       expect(result.images?.[index]).toBe(bitmap);
-      expect(bitmap.width).toBe(2);
+      expect([bitmap.width, bitmap.height]).toEqual([1, 1]);
       bitmap.close();
     });
     expect(decode).toHaveBeenCalledTimes(2);

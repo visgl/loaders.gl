@@ -13,6 +13,7 @@ import type {ParseGLBOptions} from './parse-glb';
 
 import type {ImageType, TextureLevel} from '@loaders.gl/core/schema';
 import {parseJSON, sliceArrayBuffer, parseFromContext} from '@loaders.gl/core/loader-utils';
+import {getBinaryImageMetadata} from '@loaders.gl/images/api';
 import {ImageLoader} from '@loaders.gl/images/image';
 import {BasisLoader} from '@loaders.gl/images/basis';
 
@@ -31,6 +32,8 @@ export type ParseGLTFOptions = ParseGLBOptions & {
   /** Best-effort glTF 1 conversion; strict rejects reported unsupported features. @default true */
   normalize?: boolean | 'best-effort' | 'strict';
   loadImages?: boolean;
+  /** Maximum requested edge length in pixels for PNG and JPEG bitmap decoding. */
+  maxTextureDimension?: number;
   /** Decode GLB v2 or v3 images when their complete bufferViews arrive in a response. @default false */
   streamGLB?: boolean;
   /** Load encoded KHR_audio_emitter clips independently of loadBuffers, without playback. @default true */
@@ -762,8 +765,6 @@ async function loadImage(
     throw new Error('glTF image has no data');
   }
 
-  const gltfOptions = getGLTFImageOptions(options, image.mimeType);
-
   const ddsLoader = getDDSLoader(context);
   const ddsSelected = Boolean(
     ddsLoader &&
@@ -791,6 +792,32 @@ async function loadImage(
       data: levels
     };
     return;
+  }
+
+  const gltfOptions = getGLTFImageOptions(options, image.mimeType);
+  const limit = gltfOptions.gltf?.maxTextureDimension;
+  const bitmap = gltfOptions.imagebitmap;
+  if (
+    limit &&
+    Number.isSafeInteger(limit) &&
+    limit > 0 &&
+    bitmap?.resizeWidth === undefined &&
+    bitmap?.resizeHeight === undefined
+  ) {
+    const metadata = getBinaryImageMetadata(arrayBuffer);
+    if (metadata && (metadata.mimeType === 'image/png' || metadata.mimeType === 'image/jpeg')) {
+      const swapAxes = (metadata.orientation ?? 1) >= 5 && bitmap?.imageOrientation !== 'none';
+      const width = swapAxes ? metadata.height : metadata.width;
+      const height = swapAxes ? metadata.width : metadata.height;
+      const longestEdge = Math.max(width, height);
+      if (longestEdge > limit && width > 0 && height > 0) {
+        gltfOptions.imagebitmap = {
+          ...bitmap,
+          resizeWidth: Math.max(1, Math.round((width * limit) / longestEdge)),
+          resizeHeight: Math.max(1, Math.round((height * limit) / longestEdge))
+        };
+      }
+    }
   }
 
   // Call `parse`
