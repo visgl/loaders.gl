@@ -56,7 +56,7 @@ Detailed guide
 
 The reference below covers usage, supported APIs, output shape, version limits, and when GLTFWriter is the better entry point.
 
-The `GLBWriter` is a writer for the GLB binary "envelope" format.
+The `GLBWriter` writes the GLB binary envelope. It accepts a structured GLB object or the default raw Arrow chunk table returned by `GLBLoader` for GLB v2 and v3. The writer preserves chunk payloads, ordering, and container version when given a raw chunk table. The `buffer-views` layout represents only embedded views and cannot reconstruct the container.
 
 Note: applications that want to encode GLB-formatted glTF files should normally use the `GLTFWriter` instead. The `GLBWriter` enables applications to save custom data that combines JSON and binary resources.
 
@@ -71,13 +71,13 @@ Note: applications that want to encode GLB-formatted glTF files should normally 
 ## Usage[​](#usage "Direct link to Usage")
 
 ```
-import {GLBWriter} from '@loaders.gl/scene/gltf/bundled';
+import {parseSync} from '@loaders.gl/core';
 
-import {encodeSync} from '@loaders.gl/core';
+import {GLBLoader, GLBWriter} from '@loaders.gl/scene/glb/bundled';
 
 
 
-const arrayBuffer = encodeSync(gltf, GLBWriter, options);
+const roundTripped = GLBWriter.encodeSync(parseSync(arrayBuffer, GLBLoader));
 ```
 
 ## Options[​](#options "Direct link to Options")
