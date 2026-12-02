@@ -300,17 +300,23 @@ the asset's provenance. Inject an SPZ loader in the normal loader list to decode
 | `gltf.decompressMeshes`   | Boolean | `true`  | Decompress Draco and [KHR/EXT meshopt](/docs/modules/scene/gltf/formats/gltf#meshopt-compression) data. |
 | `gltf.normalize`          | Boolean or string | `true`  | Automatically attempt glTF 1 to 2 conversion. `true` / `'best-effort'` continue through reported gaps; `'strict'` rejects reported unsupported features; `false` rejects glTF 1 input. |
 
-### Smaller textures for previews
+### Smaller textures for mobile previews
+
+On mobile devices, an inline preview may display a model in only a few hundred pixels.
+Set `gltf.maxTextureDimension` to reduce GPU texture memory and upload size while using
+the same asset as the full-resolution viewer.
 
 ```ts
 const asset = await load(url, GLTFLoader, {gltf: {maxTextureDimension: 1024}});
 ```
 
 A 4096 × 2048 texture decodes to a 1024 × 512 bitmap in browsers that support bitmap resizing.
+At four bytes per pixel, that reduces the base-level GPU texture from 32 MiB to 2 MiB.
 Smaller images keep their original size. The loader reads dimensions from the encoded image
 header for both URI and buffer-view images. It downloads the same asset and requests the target
 size from the decoder, so applications can reduce GPU upload size without maintaining preview assets.
-Peak decode memory depends on the browser.
+Peak decode memory depends on the browser. If the browser rejects bitmap resize options,
+the image loader retries at the original size.
 
 Supply a positive integer. Explicit `imagebitmap.resizeWidth` or `resizeHeight` takes precedence.
 Other formats, including KTX2 and DDS, follow their existing decoding paths.
