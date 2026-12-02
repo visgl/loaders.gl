@@ -385,7 +385,7 @@ References inside these arrays remain numeric. Resource decoding may replace com
 
 
 
-  // GLBLoader output, if this was a GLB encoded glTF
+  // Container details, if this was a GLB encoded glTF
 
   _glb?: Object
 
@@ -394,15 +394,29 @@ References inside these arrays remain numeric. Resource decoding may replace com
 
 For draft GLB v3 files, `GLTFLoader` resolves each `json.buffers[*].chunk` index to the corresponding BIN chunk. See the [GLB format documentation](https://loaders.gl/next/docs/modules/scene/gltf/formats/glb.md) for indexing and legacy fallback rules.
 
-| Field                     | Type          | Default | Description                                                      |
-| ------------------------- | ------------- | ------- | ---------------------------------------------------------------- |
-| `baseUri`                 | `String`      | \`\`    | length of GLB (e.g. embedded in larger binary block)             |
-| `json`                    | `Object`      | `{}`    | Parsed JSON from the JSON chunk                                  |
-| `buffers`                 | `Object[]`    | `[]`    | The version number                                               |
-| `buffers[\*].arrayBuffer` | `ArrayBuffer` | `null`  | The binary chunk                                                 |
-| `buffers[\*].byteOffset`  | `Number`      | `null`  | offset of buffer (embedded in larger binary block)               |
-| `buffers[\*].byteLength`  | `ArrayBuffer` | `null`  | length of buffer (embedded in larger binary block)               |
-| `_glb`?                   | `Object`      | N/A     | The output of the GLBLoader if the parsed file was GLB formatted |
+| Field                     | Type          | Default | Description                                            |
+| ------------------------- | ------------- | ------- | ------------------------------------------------------ |
+| `baseUri`                 | `String`      | \`\`    | length of GLB (e.g. embedded in larger binary block)   |
+| `json`                    | `Object`      | `{}`    | Parsed JSON from the JSON chunk                        |
+| `buffers`                 | `Object[]`    | `[]`    | The version number                                     |
+| `buffers[\*].arrayBuffer` | `ArrayBuffer` | `null`  | The binary chunk                                       |
+| `buffers[\*].byteOffset`  | `Number`      | `null`  | offset of buffer (embedded in larger binary block)     |
+| `buffers[\*].byteLength`  | `ArrayBuffer` | `null`  | length of buffer (embedded in larger binary block)     |
+| `_glb`?                   | `Object`      | N/A     | Container details if the parsed file was GLB formatted |
+
+## Decode images during a GLB download[​](#decode-images-during-a-glb-download "Direct link to Decode images during a GLB download")
+
+Set `gltf.streamGLB: true` when loading a GLB v2 response to start URI image requests when the manifest arrives and decode embedded images as their complete bufferViews arrive.
+
+```
+const gltf = await load(url, GLTFLoader, {gltf: {streamGLB: true}});
+```
+
+The promise resolves to the complete glTF result after the response and all required resources have been processed. This option uses the streamed response body. Already-buffered input and other container versions use the ordinary parser.
+
+## Cancel a glTF load[​](#cancel-a-gltf-load "Direct link to Cancel a glTF load")
+
+Pass `signal: controller.signal` to `load()` or `parse()`. Aborting the controller also cancels pending response reads and linked resource requests, including requests made by nested glTF assets. A cancelled load rejects with the abort reason.
 
 ## Interactivity graphs[​](#interactivity-graphs "Direct link to Interactivity graphs")
 

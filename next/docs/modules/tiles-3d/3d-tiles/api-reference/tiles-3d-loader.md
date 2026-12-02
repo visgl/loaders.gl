@@ -230,7 +230,7 @@ See [Resource resolution and content detection](https://loaders.gl/next/docs/mod
 | Override name | Default implementation                                                                            | Purpose and compatibility                                                                                                                                            |
 | ------------- | ------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `GLTFLoader`  | [`GLTFLoader`](https://loaders.gl/next/docs/modules/scene/gltf/api-reference/gltf-loader.md) | Parse glTF tile content and linked resources. Replacements must support asynchronous parsing of JSON and binary glTF and return the compatible glTF scene structure. |
-| `GLBLoader`   | [`GLBLoader`](https://loaders.gl/next/docs/modules/scene/gltf/api-reference/glb-loader.md)   | Inspect GLB containers when classifying tile content. Replacements must support synchronous GLB parsing and expose the compatible JSON chunk.                        |
+| `GLBLoader`   | [`GLBLoader`](https://loaders.gl/next/docs/modules/scene/gltf/api-reference/glb-loader.md)   | Inspect GLB containers when classifying tile content. Replacements must return a raw Arrow chunk table from synchronous parsing.                                     |
 
 ```
 import {preload, parse} from '@loaders.gl/core';

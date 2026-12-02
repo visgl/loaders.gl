@@ -192,6 +192,8 @@ try {
 }
 ```
 
+`GLTFSource.open()` fetches the complete root document. For selective reads from a local GLB, use [`GLBSource`](https://loaders.gl/next/docs/modules/scene/gltf/api-reference/glb-loader.md#read-a-local-glb-on-demand).
+
 `getScene(index)` and `getNode(index)` return original JSON definitions. `traverse(sceneIndex)` visits nodes depth first, rejecting cycles and paths deeper than `maxDepth` (default `256`, with scene roots at depth zero). `open(url, {fetch, maxDepth})` accepts a custom fetch function. Resource URLs resolve relative to the final root response URL after redirects.
 
 `resolveBuffer(index)` returns embedded GLB bytes or fetches a buffer URI on demand. `resolveFile(index)` resolves a draft glTF 2.1 `files` entry from its URI or buffer view. Both return byte ranges; always honor `byteOffset` and `byteLength`. Requests and downloaded bytes are shared by URL. Failed requests can be retried. `close()` aborts outstanding resource requests, releases source-owned byte references, and prevents further operations. Byte ranges already retained by the caller remain usable.

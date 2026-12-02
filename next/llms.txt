@@ -637,7 +637,7 @@ Load scene graphs and meshes from glTF/GLB, OBJ/MTL, OpenUSD and Draco. Install 
 - [Ship geometry without throwing away its attributes.](https://loaders.gl/next/docs/modules/scene/draco/formats/draco.md): Compress meshes and point clouds while preserving typed geometry attributes.
 - [Compress geometry at the writer boundary.](https://loaders.gl/next/docs/modules/scene/draco/images/draco-writer.md): Encode Mesh or Mesh Arrow data with Draco geometry compression.
 - [MaterialX](https://loaders.gl/next/docs/modules/scene/formats/materialx.md): loaders.gl support
-- [@loaders.gl/scene/glb](https://loaders.gl/next/docs/modules/scene/glb.md): Read and write binary glTF containers. This entry point exports GLBLoader and GLBWriter.
+- [@loaders.gl/scene/glb](https://loaders.gl/next/docs/modules/scene/glb.md): Read and write binary glTF containers. Import GLBLoader and GLBWriter from @loaders.gl/scene/glb. For seekable files, import
 - [@loaders.gl/scene/gltf](https://loaders.gl/next/docs/modules/scene/gltf.md): Load, inspect, transform, and write glTF and GLB scene assets.
 - [Open the binary envelope around a glTF asset.](https://loaders.gl/next/docs/modules/scene/gltf/api-reference/glb-loader.md): Split a GLB binary envelope into JSON and binary chunks.
 - [Pack application data into one binary envelope.](https://loaders.gl/next/docs/modules/scene/gltf/api-reference/glb-writer.md): Pack JSON and binary chunks into a GLB envelope.
