@@ -66,6 +66,7 @@
     "@mdx-js/react": "^3.0.1",
     "@monaco-editor/react": "^4.5.0",
     "@signalwire/docusaurus-plugin-llms-txt": "^1.2.2",
+    "@tangram.gl/basemap-layers": "10.0.0-alpha.3",
     "@turf/turf": "^6.5.0",
     "algoliasearch": "^4.26.0",
     "apache-arrow": "^21.1.0",
