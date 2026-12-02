@@ -284,6 +284,33 @@ test('GLTFLoader#load(text)', async () => {
   const data = await load(GLTF_JSON_URL, GLTFLoader, {gltf: {loadImages: false}});
   expect(data.json.asset, 'GLTFLoader returned parsed data').toBeTruthy();
 });
+test.each([
+  ['image/jpeg', true, 8, 4, 3, 3, 2] as const,
+  ['image/png', false, 1, 8, 2, 1, 2] as const,
+  ['image/png', false, 4, 2, 8, 4, 2] as const
+])('GLTFLoader decodes %s (embedded: %s) at %i × %i with a %i pixel limit', async (mimeType, embedded, width, height, limit, targetWidth, targetHeight) => {
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  const uri = canvas.toDataURL(mimeType);
+  const byteLength = atob(uri.split(',')[1]).length;
+  const source = {
+    asset: {version: '2.0'},
+    ...(embedded && {buffers: [{uri, byteLength}], bufferViews: [{buffer: 0, byteLength}]}),
+    images: [embedded ? {bufferView: 0, mimeType} : {uri}],
+    textures: [{source: 0}]
+  };
+  const asset = await parse(JSON.stringify(source), GLTFLoader, {
+    gltf: {maxTextureDimension: limit}
+  });
+  const bitmap = asset.images![0] as ImageBitmap;
+  try {
+    expect([bitmap.width, bitmap.height]).toEqual([targetWidth, targetHeight]);
+  } finally {
+    bitmap.close();
+  }
+});
+
 test('GLTFLoader#Basis image options', () => {
   const loaderOptions: GLTFLoaderOptions = {
     core: {worker: true},

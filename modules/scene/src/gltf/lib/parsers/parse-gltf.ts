@@ -13,6 +13,7 @@ import type {ParseGLBOptions} from './parse-glb';
 
 import type {ImageType, TextureLevel} from '@loaders.gl/core/schema';
 import {parseJSON, sliceArrayBuffer, parseFromContext} from '@loaders.gl/core/loader-utils';
+import {getBinaryImageMetadata} from '@loaders.gl/images/api';
 import {ImageLoader} from '@loaders.gl/images/image';
 import {BasisLoader} from '@loaders.gl/images/basis';
 
@@ -30,6 +31,8 @@ export type ParseGLTFOptions = ParseGLBOptions & {
   /** Best-effort glTF 1 conversion; strict rejects reported unsupported features. @default true */
   normalize?: boolean | 'best-effort' | 'strict';
   loadImages?: boolean;
+  /** Maximum requested edge length in pixels for PNG and JPEG bitmap decoding. */
+  maxTextureDimension?: number;
   /** Load encoded KHR_audio_emitter clips independently of loadBuffers, without playback. @default true */
   loadAudio?: boolean;
   /** Load linked and embedded buffers; required for meshopt decompression. @default true */
@@ -544,8 +547,6 @@ async function loadImage(
 
   assert(arrayBuffer, 'glTF image has no data');
 
-  const gltfOptions = getGLTFImageOptions(options, image.mimeType);
-
   const ddsLoader = getDDSLoader(context);
   const ddsSelected = Boolean(
     ddsLoader &&
@@ -572,6 +573,30 @@ async function loadImage(
       data: levels
     };
     return;
+  }
+
+  const gltfOptions = getGLTFImageOptions(options, image.mimeType);
+  const limit = gltfOptions.gltf?.maxTextureDimension;
+  const bitmap = gltfOptions.imagebitmap;
+  if (
+    limit &&
+    Number.isSafeInteger(limit) &&
+    limit > 0 &&
+    bitmap?.resizeWidth === undefined &&
+    bitmap?.resizeHeight === undefined
+  ) {
+    const metadata = getBinaryImageMetadata(arrayBuffer);
+    if (metadata && (metadata.mimeType === 'image/png' || metadata.mimeType === 'image/jpeg')) {
+      const {width, height} = metadata;
+      const longestEdge = Math.max(width, height);
+      if (longestEdge > limit && width > 0 && height > 0) {
+        gltfOptions.imagebitmap = {
+          ...bitmap,
+          resizeWidth: Math.max(1, Math.round((width * limit) / longestEdge)),
+          resizeHeight: Math.max(1, Math.round((height * limit) / longestEdge))
+        };
+      }
+    }
   }
 
   // Call `parse`
