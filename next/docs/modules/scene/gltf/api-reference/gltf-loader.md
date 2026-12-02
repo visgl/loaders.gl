@@ -419,7 +419,7 @@ For draft GLB v3 files, `GLTFLoader` resolves each `json.buffers[*].chunk` index
 
 ## Decode images during a GLB download[​](#decode-images-during-a-glb-download "Direct link to Decode images during a GLB download")
 
-Set `gltf.streamGLB: true` when loading a GLB v2 response to start URI image requests when the manifest arrives and decode embedded images as their complete bufferViews arrive.
+Set `gltf.streamGLB: true` when loading a GLB v2 or draft GLB v3 response to start URI image requests when the manifest arrives and decode embedded images as their complete bufferViews arrive. In GLB v3, a buffer can reference a chunk before the manifest. The loader retains those bytes and starts decoding the image once the manifest identifies its bufferView.
 
 ```
 const gltf = await load(url, GLTFLoader, {gltf: {streamGLB: true}});
@@ -430,6 +430,8 @@ The promise resolves to the complete glTF result after the response and all requ
 ## Cancel a glTF load[​](#cancel-a-gltf-load "Direct link to Cancel a glTF load")
 
 Pass `signal: controller.signal` to `load()` or `parse()`. Aborting the controller also cancels pending response reads and linked resource requests, including requests made by nested glTF assets. A cancelled load rejects with the abort reason.
+
+With `gltf.streamGLB`, aborting cancels the response reader and releases its lock. The GLB parser discards buffered input when parsing stops. Downloaded chunks retained to assemble the final result become eligible for garbage collection as the load unwinds. An image decode already underway can still finish after cancellation.
 
 ## Interactivity graphs[​](#interactivity-graphs "Direct link to Interactivity graphs")
 
