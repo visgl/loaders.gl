@@ -14,15 +14,14 @@ import type {RasterBoundingBox, RasterData} from '@loaders.gl/core/loader-utils'
 import {GeoZarrLoader} from '@loaders.gl/scientific/zarr/bundled';
 import {type GeoZarrSourceMetadata} from '@loaders.gl/scientific/zarr';
 
-import {Map} from 'react-map-gl/maplibre';
-import * as maplibregl from 'maplibre-gl';
+import {createOpenFreeMapBasemap, OpenFreeMapAttribution} from '../shared/openfreemap-basemap';
 
-maplibregl.setWorkerUrl(new URL('maplibre-gl/dist/maplibre-gl-worker.mjs', import.meta.url).toString());
+/** OpenFreeMap style for the basemap and attribution. */
+const BASEMAP_STYLE = 'dark';
 
 const DATA_URL =
   'https://nasa-power.s3.us-west-2.amazonaws.com/syn1deg/spatial/power_syn1deg_climatology_spatial_utc.zarr';
 const DATA_ARRAY = 'ALLSKY_SFC_SW_DWN';
-const MAP_STYLE = 'https://tiles.openfreemap.org/styles/dark';
 const INITIAL_TIME_INDEX = 6;
 const INITIAL_OPACITY = 0.65;
 const GEOZARR_LOADERS = [GeoZarrLoader];
@@ -112,7 +111,9 @@ export default function App(props: AppProps = {}) {
     return () => globalThis.clearTimeout(timeout);
   }, [loading, playing, timeIndex]);
 
+  const basemap = useMemo(() => createOpenFreeMapBasemap(BASEMAP_STYLE), []);
   const layers = [
+    basemap,
     new SourceLayer({
       id: 'nasa-power-geozarr',
       data: DATA_URL,
@@ -147,7 +148,7 @@ export default function App(props: AppProps = {}) {
         initialViewState={INITIAL_VIEW_STATE}
         layers={layers}
       >
-        <Map reuseMaps mapLib={maplibregl as never} mapStyle={MAP_STYLE} />
+        <OpenFreeMapAttribution style={BASEMAP_STYLE} />
       </DeckGL>
       {loading && !rasterState ? <LoadingSpinner /> : null}
       {!props.hideChrome ? (
@@ -410,7 +411,9 @@ function InfoPanel(props: {
         <div style={{display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 10}}>
           <Badge>{metadata.width} × {metadata.height}</Badge>
           <Badge>1° global grid</Badge>
-          <Badge>{metadata.crs}</Badge>
+          {metadata.crs && (
+            <Badge>{typeof metadata.crs === 'string' ? metadata.crs : metadata.crs.name}</Badge>
+          )}
           <Badge>CF/xarray</Badge>
         </div>
       ) : null}
