@@ -26,6 +26,7 @@ yarn workspace clustering-loaders-example build
 ```
 
 The dataset is generated locally with a fixed seed. The OpenFreeMap basemap requires network access;
-clustering and member selection do not fetch data. The app mounts Deck and MapLibre directly and
-uses deck.gl-community panels for its controls, without a React renderer. The website embeds this app at
+clustering and member selection do not fetch data. The app mounts Deck directly, draws the basemap
+with `BasemapLayer` from `@tangram.gl/basemap-layers`, and uses deck.gl-community panels for its
+controls, without a React renderer. The website embeds this app at
 `/examples/geospatial/clustering`.

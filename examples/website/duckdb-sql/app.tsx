@@ -10,8 +10,6 @@ import {DeckGL} from '@deck.gl/react/legacy'
 import {GeoJsonLayer} from '@deck.gl/layers'
 import {MapController} from '@deck.gl/core'
 import type {MapViewState} from '@deck.gl/core'
-import {Map} from 'react-map-gl/maplibre'
-import * as maplibregl from 'maplibre-gl'
 import {tableFromJSON} from 'apache-arrow'
 
 import type {Table} from 'apache-arrow'
@@ -21,8 +19,10 @@ import {compileSQLTableQuery} from '@loaders.gl/sql/query';
 import {DuckDBSQLDataSource} from '@loaders.gl/sql/duckdb';
 import type {SQLTableQuery} from '@loaders.gl/sql/query';
 import {createDeckFullscreenWidget, createDeckStatsWidget} from '../shared/create-deck-stats-widget'
+import {createOpenFreeMapBasemap, OpenFreeMapAttribution} from '../shared/openfreemap-basemap'
 
-maplibregl.setWorkerUrl(new URL('maplibre-gl/dist/maplibre-gl-worker.mjs', import.meta.url).toString());
+/** OpenFreeMap style for the basemap and attribution. */
+const BASEMAP_STYLE = 'deck-light'
 
 type QueryBackend = 'arrow' | 'duckdb'
 
@@ -114,8 +114,6 @@ CREATE TABLE sf_places (
   visitors INTEGER
 )`
 
-const MAP_STYLE = 'https://loaders.gl/mapstyle/deck-light.json'
-
 /** Render the portable Arrow and DuckDB table-query example. */
 export default function App() {
   const dataSourcePromiseRef = useRef<Promise<DuckDBSQLDataSource> | null>(null)
@@ -184,6 +182,7 @@ export default function App() {
     []
   )
 
+  const basemap = useMemo(() => createOpenFreeMapBasemap(BASEMAP_STYLE), [])
   const layer = useMemo(
     () =>
       new GeoJsonLayer({
@@ -293,7 +292,7 @@ export default function App() {
         <DeckGL
           initialViewState={INITIAL_VIEW_STATE}
           controller={{type: MapController}}
-          layers={[layer]}
+          layers={[basemap, layer]}
           widgets={widgets}
           getTooltip={({object}: {object?: Feature<Point>}) => {
             if (!object?.properties) {
@@ -308,7 +307,7 @@ export default function App() {
             }
           }}
         >
-          <Map reuseMaps mapLib={maplibregl as any} mapStyle={MAP_STYLE} />
+          <OpenFreeMapAttribution style={BASEMAP_STYLE} />
         </DeckGL>
       </div>
     </div>
