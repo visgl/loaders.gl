@@ -35,6 +35,21 @@
       "import": "./dist/kml/metadata-entry.js",
       "require": "./dist/kml/metadata-entry.cjs"
     },
+    "./topojson/parser": {
+      "types": "./dist/topojson/topojson-loader.d.ts",
+      "import": "./dist/topojson/topojson-loader.js",
+      "require": "./dist/topojson/topojson-loader.cjs"
+    },
+    "./topojson/bundled": {
+      "types": "./dist/topojson/bundled-entry.d.ts",
+      "import": "./dist/topojson/bundled-entry.js",
+      "require": "./dist/topojson/bundled-entry.cjs"
+    },
+    "./topojson": {
+      "types": "./dist/topojson/metadata-entry.d.ts",
+      "import": "./dist/topojson/metadata-entry.js",
+      "require": "./dist/topojson/metadata-entry.cjs"
+    },
     "./shapefile/parser": {
       "types": "./dist/shapefile/shapefile-loader.d.ts",
       "import": "./dist/shapefile/shapefile-loader.js",
@@ -312,6 +327,7 @@
     "WKT CRS",
     "WKB",
     "TWKB",
+    "TopoJSON",
     "fgb",
     "gpkg",
     "ADSB",

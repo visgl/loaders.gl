@@ -1,0 +1,5 @@
+# Attributions for TopoJSON test files
+
+- `topology.topojson`: written for loaders.gl from the rules of the [TopoJSON Format Specification](https://github.com/topojson/topojson-specification). It has no transform. Licence: MIT (loaders.gl).
+- `topology-quantized.topojson`: the same topology, quantized with the transform `scale: [0.5, 0.25]`, `translate: [-10, 20]` and delta-encoded arcs. The decoded coordinates are equal to the coordinates in `topology.topojson`. Licence: MIT (loaders.gl).
+- `world-atlas-countries-110m.topojson`: `countries-110m.json` from [world-atlas 2.0.2](https://cdn.jsdelivr.net/npm/world-atlas@2.0.2/countries-110m.json) (<https://github.com/topojson/world-atlas>), unchanged. Licence: ISC (Copyright 2013-2019 Michael Bostock). ISC permission notice: "Permission to use, copy, modify, and/or distribute this software for any purpose with or without fee is hereby granted, provided that the above copyright notice and this permission notice appear in all copies." The full text is in the [world-atlas 2.0.2 LICENSE](https://cdn.jsdelivr.net/npm/world-atlas@2.0.2/LICENSE) file. The source data is Natural Earth, which is in the public domain.
