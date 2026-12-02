@@ -16,6 +16,7 @@ const fallbackPaths: Readonly<Record<string, string>> = {
   dot: 'modules/graphs',
   graphml: 'modules/graphs',
   gexf: 'modules/graphs',
+  swmm: 'modules/graphs/formats/swmm',
   splat: 'modules/splats/formats/splats',
   ksplat: 'modules/splats/formats/splats',
   spz: 'modules/splats/formats/splats',
