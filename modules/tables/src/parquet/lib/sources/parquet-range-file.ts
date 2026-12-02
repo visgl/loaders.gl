@@ -6,6 +6,17 @@ import type {ReadableFile, Stat, HttpFileTelemetry} from '@loaders.gl/core/loade
 import {HttpFile, RangeRequestCache} from '@loaders.gl/core/loader-utils';
 import type {ParquetObjectVersion, ParquetRangeRequestOptions} from '../../parquet-source-types';
 
+/** Length of the Parquet magic header read when a file opens. */
+const PARQUET_HEADER_BYTES = 4;
+
+/**
+ * Bytes speculatively read from the end of a file when it opens. The value fits with the header in
+ * the 64 KiB range cache and covers the trailer and most small footers. Files smaller than twice
+ * this value are not prefetched.
+ */
+const PARQUET_TAIL_PREFETCH_BYTES = 32_768;
+
+/** Fetch signature used by the range file. */
 type FetchLike = (url: string, options?: RequestInit) => Promise<Response>;
 
 type ParquetRangeFileOptions = {
@@ -104,13 +115,31 @@ export class ParquetRangeFile implements ReadableFile {
     return {etag: identity?.etag, lastModified: identity?.lastModified};
   }
 
-  /** Pins the object identity with Core's one-byte probe. */
+  /**
+   * Pins the object identity with Core's one-byte probe, then reads the format header and, for
+   * files of at least 64 KiB, a 32 KiB tail concurrently.
+   *
+   * A Parquet file ends with the footer, a 4-byte footer length and the magic bytes (Apache
+   * Parquet format specification, "File Format"). Reading the tail speculatively lets the footer
+   * reader find the trailer, and a footer that fits in the tail, in the cache. This saves one or
+   * two sequential round trips per opened file on high-latency object stores.
+   */
   async open(signal?: AbortSignal): Promise<this> {
     this.assertOpen();
     try {
       await this.file.open(signal);
-      // Keep the format header cached for footer/schema readers as before.
-      this.cache.set(this.url, 0, await this.file.read(0, 4, signal));
+      // Small objects keep exact footer reads: the prefetch must stay a bounded part of the file.
+      const tailLength =
+        this.size >= 2 * PARQUET_TAIL_PREFETCH_BYTES ? PARQUET_TAIL_PREFETCH_BYTES : 0;
+      const tailOffset = this.size - tailLength;
+      const [header, tail] = await Promise.all([
+        this.file.read(0, PARQUET_HEADER_BYTES, signal),
+        tailLength > 0 ? this.file.read(tailOffset, tailLength, signal) : null
+      ]);
+      this.cache.set(this.url, 0, header);
+      if (tail) {
+        this.cache.set(this.url, tailOffset, tail);
+      }
       return this;
     } finally {
       this.reportTelemetry();

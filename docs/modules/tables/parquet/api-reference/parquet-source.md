@@ -43,7 +43,9 @@ import {ParquetLayoutGraphic} from '@site/src/components/docs/parquet-layout-gra
 `createDataSource()` with `ParquetLoader` creates a reusable `ParquetSource` for metadata, schema, and selective Arrow
 batch access without downloading an entire remote Parquet object. The source uses bounded HTTP byte
 ranges, decodes the footer once, and shares the resulting metadata and schema cache across calls and
-reads.
+reads. After the one-byte opening probe, the source reads the 4-byte header and, for files of at
+least 64 KiB, the last 32 KiB in parallel. The footer trailer, and a footer that fits in that tail,
+then need no further round trip.
 
 <ReferenceBoundary
   title="Parquet source details"

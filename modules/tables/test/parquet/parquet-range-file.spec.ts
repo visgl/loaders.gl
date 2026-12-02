@@ -59,7 +59,8 @@ test.each(['ETag', 'Last-Modified'])('Parquet hidden ranges avoid automatic pref
       const headers = new Headers(options?.headers);
       expect(headers.has('If-Match')).toBe(false);
       expect(headers.has('If-Unmodified-Since')).toBe(false);
-      if (options?.method === 'HEAD') return new Response(null, {headers: {'Content-Length': '32', [validator]: currentVersion}});
+      // The object is larger than the tail prefetch, so reads near the start use the network.
+      if (options?.method === 'HEAD') return new Response(null, {headers: {'Content-Length': '100000', [validator]: currentVersion}});
       const [, start, end] = /bytes=(\d+)-(\d+)/.exec(headers.get('Range')!)!;
       return new Response(new Uint8Array(Number(end) - Number(start) + 1), {status: 206, headers: {[validator]: currentVersion}});
     }

@@ -644,7 +644,8 @@ test('ParquetSource#prunes row groups and reports exact cumulative telemetry', a
   expect(telemetry.rangeRequestCount).toBe(requests.length);
   expect(telemetry.requestedBytes).toBe(downloadedBytes);
   expect(telemetry.downloadedBytes).toBe(downloadedBytes);
-  expect(telemetry.cacheHits).toBe(1);
+  // The header, trailer and footer reads all come from the opening prefetch.
+  expect(telemetry.cacheHits).toBe(3);
   expect(telemetry.rowGroupsRequested).toBe(3);
   expect(telemetry.rowGroupsPruned).toBe(1);
   expect(telemetry.rowGroupsDecoded).toBe(2);
@@ -732,6 +733,79 @@ test('ParquetLoader#abort and close cancel initialization', async () => {
   await expect(closeSource.getMetadata()).rejects.toThrow(/closed/i);
   });
 
+test('ParquetSource#getMetadata prefetches the header and tail of a large file concurrently', async () => {
+  const fixture = await createLargeFixture();
+  const requests: RangeRequestRecord[] = [];
+  const concurrency = {active: 0, maximum: 0};
+  const source = createRemoteSource(
+    createConcurrencyTrackingFetch(createRangeFetch(fixture, {requests}), concurrency)
+  );
+  try {
+    const metadata = await source.getMetadata();
+
+    expect(fixture.byteLength >= 65_536).toBe(true);
+    expect(metadata.rowGroupCount).toBe(2);
+    expect(metadata.rowCount).toBe(4);
+    // One identity probe, then the header and the 32 KiB tail in parallel. The footer is a cache hit.
+    expect(requests.map(request => [request.start, request.end])).toEqual([
+      [0, 0],
+      [0, 3],
+      [fixture.byteLength - 32_768, fixture.byteLength - 1]
+    ]);
+    expect(concurrency.maximum).toBe(2);
+    expect(source.getTelemetry().rangeRequestCount).toBe(3);
+    expect(source.getTelemetry().cacheHits).toBe(3);
+  } finally {
+    await source.close();
+  }
+});
+
+test('ParquetSource#getMetadata reads a footer larger than the tail prefetch', async () => {
+  const largeMetadataValue = 'm'.repeat(40_000);
+  const fixture = await createLargeFixture({large: largeMetadataValue});
+  const requests: RangeRequestRecord[] = [];
+  const source = createRemoteSource(createRangeFetch(fixture, {requests}));
+  try {
+    const schema = await source.getSchema();
+    const batches = await collectParquetBatches(source.read({columns: ['x']}));
+    const footerRequest = requests[3];
+
+    expect(schema.metadata.large).toBe(largeMetadataValue);
+    expect(batches.flatMap(batch => Array.from(batch.getChild('x')?.toArray() || []))).toEqual([
+      0, 1, 2, 3
+    ]);
+    expect(requests.slice(0, 3).map(request => [request.start, request.end])).toEqual([
+      [0, 0],
+      [0, 3],
+      [fixture.byteLength - 32_768, fixture.byteLength - 1]
+    ]);
+    expect(footerRequest.end).toBe(fixture.byteLength - 9);
+    expect(footerRequest.end - footerRequest.start + 1 > 40_000).toBe(true);
+  } finally {
+    await source.close();
+  }
+});
+
+test('ParquetSource#getMetadata keeps exact footer reads for a small file', async () => {
+  const fixture = await loadFixture();
+  const requests: RangeRequestRecord[] = [];
+  const source = createRemoteSource(createRangeFetch(fixture, {requests}));
+  try {
+    const metadata = await source.getMetadata();
+
+    expect(fixture.byteLength < 65_536).toBe(true);
+    expect(metadata.rowCount).toBe(8);
+    expect(requests.slice(0, 3).map(request => [request.start, request.end])).toEqual([
+      [0, 0],
+      [0, 3],
+      [fixture.byteLength - 8, fixture.byteLength - 1]
+    ]);
+    expect(requests).toHaveLength(4);
+  } finally {
+    await source.close();
+  }
+});
+
 test('ParquetRangeFile#close cancels oversized uncached reads', async () => {
   const fileByteLength = 100_000;
   let requestCount = 0;
@@ -742,11 +816,15 @@ test('ParquetRangeFile#close cancels oversized uncached reads', async () => {
   const file = new ParquetRangeFile(REMOTE_URL, {
     fetch: async (_url, options = {}) => {
       requestCount++;
-      if (requestCount <= 2) {
-        const length = requestCount === 1 ? 1 : 4;
-        return new Response(new Uint8Array(length), {
+      if (requestCount <= 3) {
+        // Opening reads the one-byte probe, the 4-byte header and the 32 KiB tail prefetch.
+        const {start, end} = parseRangeHeader(new Headers(options.headers).get('Range'));
+        return new Response(new Uint8Array(end - start + 1), {
           status: 206,
-          headers: {'Content-Range': `bytes 0-${length - 1}/${fileByteLength}`, ETag: '"fixture-v1"'}
+          headers: {
+            'Content-Range': `bytes ${start}-${end}/${fileByteLength}`,
+            ETag: '"fixture-v1"'
+          }
         });
       }
       markReadStarted();
@@ -800,6 +878,34 @@ async function createSelectiveFixture(): Promise<ArrayBuffer> {
     {parquet: {rowGroupSize: 2}}
   );
   return await selectiveFixturePromise;
+}
+
+/**
+ * Encodes a two-row-group fixture of more than 64 KiB. Its payload is pseudo-random, so
+ * compression cannot shrink the file below the tail-prefetch threshold.
+ */
+async function createLargeFixture(metadata: Record<string, string> = {}): Promise<ArrayBuffer> {
+  let state = 12_345;
+  const createPayload = (): string =>
+    Array.from({length: 32_768}, () => {
+      state = (state * 1_103_515_245 + 12_345) % 2_147_483_648;
+      return String.fromCharCode(33 + (state % 94));
+    }).join('');
+  return await encode(
+    {
+      shape: 'object-row-table',
+      schema: {
+        fields: [
+          {name: 'x', type: 'int32', nullable: false},
+          {name: 'payload', type: 'utf8', nullable: false}
+        ],
+        metadata
+      },
+      data: Array.from({length: 4}, (_, index) => ({x: index, payload: createPayload()}))
+    } satisfies ObjectRowTable,
+    ParquetWriter,
+    {parquet: {rowGroupSize: 2}}
+  );
 }
 
 /** Creates a direct worker job from one fixture row group for shared decoder tests. */
@@ -940,6 +1046,23 @@ function createRangeFetch(
         ETag: etag
       }
     });
+  };
+}
+
+/** Wraps a fetch, delays each response by one timer turn, and records the peak overlap. */
+function createConcurrencyTrackingFetch(
+  fetch: (url: string, options?: RequestInit) => Promise<Response>,
+  concurrency: {active: number; maximum: number}
+): (url: string, options?: RequestInit) => Promise<Response> {
+  return async (url, options) => {
+    concurrency.active++;
+    concurrency.maximum = Math.max(concurrency.maximum, concurrency.active);
+    try {
+      await new Promise(resolve => setTimeout(resolve, 5));
+      return await fetch(url, options);
+    } finally {
+      concurrency.active--;
+    }
   };
 }
 
