@@ -34,6 +34,17 @@ const PARQUET_SOURCE_WORKER_URL = new URL(
   import.meta.url
 ).toString();
 const MAX_RESULT_ROWS = 100_000;
+/**
+ * Row groups read at the same time. Each request to the FSQ host waits about 0.5-12 s for its
+ * first byte, so more parallel row groups keep one slow response from stalling the query.
+ */
+const ROW_GROUP_CONCURRENCY = 4;
+/**
+ * Range coalescing for the FSQ host. Selected column chunks are separated by unselected columns,
+ * so a 1 MiB gap joins one row group's chunks, and neighboring row groups, into few requests.
+ * Note that `rangeExpansionBytes` controls merging; `maxGapBytes` is only its alias.
+ */
+const FSQ_RANGE_REQUESTS = {batchDelayMs: 0, rangeExpansionBytes: 1_048_576};
 const INITIAL_VIEW_STATE: MapViewState = {
   longitude: -71.064,
   latitude: 42.357,
@@ -91,7 +102,7 @@ export default function App(props: AppProps = {}) {
       core: {worker: true},
       parquet: {preserveBinary: true, workerUrl: PARQUET_SOURCE_WORKER_URL},
       parquetDataset: {fileConcurrency: 2},
-      rangeRequests: {batchDelayMs: 0, maxGapBytes: 32_768, rangeExpansionBytes: 0}
+      rangeRequests: FSQ_RANGE_REQUESTS
     });
     activeSource.current = source;
     setLoading(true);
@@ -130,7 +141,7 @@ export default function App(props: AppProps = {}) {
         ],
         predicate: createBoundingBoxPredicate(bbox),
         batchSize: 12_500,
-        concurrency: 2,
+        concurrency: ROW_GROUP_CONCURRENCY,
         fileConcurrency: 2
       })) {
         if (generation !== queryGeneration.current) {
