@@ -166,6 +166,9 @@ async function parseWithLoader(
   validateWorkerVersion(loader);
 
   options = mergeOptions(loader.options, options);
+  if (!options.signal && context.signal) {
+    options = {...options, signal: context.signal};
+  }
 
   if (isResponse(data)) {
     // Serialize to support passing the response to web worker

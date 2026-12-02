@@ -59,6 +59,7 @@ export async function decodeMeshoptCompression(
     return;
   }
 
+  options.signal?.throwIfAborted();
   validateMeshoptCompressionExclusivity(gltfData.json);
 
   const iterator = new GLTFIterator(gltfData);
@@ -74,10 +75,11 @@ export async function decodeMeshoptCompression(
   const promises = bufferViews.map((bufferView, bufferViewIndex) =>
     selectedBufferViewIndices?.has(bufferViewIndex) === false
       ? Promise.resolve()
-      : decodeMeshoptBufferView(iterator, bufferView, extensionName)
+      : decodeMeshoptBufferView(iterator, bufferView, extensionName, options.signal)
   );
 
   await Promise.all(promises);
+  options.signal?.throwIfAborted();
 
   if (selectedBufferViewIndices) {
     for (const bufferViewIndex of selectedBufferViewIndices) {
@@ -145,6 +147,7 @@ export function validateMeshoptCompressionExclusivity(gltf: GLTF): void {
  * @param iterator Iterator containing parsed JSON and resolved buffers.
  * @param bufferView Parent buffer view that describes the decompressed destination range.
  * @param extensionName Exact meshopt extension identifier to process.
+ * @param signal - Cancels the pending decode.
  * @returns A promise that resolves when the buffer view has been decoded, or immediately when the
  * buffer view does not declare `extensionName`.
  * @throws If the compressed bitstream is malformed or incompatible with its declared mode,
@@ -153,8 +156,10 @@ export function validateMeshoptCompressionExclusivity(gltf: GLTF): void {
 async function decodeMeshoptBufferView(
   iterator: GLTFIterator,
   bufferView: GLTFBufferView,
-  extensionName: MeshoptCompressionExtensionName
+  extensionName: MeshoptCompressionExtensionName,
+  signal?: AbortSignal
 ): Promise<void> {
+  signal?.throwIfAborted();
   const meshoptExtension = iterator.getExtension<
     GLTF_KHR_meshopt_compression | GLTF_EXT_meshopt_compression
   >(bufferView, extensionName);
@@ -185,5 +190,5 @@ async function decodeMeshoptBufferView(
     bufferView.byteLength
   );
 
-  await meshoptDecodeGltfBuffer(target, count, byteStride, source, mode, filter);
+  await meshoptDecodeGltfBuffer(target, count, byteStride, source, mode, filter, signal);
 }

@@ -439,6 +439,12 @@ The promise resolves to the complete glTF result after the response and all requ
 have been processed. This option uses the streamed response body. Already-buffered input and
 other container versions use the ordinary parser.
 
+## Cancel a glTF load
+
+Pass `signal: controller.signal` to `load()` or `parse()`. Aborting the controller also
+cancels pending response reads and linked resource requests, including requests made by nested
+glTF assets. A cancelled load rejects with the abort reason.
+
 ## Interactivity graphs
 
 The loader preserves `KHR_interactivity` graph declarations. See the

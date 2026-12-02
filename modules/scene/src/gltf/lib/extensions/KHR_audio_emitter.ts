@@ -131,6 +131,8 @@ async function loadClip(
   const url = resolveUrl(audio.uri!, options, context);
   const response = await context.fetch(url);
   if (!response.ok) throw new Error(`${name}: failed to load audio ${url} (${response.status}).`);
+  const bytes = await response.arrayBuffer();
+  (options.signal ?? context?.signal)?.throwIfAborted();
   clip.url = url;
-  clip.data = new Uint8Array(await response.arrayBuffer());
+  clip.data = new Uint8Array(bytes);
 }

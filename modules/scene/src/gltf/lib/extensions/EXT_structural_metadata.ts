@@ -62,7 +62,9 @@ export async function decode(
         `EXT_structural_metadata: failed to load schemaUri ${schemaUrl} (${response.status})`
       );
     }
-    extension.schema = (await response.json()) as GLTF_EXT_structural_metadata_Schema;
+    const schema = (await response.json()) as GLTF_EXT_structural_metadata_Schema;
+    (options.signal ?? context?.signal)?.throwIfAborted();
+    extension.schema = schema;
   }
   decodeExtStructuralMetadata(iterator, options);
 }

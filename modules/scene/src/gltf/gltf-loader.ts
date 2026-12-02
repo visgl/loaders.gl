@@ -46,12 +46,16 @@ export async function parse(
   context
 ): Promise<GLTFWithBuffers> {
   // Apps can call the parse method directly, we so apply default options here
-  const mergedOptions = {...GLTFLoaderWithParser.options, ...options};
-  mergedOptions.gltf = {...GLTFLoaderWithParser.options.gltf, ...mergedOptions.gltf};
-
+  const load = prepareGLTFLoad(options, context);
   const byteOffset = options?.glb?.byteOffset || 0;
   const gltf = {};
-  return await parseGLTF(gltf as GLTFWithBuffers, arrayBuffer, byteOffset, mergedOptions, context);
+  return await parseGLTF(
+    gltf as GLTFWithBuffers,
+    arrayBuffer,
+    byteOffset,
+    load.options,
+    load.context
+  );
 }
 
 /** Uses progressive GLB loading for opted-in responses with a readable body. */
@@ -69,7 +73,40 @@ async function parseResponse(
   ) {
     return undefined;
   }
+  const load = prepareGLTFLoad(options, context);
+  return await parseGLTFResponse(response.body, load.options, load.context);
+}
+
+/** Shares one abort signal between response reads, child parses, and resource fetches. */
+function prepareGLTFLoad(
+  options: GLTFLoaderOptions,
+  context: LoaderContext
+): {options: GLTFLoaderOptions; context: LoaderContext} {
   const mergedOptions = {...GLTFLoaderWithParser.options, ...options};
   mergedOptions.gltf = {...GLTFLoaderWithParser.options.gltf, ...mergedOptions.gltf};
-  return await parseGLTFResponse(response.body, mergedOptions, context);
+  const fetchOptions = options.core?.fetch;
+  const signal =
+    options.signal ??
+    context?.signal ??
+    (fetchOptions && typeof fetchOptions === 'object'
+      ? (fetchOptions.signal ?? undefined)
+      : undefined);
+  if (!signal) {
+    return {options: mergedOptions, context};
+  }
+
+  signal.throwIfAborted();
+  return {
+    options: {...mergedOptions, signal},
+    context: context && {
+      ...context,
+      signal,
+      fetch: (resource, init) => {
+        const requestSignal =
+          init?.signal && init.signal !== signal ? AbortSignal.any([signal, init.signal]) : signal;
+        requestSignal.throwIfAborted();
+        return context.fetch(resource, {...init, signal: requestSignal});
+      }
+    }
+  };
 }

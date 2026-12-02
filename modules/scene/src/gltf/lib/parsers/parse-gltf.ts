@@ -52,7 +52,7 @@ export type ParseGLTFOptions = ParseGLBOptions & {
   /** Optional decoder for embedded SPZ2 Gaussian payloads; bytes are explicitly in LUF coordinates. */
   splatDecoder?: (
     data: ArrayBuffer,
-    options: {sourceCoordinateSystem: 'LUF'; targetCoordinateSystem?: string}
+    options: {sourceCoordinateSystem: 'LUF'; targetCoordinateSystem?: string; signal?: AbortSignal}
   ) => unknown | Promise<unknown>;
   excludeExtensions?: string[];
 };
@@ -98,7 +98,7 @@ export async function parseGLTFResponse(
   options: GLTFLoaderOptions,
   context: LoaderContext
 ): Promise<GLTFWithBuffers> {
-  const input = readResponseBytes(body, options.signal ?? context.signal);
+  const input = readResponseBytes(body, options.signal ?? context?.signal);
   const chunks: Uint8Array[] = [];
   let byteLength = 0;
   const prefix = new Uint8Array(8);
@@ -221,7 +221,7 @@ async function loadStreamingImages(
   for await (const batch of parseGLBBufferViewsInBatches(
     input,
     0,
-    options.signal ?? context.signal
+    options.signal ?? context?.signal
   )) {
     if (batch.numRows === 0) {
       const json = batch.schema.metadata.get(GLB_JSON_METADATA_KEY);
@@ -269,6 +269,8 @@ async function parseGLTFWithExternalAssets(
   externalAssetLoadState?: ExternalAssetLoadState,
   earlyImages?: Map<number, Promise<void>>
 ): Promise<GLTFWithBuffers> {
+  const signal = options.signal ?? context?.signal;
+  signal?.throwIfAborted();
   parseGLTFContainerSync(gltf, arrayBufferOrString, byteOffset, options, earlyImages !== undefined);
 
   const finishNormalization = normalizeGLTFV1WithDeferredBuffers(gltf, {
@@ -284,6 +286,7 @@ async function parseGLTFWithExternalAssets(
   if (options?.gltf?.loadBuffers && gltf.json.buffers) {
     await loadBuffers(gltf, options, context, options.gltf.loadBufferIndices);
   }
+  signal?.throwIfAborted();
   finishNormalization();
 
   if (options?.gltf?.loadFiles && gltf.json.files) {
@@ -300,8 +303,9 @@ async function parseGLTFWithExternalAssets(
     await loadImages(gltf, options, context, earlyImages);
   }
 
+  signal?.throwIfAborted();
   await decodeExtensions(gltf, options, context);
-
+  signal?.throwIfAborted();
   return gltf;
 }
 
@@ -545,8 +549,10 @@ async function loadExternalAsset(
     }
   }
 
+  const result = await parsedAsset;
+  (options.signal ?? context?.signal)?.throwIfAborted();
   gltf.externalAssets = gltf.externalAssets || [];
-  gltf.externalAssets[externalAssetIndex] = await parsedAsset;
+  gltf.externalAssets[externalAssetIndex] = result;
 }
 
 /** Create recursive loading state for an external-asset tree. */
@@ -615,6 +621,7 @@ async function loadFiles(
   options: GLTFLoaderOptions,
   context: LoaderContext
 ): Promise<void> {
+  (options.signal ?? context?.signal)?.throwIfAborted();
   const files = gltf.json.files || [];
   await Promise.all(
     files.map((_, fileIndex) => resolveGLTFFile(gltf, fileIndex, options, context))
@@ -630,7 +637,7 @@ async function loadBuffers(
   context: LoaderContext,
   configuredBufferIndices?: number[] | ((json: GLTF) => number[])
 ) {
-  // TODO
+  const signal = options.signal ?? context?.signal;
   const buffers = gltf.json.buffers || [];
   const selectedBufferIndices = configuredBufferIndices
     ? new Set(
@@ -640,6 +647,7 @@ async function loadBuffers(
       )
     : undefined;
   for (let i = 0; i < buffers.length; ++i) {
+    signal?.throwIfAborted();
     if (selectedBufferIndices && !selectedBufferIndices.has(i)) {
       continue;
     }
@@ -651,6 +659,7 @@ async function loadBuffers(
       const uri = resolveUrl(buffer.uri, options, context);
       const response = await context?.fetch?.(uri);
       const arrayBuffer = await response?.arrayBuffer?.();
+      signal?.throwIfAborted();
 
       gltf.buffers[i] = {
         arrayBuffer,
@@ -683,6 +692,7 @@ async function loadImages(
   context: LoaderContext,
   earlyImages?: Map<number, Promise<void>>
 ) {
+  (options.signal ?? context?.signal)?.throwIfAborted();
   const imageIndices = getReferencesImageIndices(gltf);
 
   const images = gltf.json.images || [];
@@ -725,6 +735,8 @@ async function loadImage(
   context: LoaderContext,
   embeddedImage?: Uint8Array
 ) {
+  const signal = options.signal ?? context?.signal;
+  signal?.throwIfAborted();
   let arrayBuffer = embeddedImage?.slice().buffer;
 
   if (!embeddedImage && image.uri && !image.hasOwnProperty('bufferView')) {
@@ -734,6 +746,7 @@ async function loadImage(
     const response = await fetch(uri);
 
     arrayBuffer = await response.arrayBuffer();
+    signal?.throwIfAborted();
     image.bufferView = {
       data: arrayBuffer
     };
@@ -766,6 +779,7 @@ async function loadImage(
       options,
       context
     )) as TextureLevel[];
+    signal?.throwIfAborted();
     assert(levels.length > 0, 'MSFT_texture_dds parser returned no texture levels');
     gltf.images = gltf.images || [];
     gltf.images[index] = {
@@ -786,6 +800,7 @@ async function loadImage(
     context
   )) as ImageType | TextureLevel[][];
 
+  signal?.throwIfAborted();
   if (parsedImage && parsedImage[0]) {
     parsedImage = {
       compressed: true,

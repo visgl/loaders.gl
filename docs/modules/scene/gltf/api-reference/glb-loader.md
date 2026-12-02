@@ -103,6 +103,9 @@ batch supplies the manifest as soon as it arrives, followed by rows for complete
 views. Views can arrive out of index order. Views completed by the same input slice can share a
 batch. Use the manifest to resolve URI-backed resources.
 
+Pass `signal: controller.signal` to cancel an outstanding response or batch read. A
+cancelled read rejects with the abort reason and releases its stream.
+
 ## Read a local GLB on demand
 
 `GLBSource` accepts a local `Blob` or an existing seekable `ReadableFile`. Opening reads each

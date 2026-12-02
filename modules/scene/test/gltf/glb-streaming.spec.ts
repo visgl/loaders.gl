@@ -4,7 +4,7 @@
 
 import {RecordBatch, Table} from 'apache-arrow';
 import {expect, test, vi} from 'vitest';
-import {load, loadInBatches, parseInBatches, parseSync} from '@loaders.gl/core';
+import {load, loadInBatches, parse, parseInBatches, parseSync} from '@loaders.gl/core';
 import {
   GLB_JSON_METADATA_KEY,
   getGLBJSONBytes,
@@ -417,4 +417,38 @@ test('GLBWriter emits GLB v3 data readable by both the Arrow loader and the seek
   expect(await readChunk(iterator)).toMatchObject({index: 1, length: 9, data: custom});
   expect(await readChunk(iterator)).toMatchObject({index: 2, length: 5, data: binary});
   expect((await iterator.next()).done).toBe(true);
+});
+
+test.each(['atomic', 'batches'])('GLBLoader aborts a stalled %s response read', async mode => {
+  let startRead!: () => void;
+  const reading = new Promise<void>(resolve => {
+    startRead = resolve;
+  });
+  const cancel = vi.fn();
+  const body = new ReadableStream<Uint8Array>({pull: startRead, cancel}, {highWaterMark: 0});
+  const response = new Response(body, {headers: {'content-type': 'model/gltf-binary'}});
+  const controller = new AbortController();
+  const options = {signal: controller.signal};
+  const pending =
+    mode === 'atomic'
+      ? parse(response, GLBLoader, options)
+      : parseInBatches(response, GLBLoader, options).then(batches =>
+          batches[Symbol.asyncIterator]().next()
+        );
+  void pending.catch(() => {});
+  await reading;
+
+  const reason = new Error('GLB selection changed');
+  controller.abort(reason);
+  await expect(pending).rejects.toBe(reason);
+  expect(cancel).toHaveBeenCalledOnce();
+  expect(cancel.mock.calls[0]?.[0]).toBe(reason);
+  expect(body.locked).toBe(false);
+});
+
+test('GLBLoader rejects an aborted synchronous parse before reading the file', () => {
+  const reason = new Error('GLB selection changed');
+  expect(() =>
+    parseSync(new ArrayBuffer(0), GLBLoaderWithParser, {signal: AbortSignal.abort(reason)})
+  ).toThrow(reason);
 });

@@ -93,3 +93,61 @@ test('GLTFLoader falls back to normal parsing for a JSON response', async () => 
   const gltf = await parse(response, GLTFLoader, {gltf: {streamGLB: true}});
   expect(gltf.json).toEqual(manifest);
 });
+
+test.each([
+  {
+    resource: 'geometry.bin',
+    manifest: {asset: {version: '2.0'}, buffers: [{uri: 'geometry.bin', byteLength: 4}]}
+  },
+  {
+    resource: 'texture.png',
+    manifest: {asset: {version: '2.0'}, images: [{uri: 'texture.png'}], textures: [{source: 0}]}
+  },
+  {
+    resource: 'child-texture.png',
+    manifest: {
+      asset: {version: '2.1'},
+      files: [{uri: 'child.gltf', mimeType: 'model/gltf+json'}],
+      externalAssets: [{file: 0}],
+      nodes: [{externalAsset: 0}]
+    },
+    child: {
+      asset: {version: '2.0'},
+      images: [{uri: 'child-texture.png'}],
+      textures: [{source: 0}]
+    }
+  }
+])('GLTFLoader aborts the pending $resource subload', async ({resource, manifest, child}) => {
+  let reportPending!: (signal: AbortSignal) => void;
+  const subload = new Promise<AbortSignal>(resolve => {
+    reportPending = resolve;
+  });
+  const fetch = vi.fn(async (url: string, init?: RequestInit) => {
+    if (url.endsWith('model.gltf') || url.endsWith('child.gltf')) {
+      return new Response(JSON.stringify(url.endsWith('model.gltf') ? manifest : child), {
+        headers: {'content-type': 'model/gltf+json'}
+      });
+    }
+    expect(url).toBe(`https://example.invalid/${resource}`);
+    const signal = init?.signal!;
+    expect(signal).toBeInstanceOf(AbortSignal);
+    const blocked = new Promise<Response>((_, reject) => {
+      signal.addEventListener('abort', () => reject(signal.reason), {once: true});
+    });
+    reportPending(signal);
+    return await blocked;
+  });
+  const controller = new AbortController();
+  const pending = load('https://example.invalid/model.gltf', GLTFLoader, {
+    core: {fetch},
+    gltf: {loadExternalAssets: Boolean(child)},
+    signal: controller.signal
+  });
+  void pending.catch(() => {});
+
+  const signal = await subload;
+  const reason = new Error('glTF example switched');
+  controller.abort(reason);
+  await expect(pending).rejects.toBe(reason);
+  expect(signal.reason).toBe(reason);
+});

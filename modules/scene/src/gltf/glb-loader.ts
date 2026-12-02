@@ -26,12 +26,21 @@ export const GLBLoaderWithParser = {
 } as const satisfies LoaderWithParser<GLBLoaderData, GLBLoaderBatch, GLBLoaderOptions>;
 
 /** Parses an atomic GLB result asynchronously. */
-async function parse(arrayBuffer: ArrayBuffer, options?: GLBLoaderOptions): Promise<GLBLoaderData> {
-  return parseSync(arrayBuffer, options);
+async function parse(
+  arrayBuffer: ArrayBuffer,
+  options?: GLBLoaderOptions,
+  context?: LoaderContext
+): Promise<GLBLoaderData> {
+  return parseSync(arrayBuffer, options, context);
 }
 
 /** Returns a raw chunk table or an embedded bufferView table. */
-function parseSync(arrayBuffer: ArrayBuffer, options?: GLBLoaderOptions): GLBLoaderData {
+function parseSync(
+  arrayBuffer: ArrayBuffer,
+  options?: GLBLoaderOptions,
+  context?: LoaderContext
+): GLBLoaderData {
+  (options?.signal ?? context?.signal)?.throwIfAborted();
   const config = options?.glb;
   const byteOffset = config?.byteOffset ?? 0;
   if (config?.layout !== 'buffer-views') {
