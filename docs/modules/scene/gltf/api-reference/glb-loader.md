@@ -71,6 +71,44 @@ import {GLBLoader} from '@loaders.gl/scene/gltf';
 const gltf = await load(url, GLBLoader);
 ```
 
+## Stream GLB v2 chunks
+
+Use `loadInBatches` or `parseInBatches` with `glb.streamChunks: true` to receive Arrow
+`RecordBatch` objects as bytes arrive.
+
+```typescript
+import {loadInBatches} from '@loaders.gl/core';
+import {GLBLoader, type GLBChunkBatch} from '@loaders.gl/scene/glb';
+
+const batches = await loadInBatches(url, GLBLoader, {glb: {streamChunks: true}});
+for await (const batch of batches) {
+  const chunk = batch as GLBChunkBatch;
+  const chunkType = chunk.getChild('chunkType')!.get(0);
+  const bytes = chunk.getChild('chunkData')!.get(0)!;
+  if (chunkType === 0x4e4f534a) {
+    const json = JSON.parse(new TextDecoder().decode(bytes));
+    // Start requests for resources referenced by URI while reading more batches.
+  }
+}
+```
+
+Each batch contains one row. The first row holds the complete, padded JSON payload. Later rows
+hold up to 64 KiB of payload, in file order, including bytes from unrecognized chunk types.
+
+| Column | Arrow type | Meaning |
+| --- | --- | --- |
+| `chunkType` | `Uint32` | GLB chunk type. JSON is `0x4e4f534a` and BIN is `0x004e4942`. |
+| `chunkIndex` | `Uint32` | Zero-based chunk index within the container. |
+| `chunkOffset` | `Uint32` | Offset of this slice relative to its chunk payload. |
+| `chunkByteLength` | `Uint32` | Total length of the chunk payload, including padding. |
+| `chunkData` | `Binary` | Bytes in this slice. |
+
+A consumer that reads the JSON's `buffers` and `bufferViews` can assemble embedded views from
+BIN slices. A view is ready when all bytes in its `byteOffset` and `byteLength` range have
+arrived. In GLB v2, the embedded BIN payload backs buffer zero when that buffer has no URI.
+Each batch can be consumed immediately. Continue iterating through the declared end of the
+container to detect a truncated stream.
+
 ## Options
 
 | Option                    | Type    | Default | Description                                                  |
