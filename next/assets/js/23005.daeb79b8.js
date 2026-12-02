@@ -1,1 +1,0 @@
-"use strict";(self.webpackChunkproject_website=self.webpackChunkproject_website||[]).push([["23005"],{38696(e,r,t){t.d(r,{queryArrowTable:()=>s});var c=t(82168),n=t(59850);function s(e,r){return(0,n.MD)(e,r,c.MD)}},17959(e,r,t){t.d(r,{g:()=>c});function c(e,r){if(e)try{e.error(r instanceof Error?r.message:String(r),r)()}catch{}}}}]);

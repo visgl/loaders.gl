@@ -88,7 +88,7 @@ The normalizer uses `normalizeCRSIdentifier` from `@math.gl/geospatial/crs`. It 
 
 `getServiceCRSAxisOrder` returns the authority axis order of a CRS on the service wire. WMS 1.3.0 `BBOX`, WMTS `TopLeftCorner`, WFS 1.1.0/2.0.0 `BBOX`, the OGC API Features `bbox` for a `bbox-crs`, and an OGC TileMatrixSet `pointOfOrigin` without `orderedAxes` use this order. Decoded response geometry is not swapped. For example, WFS GML coordinates keep the order of the response.
 
-* `yx` for a small built-in table of EPSG CRSs. The table has EPSG geographic 2D CRSs (latitude first), for example EPSG:4326, EPSG:4258, EPSG:4269 and EPSG:4283. It also has projected CRSs with northing first: EPSG:2180, EPSG:2193, EPSG:3006, EPSG:3034, EPSG:3035 and EPSG:31466-31469. The source of each entry is its EPSG registry record.
+* `yx` for the EPSG CRSs in the math.gl authority axis-order table, plus the Polish CS2000 zones. The table includes EPSG geographic 2D CRSs (latitude first), for example EPSG:4326, EPSG:4258, EPSG:4269 and EPSG:4283. It also has projected CRSs with northing first, for example EPSG:2176–2179, EPSG:2180, EPSG:2193, EPSG:3006, EPSG:3034, EPSG:3035 and EPSG:31466-31469. The source of each entry is its EPSG registry record.
 * A versioned EPSG identifier, such as `urn:ogc:def:crs:EPSG:6.3:4326`, uses the order and the unit of its code.
 * `xy` for all CRS84 forms, all other EPSG codes, other authorities, and the legacy `http://www.opengis.net/gml/srs/epsg.xml#4326` form (longitude first by convention).
 
@@ -104,7 +104,7 @@ getServiceCRSAxisOrder('urn:ogc:def:crs:OGC:1.3:CRS84'); // 'xy'
 getServiceCRSAxisOrder('EPSG:4326', {axisOrder: 'xy'}); // 'xy'
 ```
 
-The table is not complete. If a service uses a CRS that is not in the table, set the `axisOrder` option of the source: `wms.axisOrder`, `wmts.axisOrder`, `wfs.axisOrder` or `'ogc-api'.axisOrder`. For OGC API Features, the override applies only when the request includes `bbox-crs`. For OGC API Tiles, it also overrides the declared `orderedAxes`. `convertOGCTileMatrixSetToTileGrid` takes the same `axisOrder` option. A later math.gl authority axis-order query will replace the built-in table.
+The table is not complete. If a service uses a CRS that is not in the table, set the `axisOrder` option of the source: `wms.axisOrder`, `wmts.axisOrder`, `wfs.axisOrder` or `'ogc-api'.axisOrder`. For OGC API Features, the override applies only when the request includes `bbox-crs`. For OGC API Tiles, it also overrides the declared `orderedAxes`. `convertOGCTileMatrixSetToTileGrid` takes the same `axisOrder` option.
 
 Built-in units: all CRS84 forms and the geographic CRSs of the table use degrees. Web Mercator uses meters. The projected CRSs of the table have no built-in unit: set `metersPerUnit`.
 
