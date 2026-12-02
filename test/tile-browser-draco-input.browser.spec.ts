@@ -1,3 +1,4 @@
+import {readGLBForTest} from 'test/common/glb';
 import {getMeshAttributes} from '../modules/scene/test/gltf/utils/get-mesh-attributes';
 import {afterAll, beforeAll, expect, test} from 'vitest';
 import {fetchFile, getLoaderOptions, parse, setLoaderOptions} from '@loaders.gl/core';
@@ -237,7 +238,7 @@ test.each([
 
 test('invalid Draco data fails before archive packaging', async () => {
   const data = triangle.slice(0);
-  const container = await parse(data, GLBLoader);
+  const container = readGLBForTest(await parse(data, GLBLoader));
   const view = container.json.bufferViews[0];
   new Uint8Array(data, container.binChunks[0].byteOffset + view.byteOffset, 5).fill(0);
   const {inspection, fetcher, controller} = await inspectInput(data);

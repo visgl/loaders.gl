@@ -3,42 +3,27 @@
 // Copyright (c) vis.gl contributors
 
 import type {Loader, StrictLoaderOptions} from '@loaders.gl/core/loader-utils';
-import type {GLB} from './lib/types/glb-types';
-import type {GLBBufferViewBatch} from './lib/parsers/parse-glb-buffer-views';
-import type {GLBChunkBatch} from './lib/parsers/parse-glb-in-batches';
+import type {GLBBufferViewBatch, GLBBufferViewTable} from './lib/parsers/parse-glb-buffer-views';
+import type {GLBChunkBatch, GLBChunkTable} from './lib/parsers/parse-glb-in-batches';
 import type {ParseGLBOptions} from './lib/parsers/parse-glb';
 import {VERSION} from './lib/utils/version';
 import {GLBFormat} from './gltf-format';
 
-/** The legacy single-batch result of a whole-file GLB parse. */
-export type GLBWholeFileBatch = {
-  /** Whole-file results use the generic batch shape. */
-  shape: 'unknown';
-  /** The wrapper contains parsed data. */
-  batchType: 'data';
-  /** Parsed GLB container. */
-  data: GLB;
-  /** Number of containers in the batch. */
-  length: 1;
-  /** GLB media type. */
-  mimeType: 'model/gltf-binary';
-};
+/** Atomic Arrow result, selected by glb.layout. */
+export type GLBLoaderData = GLBChunkTable | GLBBufferViewTable;
 
-/** Result of the GLB batch API, selected by the streaming options. */
-export type GLBLoaderBatch = GLBChunkBatch | GLBBufferViewBatch | GLBWholeFileBatch;
+/** Streaming Arrow result, selected by glb.layout. */
+export type GLBLoaderBatch = GLBChunkBatch | GLBBufferViewBatch;
 
 /** GLB loader options */
 export type GLBLoaderOptions = StrictLoaderOptions & {
-  glb?: {
-    /** GLB Parser Options */
-    glb?: ParseGLBOptions;
+  glb?: ParseGLBOptions & {
     /** GLB specific: byteOffset to start parsing from */
     byteOffset?: number;
-    strict?: boolean;
-    /** Yield Arrow payload slices from a GLB v2 stream. @default false */
-    streamChunks?: boolean;
-    /** Yield JSON then complete embedded bufferViews. Takes priority over streamChunks. @default false */
-    streamBufferViews?: boolean;
+    /** GLBLoader returns native Arrow. @default 'arrow' */
+    shape?: 'arrow';
+    /** Selects raw chunks or complete embedded GLB v2 bufferViews. @default 'chunks' */
+    layout?: 'chunks' | 'buffer-views';
   };
 };
 
@@ -50,7 +35,8 @@ async function preload() {
 
 /** Metadata-only GLB loader for the binary glTF container format. */
 export const GLBLoader = {
-  dataType: null as unknown as GLB,
+  dataType: null as unknown as GLBLoaderData,
+  defaultShape: 'arrow',
   batchType: null as unknown as GLBLoaderBatch,
   ...GLBFormat,
   version: VERSION,
@@ -58,8 +44,8 @@ export const GLBLoader = {
   options: {
     glb: {
       strict: false, // Enables deprecated XVIZ support (illegal CHUNK formats)
-      streamChunks: false,
-      streamBufferViews: false
+      shape: 'arrow',
+      layout: 'chunks'
     }
   }
-} as const satisfies Loader<GLB, GLBLoaderBatch, GLBLoaderOptions>;
+} as const satisfies Loader<GLBLoaderData, GLBLoaderBatch, GLBLoaderOptions>;

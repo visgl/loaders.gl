@@ -26,14 +26,19 @@ const GLB_V1_V2_FILE_HEADER_SIZE = 12;
 const GLB_V3_FILE_HEADER_SIZE = 16;
 const GLB_V1_V2_CHUNK_HEADER_SIZE = 8;
 const GLB_V3_CHUNK_HEADER_SIZE = 16;
-const GLB_CHUNK_TYPE_JSON = 0x4e4f534a;
-const GLB_CHUNK_TYPE_BIN = 0x004e4942;
+/** Standard JSON chunk type. */
+export const GLB_CHUNK_TYPE_JSON = 0x4e4f534a;
+/** Standard BIN chunk type. */
+export const GLB_CHUNK_TYPE_BIN = 0x004e4942;
 const GLB_V1_CONTENT_FORMAT_JSON = 0x0;
 
 /** @deprecated - Backward compatibility for old xviz files */
 const GLB_CHUNK_TYPE_JSON_XVIZ_DEPRECATED = 0;
 /** @deprecated - Backward compatibility for old xviz files */
 const GLB_CHUNK_TYPE_BIX_XVIZ_DEPRECATED = 1;
+
+/** Observes a chunk payload without decoding its JSON. */
+export type GLBChunkVisitor = (type: number, index: number, bytes: Uint8Array) => void;
 
 function getMagicString(dataView, byteOffset = 0) {
   return `\
@@ -62,13 +67,15 @@ export function isGLB(
  * @param arrayBuffer - Input data
  * @param byteOffset - Offset into arrayBuffer to start parsing from (for "embedded" GLBs, e.g. in 3D tiles)
  * @param options
+ * @param visitChunk - When supplied, receives raw payloads and disables JSON decoding.
  * @returns
  */
 export function parseGLBSync(
   glb: GLB,
   arrayBuffer: ArrayBuffer,
   byteOffset: number = 0,
-  options: ParseGLBOptions = {}
+  options: ParseGLBOptions = {},
+  visitChunk?: GLBChunkVisitor
 ) {
   // Check that GLB Header starts with the magic number
   const dataView = new DataView(arrayBuffer);
@@ -99,11 +106,17 @@ export function parseGLBSync(
 
   switch (glb.version) {
     case 1:
-      return parseGLBV1(glb, dataView, byteOffset + GLB_V1_V2_FILE_HEADER_SIZE);
+      return parseGLBV1(glb, dataView, byteOffset + GLB_V1_V2_FILE_HEADER_SIZE, visitChunk);
     case 2:
-      return parseGLBV2(glb, dataView, byteOffset + GLB_V1_V2_FILE_HEADER_SIZE, options);
+      return parseGLBV2(
+        glb,
+        dataView,
+        byteOffset + GLB_V1_V2_FILE_HEADER_SIZE,
+        options,
+        visitChunk
+      );
     case 3:
-      return parseGLBV3(glb, dataView, byteOffset + GLB_V3_FILE_HEADER_SIZE, options);
+      return parseGLBV3(glb, dataView, byteOffset + GLB_V3_FILE_HEADER_SIZE, options, visitChunk);
     default:
       throw new Error(`Invalid GLB version ${glb.version}. Only supports versions 1, 2 and 3.`);
   }
@@ -116,7 +129,12 @@ export function parseGLBSync(
  * @param byteOffset - Offset of first byte of GLB data in the data view
  * @returns Number of bytes parsed (there could be additional non-GLB data after the GLB)
  */
-function parseGLBV1(glb: GLB, dataView: DataView, byteOffset: number): number {
+function parseGLBV1(
+  glb: GLB,
+  dataView: DataView,
+  byteOffset: number,
+  visitChunk?: GLBChunkVisitor
+): number {
   // Sanity: ensure file is big enough to hold at least the headers
   assert(glb.header.byteLength > GLB_V1_V2_FILE_HEADER_SIZE + GLB_V1_V2_CHUNK_HEADER_SIZE);
   const fileEndByteOffset = glb.header.byteOffset + glb.header.byteLength;
@@ -134,11 +152,17 @@ function parseGLBV1(glb: GLB, dataView: DataView, byteOffset: number): number {
     throw new Error('GLB JSON content extends beyond the declared file length.');
   }
 
-  parseJSONChunk(glb, dataView, byteOffset, contentLength, 0);
+  visitChunk?.(GLB_CHUNK_TYPE_JSON, 0, new Uint8Array(dataView.buffer, byteOffset, contentLength));
+  parseJSONChunk(glb, dataView, byteOffset, contentLength, 0, !visitChunk);
   // No need to call the function padToBytes() from parseJSONChunk()
   byteOffset += contentLength;
   const bodyByteLength = fileEndByteOffset - byteOffset;
   if (bodyByteLength > 0) {
+    visitChunk?.(
+      GLB_CHUNK_TYPE_BIN,
+      1,
+      new Uint8Array(dataView.buffer, byteOffset, bodyByteLength)
+    );
     parseBINChunk(glb, dataView, byteOffset, bodyByteLength, 1);
   }
 
@@ -156,12 +180,13 @@ function parseGLBV2(
   glb: GLB,
   dataView: DataView,
   byteOffset: number,
-  options: ParseGLBOptions
+  options: ParseGLBOptions,
+  visitChunk?: GLBChunkVisitor
 ): number {
   // Sanity: ensure file is big enough to hold at least the first chunk header
   assert(glb.header.byteLength > GLB_V1_V2_FILE_HEADER_SIZE + GLB_V1_V2_CHUNK_HEADER_SIZE);
 
-  parseGLBChunksSync(glb, dataView, byteOffset, GLB_V1_V2_CHUNK_HEADER_SIZE, options);
+  parseGLBChunksSync(glb, dataView, byteOffset, GLB_V1_V2_CHUNK_HEADER_SIZE, options, visitChunk);
 
   return glb.header.byteOffset + glb.header.byteLength;
 }
@@ -171,11 +196,12 @@ function parseGLBV3(
   glb: GLB,
   dataView: DataView,
   byteOffset: number,
-  options: ParseGLBOptions
+  options: ParseGLBOptions,
+  visitChunk?: GLBChunkVisitor
 ): number {
   assert(glb.header.byteLength >= GLB_V3_FILE_HEADER_SIZE + GLB_V3_CHUNK_HEADER_SIZE);
 
-  parseGLBChunksSync(glb, dataView, byteOffset, GLB_V3_CHUNK_HEADER_SIZE, options);
+  parseGLBChunksSync(glb, dataView, byteOffset, GLB_V3_CHUNK_HEADER_SIZE, options, visitChunk);
 
   return glb.header.byteOffset + glb.header.byteLength;
 }
@@ -186,7 +212,8 @@ function parseGLBChunksSync(
   dataView: DataView,
   byteOffset: number,
   chunkHeaderSize: number,
-  options: ParseGLBOptions
+  options: ParseGLBOptions,
+  visitChunk?: GLBChunkVisitor
 ) {
   const fileEndByteOffset = glb.header.byteOffset + glb.header.byteLength;
   assert(fileEndByteOffset <= dataView.byteLength);
@@ -210,12 +237,20 @@ function parseGLBChunksSync(
       throw new Error('GLB chunk extends beyond the declared file length.');
     }
 
+    const chunkType =
+      !options.strict && chunkFormat === GLB_CHUNK_TYPE_JSON_XVIZ_DEPRECATED
+        ? GLB_CHUNK_TYPE_JSON
+        : !options.strict && chunkFormat === GLB_CHUNK_TYPE_BIX_XVIZ_DEPRECATED
+          ? GLB_CHUNK_TYPE_BIN
+          : chunkFormat;
+    visitChunk?.(chunkType, chunkIndex, new Uint8Array(dataView.buffer, byteOffset, chunkLength));
+
     // Per spec we must iterate over chunks, ignoring all except JSON and BIN
     switch (chunkFormat) {
       case GLB_CHUNK_TYPE_JSON:
         // GLB v3 defines the first JSON chunk as the glTF JSON chunk.
         if (glb.version !== 3 || glb.jsonChunkIndex === -1) {
-          parseJSONChunk(glb, dataView, byteOffset, chunkLength, chunkIndex);
+          parseJSONChunk(glb, dataView, byteOffset, chunkLength, chunkIndex, !visitChunk);
         }
         break;
       case GLB_CHUNK_TYPE_BIN:
@@ -225,7 +260,7 @@ function parseGLBChunksSync(
       // Backward compatibility for very old xviz files
       case GLB_CHUNK_TYPE_JSON_XVIZ_DEPRECATED:
         if (!options.strict) {
-          parseJSONChunk(glb, dataView, byteOffset, chunkLength, chunkIndex);
+          parseJSONChunk(glb, dataView, byteOffset, chunkLength, chunkIndex, !visitChunk);
         }
         break;
       case GLB_CHUNK_TYPE_BIX_XVIZ_DEPRECATED:
@@ -253,8 +288,13 @@ function parseJSONChunk(
   dataView: DataView,
   byteOffset: number,
   chunkLength: number,
-  chunkIndex: number
+  chunkIndex: number,
+  decode: boolean
 ) {
+  glb.jsonChunkIndex = chunkIndex;
+  if (!decode) {
+    return;
+  }
   // 1. Create a "view" of the binary encoded JSON data inside the GLB
   const jsonChunk = new Uint8Array(dataView.buffer, byteOffset, chunkLength);
 
@@ -264,9 +304,6 @@ function parseJSONChunk(
 
   // 3. Parse the JSON text into a JavaScript data structure
   glb.json = JSON.parse(jsonText);
-  glb.jsonChunkIndex = chunkIndex;
-
-  return padToFourBytes(chunkLength);
 }
 
 /** Parse a GLB BIN chunk */

@@ -407,7 +407,7 @@ References inside these arrays remain numeric. Resource decoding may replace com
   // Length and indices of this array will match `json.buffers`
   images: Array<ImageBitmap | object>,
 
-  // GLBLoader output, if this was a GLB encoded glTF
+  // Container details, if this was a GLB encoded glTF
   _glb?: Object
 }
 ```
@@ -424,7 +424,7 @@ legacy fallback rules.
 | `buffers[\*].arrayBuffer` | `ArrayBuffer` | `null`  | The binary chunk                                                 |
 | `buffers[\*].byteOffset`  | `Number`      | `null`  | offset of buffer (embedded in larger binary block)               |
 | `buffers[\*].byteLength`  | `ArrayBuffer` | `null`  | length of buffer (embedded in larger binary block)               |
-| `_glb`?                   | `Object`      | N/A     | The output of the GLBLoader if the parsed file was GLB formatted |
+| `_glb`?                   | `Object`      | N/A     | Container details if the parsed file was GLB formatted |
 
 ## Interactivity graphs
 

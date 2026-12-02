@@ -12,7 +12,7 @@ import {DocOrientation, ReferenceBoundary} from '@site/src/components/docs/desig
   format="glb"
   eyebrow="GLB loader"
   title="Open the binary envelope around a glTF asset."
-  description="`GLBLoader` parses the GLB container and returns its JSON and binary chunks. Use `GLTFLoader` when the goal is a complete glTF scenegraph; use this lower-level loader when the envelope itself is the data you need."
+  description="`GLBLoader` parses the GLB container and returns raw JSON and binary chunk bytes as Arrow. Use `GLTFLoader` when the goal is a complete glTF scenegraph; use this lower-level loader when the envelope itself is the data you need."
   tone="blue"
   meta={['GLB v1 and v2', 'JSON and BIN chunks', 'Binary envelope']}
   links={[
@@ -30,8 +30,8 @@ import {DocOrientation, ReferenceBoundary} from '@site/src/components/docs/desig
   items={[
     {label: 'Input', value: '`.glb` binary data'},
     {label: 'Envelope', value: 'Header, version, and chunk lengths'},
-    {label: 'JSON', value: 'Parsed glTF or application JSON'},
-    {label: 'Binary', value: 'One or more ArrayBuffer chunks'}
+    {label: 'JSON', value: 'Raw UTF-8 payload'},
+    {label: 'Binary', value: 'Arrow Binary chunk rows'}
   ]}
 />
 
@@ -52,146 +52,72 @@ The `GLBLoader` parses a GLB binary "envelope" extracting the embedded JSON and 
 
 | Input | Output | APIs |
 | --- | --- | --- |
-| `.glb` binary data | Header metadata, parsed JSON, and one or more binary chunks | `load`, `parse`, `parseSync` |
+| `.glb` binary data | Arrow table or record batches | `load`, `parse`, `parseSync`, `loadInBatches`, `parseInBatches` |
 
 The loader reads GLB v1 and v2 files, plus the draft GLB v3 chunk layout. GLB v1 is returned in
 the standard `GLB` shape with `version: 1`; it is not silently presented as a v2 file.
 
-## Usage
+## Load raw chunks
 
-<ReferenceBoundary
-  title="Container and data-shape details"
-  description="The reference below covers supported GLB versions, options, parsed output fields, chunk offsets, and the distinction from GLTFLoader."
-  tone="blue"
-/>
+`load`, `parse`, and `parseSync` return an Arrow table. The default `glb.layout: 'chunks'`
+exposes each raw payload as Arrow Binary. Decode the main JSON only when your application needs it.
 
 ```typescript
 import {load} from '@loaders.gl/core';
-import {GLBLoader} from '@loaders.gl/scene/gltf';
-const gltf = await load(url, GLBLoader);
+import {getGLBJSONBytes, GLBLoader} from '@loaders.gl/scene/glb';
+
+const table = await load(url, GLBLoader);
+const bytes = getGLBJSONBytes(table);
+const json = bytes ? JSON.parse(new TextDecoder().decode(bytes)) : undefined;
 ```
 
-## Stream GLB v2 chunks
-
-Use `loadInBatches` or `parseInBatches` with `glb.streamChunks: true` to receive Arrow
-`RecordBatch` objects as bytes arrive.
-
-```typescript
-import {loadInBatches} from '@loaders.gl/core';
-import {GLBLoader, type GLBChunkBatch} from '@loaders.gl/scene/glb';
-
-const batches = await loadInBatches(url, GLBLoader, {glb: {streamChunks: true}});
-for await (const batch of batches) {
-  const chunk = batch as GLBChunkBatch;
-  const chunkType = chunk.getChild('chunkType')!.get(0);
-  const bytes = chunk.getChild('chunkData')!.get(0)!;
-  if (chunkType === 0x4e4f534a) {
-    const json = JSON.parse(new TextDecoder().decode(bytes));
-    // Start requests for resources referenced by URI while reading more batches.
-  }
-}
-```
-
-Each batch contains one row. The first row holds the complete, padded JSON payload. Later rows
-hold up to 64 KiB of payload, in file order, including bytes from unrecognized chunk types.
+`loadInBatches` and `parseInBatches` yield the same columns. A complete JSON payload arrives in
+one batch. Other payloads arrive in slices of up to 64 KiB. Use the chunk index and slice offset
+to reassemble a chunk when necessary.
 
 | Column | Arrow type | Meaning |
 | --- | --- | --- |
-| `chunkType` | `Uint32` | GLB chunk type. JSON is `0x4e4f534a` and BIN is `0x004e4942`. |
-| `chunkIndex` | `Uint32` | Zero-based chunk index within the container. |
-| `chunkOffset` | `Uint32` | Offset of this slice relative to its chunk payload. |
-| `chunkByteLength` | `Uint32` | Total length of the chunk payload, including padding. |
-| `chunkData` | `Binary` | Bytes in this slice. |
+| `chunkType` | `Uint32` | Chunk type. JSON is `0x4e4f534a` and BIN is `0x004e4942`. |
+| `chunkIndex` | `Uint32` | Zero-based index within the container. |
+| `chunkOffset` | `Uint64` | Offset of this slice relative to its chunk payload. |
+| `chunkByteLength` | `Uint64` | Declared length of the entire chunk payload. |
+| `chunkData` | `Binary` | Raw payload bytes. |
 
-A consumer that reads the JSON's `buffers` and `bufferViews` can assemble embedded views from
-BIN slices. A view is ready when all bytes in its `byteOffset` and `byteLength` range have
-arrived. In GLB v2, the embedded BIN payload backs buffer zero when that buffer has no URI.
-Each batch can be consumed immediately. Continue iterating through the declared end of the
-container to detect a truncated stream.
+Schema metadata includes `glb.version`, `glb.byteOffset`, and `glb.byteLength`. Atomic chunk
+tables also identify the main manifest with `glb.jsonChunkIndex`. For `parseSync`, import the
+parser-bearing loader from `@loaders.gl/scene/glb/bundled`.
 
-## Stream completed bufferViews
+## Load completed bufferViews
 
-Set `glb.streamBufferViews: true` to receive the JSON and one row per completed view in
-the embedded BIN buffer. This option takes priority if both streaming modes are enabled.
-
-```typescript
-import {loadInBatches} from '@loaders.gl/core';
-import {GLBLoader, type GLBBufferViewBatch} from '@loaders.gl/scene/glb';
-
-const batches = await loadInBatches(url, GLBLoader, {glb: {streamBufferViews: true}});
-for await (const batch of batches) {
-  const view = batch as GLBBufferViewBatch;
-  const indices = view.getChild('bufferViewIndex')!;
-  const data = view.getChild('data')!;
-  for (let rowIndex = 0; rowIndex < view.numRows; rowIndex++) {
-    const index = indices.get(rowIndex);
-    const bytes = data.get(rowIndex)!;
-    if (index === null) {
-      const json = JSON.parse(new TextDecoder().decode(bytes));
-      // Inspect images and their bufferView references, and start any external requests.
-    } else {
-      // bytes contains the complete raw payload for json.bufferViews[index].
-    }
-  }
-}
-```
-
-The Arrow schema has a nullable `Uint32` column named `bufferViewIndex` and a `Binary` column named
-`data`. The first row contains the UTF-8 JSON and has a null index. Completed views can arrive
-out of index order. Views completed by the same input slice may share a batch. Each view is
-limited to the Arrow Binary value range. Views backed by
-URI buffers can be resolved by the consumer using the manifest.
-
-## Options
-
-| Option                    | Type    | Default | Description                                                  |
-| ------------------------- | ------- | ------- | ------------------------------------------------------------ |
-| `glb.strict` (DEPRECATED) | Boolean | `false` | Whether to reject deprecated XVIZ chunk type numbers; `false` keeps compatibility. |
-
-Remarks:
-
-- Parses GLB v2 encoded data.
-- Parses draft GLB v3 encoded data, including 64-bit file/chunk lengths and multiple binary chunks.
-- Parses GLB v1 encoded data (enabling support for the glTF v1 `KHR_binary_gltf` extension).
-- Extracts multiple binary chunks if present, even though the glTF specification normally uses one.
-
-## Data Format
-
-Returns
+Use `glb.layout: 'buffer-views'` with a GLB v2 container. Both APIs return Arrow data with a
+`Uint32` column named `bufferViewIndex` and a `Binary` column named `data`. They store the UTF-8
+manifest as `gltf.json` schema metadata, exposed by `GLB_JSON_METADATA_KEY`.
 
 ```typescript
-{
-  "header": {
-    "byteLength": number,
-    "byteOffset": number
-  },
-
-  "type": string,
-  "version": number,
-
-  // JSON Chunk
-  "json": any,
-
-  // BIN Chunk
-  "hasBinChunk": boolean,
-  "binChunks": [
-    {
-      "arrayBuffer": ArrayBuffer,
-      "byteOffset": Number,
-      "byteLength": Number
-    }
-  ]
-}
+const table = await load(url, GLBLoader, {glb: {layout: 'buffer-views'}});
+const batches = await loadInBatches(url, GLBLoader, {glb: {layout: 'buffer-views'}});
 ```
 
-| Field                       | Type          | Default | Description                                          |
-| --------------------------- | ------------- | ------- | ---------------------------------------------------- |
-| `type`                      | `String`      | `glTF`  | String containing the first four bytes of the file   |
-| `version`                   | `Number`      | `2`     | The GLB version number                               |
-| `json`                      | `Object`      | `{}`    | Parsed JSON from the JSON chunk                      |
-| `binChunks`                 | `ArrayBuffer` | `null`  | The binary chunk                                     |
-| `binChunks[\*].arrayBuffer` | `ArrayBuffer` | `null`  | The binary chunk                                     |
-| `binChunks[\*].byteOffset`  | `Number`      | `null`  | offset of BIN (e.g. embedded in larger binary block) |
-| `binChunks[\*].byteLength`  | `ArrayBuffer` | `null`  | length of BIN (e.g. embedded in larger binary block) |
-| `header.byteLength`         | `Number`      | -       | length of GLB (e.g. embedded in larger binary block) |
-| `header.byteOffset`         | `Number`      | 0       | offset of GLB (e.g. embedded in larger binary block) |
+The atomic table contains embedded bufferViews in index order. With batch loading, a zero-row
+batch supplies the manifest as soon as it arrives, followed by rows for completed embedded
+views. Views can arrive out of index order. Views completed by the same input slice can share a
+batch. Use the manifest to resolve URI-backed resources.
+
+## Read a local GLB on demand
+
+`GLBSource` accepts a local `Blob` or an existing seekable `ReadableFile`. Opening reads each
+chunk header once and skips the payload by its declared length. The source can then read a
+selected chunk, the raw JSON, or just the byte range of an embedded bufferView.
+
+```typescript
+import {GLBSource} from '@loaders.gl/scene/glb';
+
+const source = await GLBSource.open(file);
+const bytes = await source.readBufferView(0);
+```
+
+The source indexes GLB v2 and the eight-byte chunk alignment in the
+[Khronos GLB v3 review draft](https://github.com/KhronosGroup/glTF/blob/draft-2.1/specification/2.1/Specification.adoc#chunks-v3).
+A glTF 2.1 `buffer.chunk` reference gives an index into that sequence. A seekable reader derives
+payload offsets by walking the chunk headers. A range-backed `ReadableFile` can also be used, with
+a separate small read for each header.
