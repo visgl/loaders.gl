@@ -151,6 +151,9 @@ try {
 }
 ```
 
+`GLTFSource.open()` fetches the complete root document. For selective reads from a
+local GLB, use [`GLBSource`](./api-reference/glb-loader.md#read-a-local-glb-on-demand).
+
 `getScene(index)` and `getNode(index)` return original JSON definitions. `traverse(sceneIndex)`
 visits nodes depth first, rejecting cycles and paths deeper than `maxDepth` (default `256`,
 with scene roots at depth zero). `open(url, {fetch, maxDepth})` accepts a custom fetch function.

@@ -1,3 +1,4 @@
+import {readGLBForTest} from 'test/common/glb';
 import {beforeAll, expect, test, vi} from 'vitest';
 import {userEvent} from 'vitest/browser';
 import {parse} from '@loaders.gl/core';
@@ -74,9 +75,8 @@ test.each([
         );
         expect(document.root.geometricError).toBe(2.01);
         expect(document.root.children).toHaveLength(1);
-        const glb = await parse(
-          await archive.getFile(document.root.children[0].content.uri),
-          GLBLoader
+        const glb = readGLBForTest(
+          await parse(await archive.getFile(document.root.children[0].content.uri), GLBLoader)
         );
         expect(glb.json.images[0].mimeType).toBe('image/png');
         expect(glb.json.extensionsRequired).toContain('KHR_draco_mesh_compression');

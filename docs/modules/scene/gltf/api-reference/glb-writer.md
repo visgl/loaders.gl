@@ -74,4 +74,4 @@ See [`GLBLoader`](/docs/modules/scene/gltf/api-reference/glb-loader).
 
 ## Remarks
 
-- While the `GLBLoader` supports reading both GLB v1 and v2, only GLB v2 can be written.
+- GLB v2 is the default. Pass `glb: {version: 3}` to write the GLB v3 review-draft format.

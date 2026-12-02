@@ -85,6 +85,7 @@ export function isLoaderWithParser(loader: Loader): loader is LoaderWithParser {
   return Boolean(
     candidate.parse ||
       candidate.parseBlob ||
+      candidate.parseResponse ||
       candidate.parseUrl ||
       candidate.parseSync ||
       candidate.parseInBatches ||
@@ -267,6 +268,7 @@ async function bindSubloaders(
   prepared.worker = false;
   for (const method of [
     'parseBlob',
+    'parseResponse',
     'createDataSourceSync',
     'parse',
     'parseSync',

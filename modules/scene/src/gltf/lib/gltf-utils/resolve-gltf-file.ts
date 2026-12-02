@@ -45,6 +45,8 @@ export async function resolveGLTFFile(
   options: StrictLoaderOptions,
   context: LoaderContext
 ): Promise<GLTFExternalFile> {
+  const signal = options.signal ?? context?.signal;
+  signal?.throwIfAborted();
   const files = gltf.json.files || [];
   const fileIndex =
     typeof fileReference === 'number' ? fileReference : findGLTFFileIndex(gltf, fileReference);
@@ -71,6 +73,7 @@ export async function resolveGLTFFile(
     const response = await context.fetch(url);
     assert(response?.ok, `Failed to fetch glTF file ${file.uri}: HTTP ${response?.status}.`);
     const arrayBuffer = await response.arrayBuffer();
+    signal?.throwIfAborted();
     resolvedFile = {
       arrayBuffer,
       byteOffset: 0,

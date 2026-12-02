@@ -8,7 +8,7 @@ import type {LoaderContext} from '@loaders.gl/core/loader-utils';
 import type {GLTFLoaderOptions} from '../../gltf-loader-types';
 import type {GLTF} from '../types/gltf-json-schema';
 import type {GLTFExternalFile, GLTFWithBuffers} from '../types/gltf-types';
-import type {GLB} from '../types/glb-types';
+import {GLB_JSON_METADATA_KEY, type GLB} from '../types/glb-types';
 import type {ParseGLBOptions} from './parse-glb';
 
 import type {ImageType, TextureLevel} from '@loaders.gl/core/schema';
@@ -18,6 +18,7 @@ import {BasisLoader} from '@loaders.gl/images/basis';
 
 import {assert} from '../utils/assert';
 import {isGLB, parseGLBSync} from './parse-glb';
+import {parseGLBBufferViewsInBatches} from './parse-glb-buffer-views';
 import {canonicalizeUrl, resolveUrl} from '../gltf-utils/resolve-url';
 import {findGLTFFileIndex, resolveGLTFFile} from '../gltf-utils/resolve-gltf-file';
 import {getTypedArrayForBufferView} from '../gltf-utils/get-typed-array';
@@ -30,6 +31,8 @@ export type ParseGLTFOptions = ParseGLBOptions & {
   /** Best-effort glTF 1 conversion; strict rejects reported unsupported features. @default true */
   normalize?: boolean | 'best-effort' | 'strict';
   loadImages?: boolean;
+  /** Decode GLB v2 images when their complete bufferViews arrive in a response. @default false */
+  streamGLB?: boolean;
   /** Load encoded KHR_audio_emitter clips independently of loadBuffers, without playback. @default true */
   loadAudio?: boolean;
   /** Load linked and embedded buffers; required for meshopt decompression. @default true */
@@ -49,7 +52,7 @@ export type ParseGLTFOptions = ParseGLBOptions & {
   /** Optional decoder for embedded SPZ2 Gaussian payloads; bytes are explicitly in LUF coordinates. */
   splatDecoder?: (
     data: ArrayBuffer,
-    options: {sourceCoordinateSystem: 'LUF'; targetCoordinateSystem?: string}
+    options: {sourceCoordinateSystem: 'LUF'; targetCoordinateSystem?: string; signal?: AbortSignal}
   ) => unknown | Promise<unknown>;
   excludeExtensions?: string[];
 };
@@ -89,6 +92,173 @@ export async function parseGLTF(
   return await parseGLTFWithExternalAssets(gltf, arrayBufferOrString, byteOffset, options, context);
 }
 
+/** Reads a GLB v2 response and schedules images from completed Arrow view rows. */
+export async function parseGLTFResponse(
+  body: ReadableStream<Uint8Array>,
+  options: GLTFLoaderOptions,
+  context: LoaderContext
+): Promise<GLTFWithBuffers> {
+  const input = readResponseBytes(body, options.signal ?? context?.signal);
+  const chunks: Uint8Array[] = [];
+  let byteLength = 0;
+  const prefix = new Uint8Array(8);
+  let prefixLength = 0;
+
+  /** Records received bytes for the ordinary final GLTFWithBuffers result. */
+  function recordChunk(chunk: Uint8Array): void {
+    chunks.push(chunk);
+    byteLength += chunk.byteLength;
+  }
+
+  /** Supplies the sniffed prefix and then captures bytes as the GLB parser reads them. */
+  async function* replayAndRecord(): AsyncIterable<Uint8Array> {
+    yield* chunks;
+    for await (const chunk of input) {
+      recordChunk(chunk);
+      yield chunk;
+    }
+  }
+
+  try {
+    while (prefixLength < prefix.length) {
+      const next = await input.next();
+      if (next.done) {
+        break;
+      }
+      recordChunk(next.value);
+      const bytes = next.value.subarray(0, prefix.length - prefixLength);
+      prefix.set(bytes, prefixLength);
+      prefixLength += bytes.byteLength;
+    }
+
+    const header = new DataView(prefix.buffer);
+    const streamGLB =
+      prefixLength === 8 &&
+      header.getUint32(0, true) === 0x46546c67 &&
+      header.getUint32(4, true) === 2;
+    const gltf = {} as GLTFWithBuffers;
+    const earlyImages = streamGLB
+      ? await loadStreamingImages(gltf, replayAndRecord(), options, context)
+      : undefined;
+
+    if (!streamGLB) {
+      for await (const chunk of input) {
+        recordChunk(chunk);
+      }
+    }
+
+    const original = new Uint8Array(byteLength);
+    let offset = 0;
+    for (const chunk of chunks) {
+      original.set(chunk, offset);
+      offset += chunk.byteLength;
+    }
+    chunks.length = 0;
+    return await parseGLTFWithExternalAssets(
+      gltf,
+      original.buffer,
+      0,
+      options,
+      context,
+      undefined,
+      earlyImages
+    );
+  } finally {
+    await input.return(undefined);
+  }
+}
+
+/** Reads a response with backpressure and releases the stream on completion or cancellation. */
+async function* readResponseBytes(
+  body: ReadableStream<Uint8Array>,
+  signal?: AbortSignal
+): AsyncGenerator<Uint8Array> {
+  signal?.throwIfAborted();
+  const reader = body.getReader();
+  /** Cancels a pending response read when the caller aborts. */
+  const cancel = () => {
+    void reader.cancel(signal?.reason).catch(() => {});
+  };
+  signal?.addEventListener('abort', cancel, {once: true});
+  let finished = false;
+  try {
+    while (true) {
+      const {done, value} = await reader.read();
+      signal?.throwIfAborted();
+      if (done) {
+        finished = true;
+        return;
+      }
+      yield value;
+    }
+  } finally {
+    signal?.removeEventListener('abort', cancel);
+    if (!finished) {
+      await reader.cancel().catch(() => {});
+    }
+    reader.releaseLock();
+  }
+}
+
+/** Starts URI images after JSON and embedded images as soon as their byte ranges are available. */
+async function loadStreamingImages(
+  gltf: GLTFWithBuffers,
+  input: AsyncIterable<Uint8Array>,
+  options: GLTFLoaderOptions,
+  context: LoaderContext
+): Promise<Map<number, Promise<void>>> {
+  const earlyImages = new Map<number, Promise<void>>();
+  const imagesByView = new Map<number, number[]>();
+
+  /** Records one decode, including observation of failures before final asset assembly. */
+  function startImage(index: number, bytes?: Uint8Array): void {
+    const image = gltf.json.images?.[index];
+    const task = loadImage(gltf, image, index, options, context, bytes);
+    earlyImages.set(index, task);
+    void task.catch(() => {});
+  }
+
+  for await (const batch of parseGLBBufferViewsInBatches(
+    input,
+    0,
+    options.signal ?? context?.signal
+  )) {
+    if (batch.numRows === 0) {
+      const json = batch.schema.metadata.get(GLB_JSON_METADATA_KEY);
+      if (json === undefined) {
+        throw new Error('GLB stream is missing its JSON manifest.');
+      }
+      gltf.json = parseJSON(json);
+      gltf.buffers = new Array(gltf.json.buffers?.length ?? 0).fill(null);
+      await preprocessExtensions(gltf, options, context);
+
+      for (const index of getReferencesImageIndices(gltf)) {
+        const image = gltf.json.images?.[index];
+        if (image?.bufferView !== undefined) {
+          const indices = imagesByView.get(image.bufferView) || [];
+          indices.push(index);
+          imagesByView.set(image.bufferView, indices);
+        } else if (image?.uri) {
+          startImage(index);
+        }
+      }
+      continue;
+    }
+
+    const viewIndices = batch.getChild('bufferViewIndex')!;
+    const data = batch.getChild('data')!;
+    for (let row = 0; row < batch.numRows; row++) {
+      const viewIndex = viewIndices.get(row)!;
+      for (const imageIndex of imagesByView.get(viewIndex) || []) {
+        startImage(imageIndex, data.get(row)!);
+      }
+      imagesByView.delete(viewIndex);
+    }
+  }
+
+  return earlyImages;
+}
+
 /** Parse glTF data while carrying recursion state through nested external assets. */
 async function parseGLTFWithExternalAssets(
   gltf: GLTFWithBuffers,
@@ -96,21 +266,27 @@ async function parseGLTFWithExternalAssets(
   byteOffset: number,
   options: GLTFLoaderOptions,
   context: LoaderContext,
-  externalAssetLoadState?: ExternalAssetLoadState
+  externalAssetLoadState?: ExternalAssetLoadState,
+  earlyImages?: Map<number, Promise<void>>
 ): Promise<GLTFWithBuffers> {
-  parseGLTFContainerSync(gltf, arrayBufferOrString, byteOffset, options);
+  const signal = options.signal ?? context?.signal;
+  signal?.throwIfAborted();
+  parseGLTFContainerSync(gltf, arrayBufferOrString, byteOffset, options, earlyImages !== undefined);
 
   const finishNormalization = normalizeGLTFV1WithDeferredBuffers(gltf, {
     normalize: options?.gltf?.normalize,
     log: getLoaderLog(options)
   });
 
-  await preprocessExtensions(gltf, options, context);
+  if (!earlyImages) {
+    await preprocessExtensions(gltf, options, context);
+  }
 
   // Load linked buffers asynchronously and decodes base64 buffers in parallel
   if (options?.gltf?.loadBuffers && gltf.json.buffers) {
     await loadBuffers(gltf, options, context, options.gltf.loadBufferIndices);
   }
+  signal?.throwIfAborted();
   finishNormalization();
 
   if (options?.gltf?.loadFiles && gltf.json.files) {
@@ -124,11 +300,12 @@ async function parseGLTFWithExternalAssets(
   // loadImages and decodeExtensions should not be running in parallel, because
   // decodeExtensions uses data from images taken during the loadImages call.
   if (options?.gltf?.loadImages) {
-    await loadImages(gltf, options, context);
+    await loadImages(gltf, options, context, earlyImages);
   }
 
+  signal?.throwIfAborted();
   await decodeExtensions(gltf, options, context);
-
+  signal?.throwIfAborted();
   return gltf;
 }
 
@@ -139,7 +316,13 @@ async function parseGLTFWithExternalAssets(
  * @param byteOffset
  * @param options
  */
-function parseGLTFContainerSync(gltf, data, byteOffset, options: GLTFLoaderOptions) {
+function parseGLTFContainerSync(
+  gltf,
+  data,
+  byteOffset,
+  options: GLTFLoaderOptions,
+  usePreparedJSON = false
+) {
   // Initialize gltf container
   if (options.core?.baseUrl) {
     gltf.baseUri = options.core?.baseUrl;
@@ -157,12 +340,22 @@ function parseGLTFContainerSync(gltf, data, byteOffset, options: GLTFLoaderOptio
   } else if (data instanceof ArrayBuffer) {
     // If still ArrayBuffer, parse as GLB container
     const glb: GLB = {} as GLB;
-    byteOffset = parseGLBSync(glb, data, byteOffset, options.glb);
+    byteOffset = parseGLBSync(
+      glb,
+      data,
+      byteOffset,
+      options.glb,
+      usePreparedJSON ? () => {} : undefined
+    );
 
     assert(glb.type === 'glTF', `Invalid GLB magic string ${glb.type}`);
 
     gltf._glb = glb;
-    gltf.json = glb.json;
+    if (usePreparedJSON) {
+      glb.json = gltf.json;
+    } else {
+      gltf.json = glb.json;
+    }
   } else if (data && typeof data === 'object') {
     // Callers that already decoded JSON can retain the parsed object. This avoids a second
     // serialization/parsing pass while preserving the normal extension and external-asset flow.
@@ -255,7 +448,11 @@ function parseGLTFContainerSync(gltf, data, byteOffset, options: GLTFLoaderOptio
 
   // Populate images
   const images = gltf.json.images || [];
+  const decodedImages = usePreparedJSON ? gltf.images : undefined;
   gltf.images = new Array(images.length).fill({});
+  decodedImages?.forEach((image: unknown, index: number) => {
+    gltf.images[index] = image;
+  });
 
   const files = gltf.json.files || [];
   gltf.files = new Array(files.length).fill(null);
@@ -352,8 +549,10 @@ async function loadExternalAsset(
     }
   }
 
+  const result = await parsedAsset;
+  (options.signal ?? context?.signal)?.throwIfAborted();
   gltf.externalAssets = gltf.externalAssets || [];
-  gltf.externalAssets[externalAssetIndex] = await parsedAsset;
+  gltf.externalAssets[externalAssetIndex] = result;
 }
 
 /** Create recursive loading state for an external-asset tree. */
@@ -422,6 +621,7 @@ async function loadFiles(
   options: GLTFLoaderOptions,
   context: LoaderContext
 ): Promise<void> {
+  (options.signal ?? context?.signal)?.throwIfAborted();
   const files = gltf.json.files || [];
   await Promise.all(
     files.map((_, fileIndex) => resolveGLTFFile(gltf, fileIndex, options, context))
@@ -437,7 +637,7 @@ async function loadBuffers(
   context: LoaderContext,
   configuredBufferIndices?: number[] | ((json: GLTF) => number[])
 ) {
-  // TODO
+  const signal = options.signal ?? context?.signal;
   const buffers = gltf.json.buffers || [];
   const selectedBufferIndices = configuredBufferIndices
     ? new Set(
@@ -447,6 +647,7 @@ async function loadBuffers(
       )
     : undefined;
   for (let i = 0; i < buffers.length; ++i) {
+    signal?.throwIfAborted();
     if (selectedBufferIndices && !selectedBufferIndices.has(i)) {
       continue;
     }
@@ -458,6 +659,7 @@ async function loadBuffers(
       const uri = resolveUrl(buffer.uri, options, context);
       const response = await context?.fetch?.(uri);
       const arrayBuffer = await response?.arrayBuffer?.();
+      signal?.throwIfAborted();
 
       gltf.buffers[i] = {
         arrayBuffer,
@@ -484,14 +686,23 @@ async function loadBuffers(
  * @param context
  * @returns
  */
-async function loadImages(gltf: GLTFWithBuffers, options, context: LoaderContext) {
+async function loadImages(
+  gltf: GLTFWithBuffers,
+  options: GLTFLoaderOptions,
+  context: LoaderContext,
+  earlyImages?: Map<number, Promise<void>>
+) {
+  (options.signal ?? context?.signal)?.throwIfAborted();
   const imageIndices = getReferencesImageIndices(gltf);
 
   const images = gltf.json.images || [];
 
   const promises: Promise<any>[] = [];
   for (const imageIndex of imageIndices) {
-    promises.push(loadImage(gltf, images[imageIndex], imageIndex, options, context));
+    promises.push(
+      earlyImages?.get(imageIndex) ??
+        loadImage(gltf, images[imageIndex], imageIndex, options, context)
+    );
   }
 
   return await Promise.all(promises);
@@ -521,28 +732,34 @@ async function loadImage(
   image,
   index: number,
   options,
-  context: LoaderContext
+  context: LoaderContext,
+  embeddedImage?: Uint8Array
 ) {
-  let arrayBuffer;
+  const signal = options.signal ?? context?.signal;
+  signal?.throwIfAborted();
+  let arrayBuffer = embeddedImage?.slice().buffer;
 
-  if (image.uri && !image.hasOwnProperty('bufferView')) {
+  if (!embeddedImage && image.uri && !image.hasOwnProperty('bufferView')) {
     const uri = resolveUrl(image.uri, options, context);
 
     const {fetch} = context;
     const response = await fetch(uri);
 
     arrayBuffer = await response.arrayBuffer();
+    signal?.throwIfAborted();
     image.bufferView = {
       data: arrayBuffer
     };
   }
 
-  if (Number.isFinite(image.bufferView)) {
+  if (!embeddedImage && Number.isFinite(image.bufferView)) {
     const array = getTypedArrayForBufferView(gltf.json, gltf.buffers, image.bufferView);
     arrayBuffer = sliceArrayBuffer(array.buffer, array.byteOffset, array.byteLength);
   }
 
-  assert(arrayBuffer, 'glTF image has no data');
+  if (!arrayBuffer) {
+    throw new Error('glTF image has no data');
+  }
 
   const gltfOptions = getGLTFImageOptions(options, image.mimeType);
 
@@ -562,6 +779,7 @@ async function loadImage(
       options,
       context
     )) as TextureLevel[];
+    signal?.throwIfAborted();
     assert(levels.length > 0, 'MSFT_texture_dds parser returned no texture levels');
     gltf.images = gltf.images || [];
     gltf.images[index] = {
@@ -582,6 +800,7 @@ async function loadImage(
     context
   )) as ImageType | TextureLevel[][];
 
+  signal?.throwIfAborted();
   if (parsedImage && parsedImage[0]) {
     parsedImage = {
       compressed: true,

@@ -176,7 +176,7 @@ recursively and accepts replacements through the flat `core.subloaders` map.
 | Override name | Default implementation | Purpose and compatibility |
 | --- | --- | --- |
 | `GLTFLoader` | [`GLTFLoader`](/docs/modules/scene/gltf/api-reference/gltf-loader) | Parse glTF tile content and linked resources. Replacements must support asynchronous parsing of JSON and binary glTF and return the compatible glTF scene structure. |
-| `GLBLoader` | [`GLBLoader`](/docs/modules/scene/gltf/api-reference/glb-loader) | Inspect GLB containers when classifying tile content. Replacements must support synchronous GLB parsing and expose the compatible JSON chunk. |
+| `GLBLoader` | [`GLBLoader`](/docs/modules/scene/gltf/api-reference/glb-loader) | Inspect GLB containers when classifying tile content. Replacements must return a raw Arrow chunk table from synchronous parsing. |
 
 ```typescript
 import {preload, parse} from '@loaders.gl/core';
