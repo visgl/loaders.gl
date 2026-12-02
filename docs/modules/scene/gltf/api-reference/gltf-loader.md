@@ -244,15 +244,28 @@ Some draft SPZ2-compressed Gaussian glTF files, including the Cesium Gaussian sp
 
 ## Options[​](#options "Direct link to Options")
 
-| Option                    | Type              | Default | Description                                                                                                                                                                            |
-| ------------------------- | ----------------- | ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `gltf.loadBuffers`        | Boolean           | `true`  | Fetch any referenced binary buffer files (and decode base64 encoded URIs).                                                                                                             |
-| `gltf.loadFiles`          | Boolean           | `false` | Resolve draft glTF 2.1 `files` entries from URIs or buffer views.                                                                                                                      |
-| `gltf.loadExternalAssets` | Boolean           | `false` | Recursively parse draft glTF 2.1 external assets instantiated by scene nodes.                                                                                                          |
-| `gltf.loadImages`         | Boolean           | `true`  | Load images referenced by textures or the draft glTF 2.1 thumbnail.                                                                                                                    |
-| `gltf.loadAudio`          | Boolean           | `true`  | Load encoded draft `KHR_audio_emitter` clips. Independent of `loadBuffers`; does not decode or play audio.                                                                             |
-| `gltf.decompressMeshes`   | Boolean           | `true`  | Decompress Draco and [KHR/EXT meshopt](https://loaders.gl/docs/modules/scene/gltf/formats/gltf.md#meshopt-compression) data.                                                           |
-| `gltf.normalize`          | Boolean or string | `true`  | Automatically attempt glTF 1 to 2 conversion. `true` / `'best-effort'` continue through reported gaps; `'strict'` rejects reported unsupported features; `false` rejects glTF 1 input. |
+| Option                     | Type              | Default | Description                                                                                                                                                                            |
+| -------------------------- | ----------------- | ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `gltf.loadBuffers`         | Boolean           | `true`  | Fetch any referenced binary buffer files (and decode base64 encoded URIs).                                                                                                             |
+| `gltf.loadFiles`           | Boolean           | `false` | Resolve draft glTF 2.1 `files` entries from URIs or buffer views.                                                                                                                      |
+| `gltf.loadExternalAssets`  | Boolean           | `false` | Recursively parse draft glTF 2.1 external assets instantiated by scene nodes.                                                                                                          |
+| `gltf.loadImages`          | Boolean           | `true`  | Load images referenced by textures or the draft glTF 2.1 thumbnail.                                                                                                                    |
+| `gltf.maxTextureDimension` | Number            | Unset   | Request a maximum edge length in pixels when decoding PNG and JPEG bitmaps.                                                                                                            |
+| `gltf.loadAudio`           | Boolean           | `true`  | Load encoded draft `KHR_audio_emitter` clips. Independent of `loadBuffers`; does not decode or play audio.                                                                             |
+| `gltf.decompressMeshes`    | Boolean           | `true`  | Decompress Draco and [KHR/EXT meshopt](https://loaders.gl/docs/modules/scene/gltf/formats/gltf.md#meshopt-compression) data.                                                           |
+| `gltf.normalize`           | Boolean or string | `true`  | Automatically attempt glTF 1 to 2 conversion. `true` / `'best-effort'` continue through reported gaps; `'strict'` rejects reported unsupported features; `false` rejects glTF 1 input. |
+
+### Smaller textures for mobile previews[​](#smaller-textures-for-mobile-previews "Direct link to Smaller textures for mobile previews")
+
+On mobile devices, an inline preview may display a model in only a few hundred pixels. Set `gltf.maxTextureDimension` to reduce GPU texture memory and upload size while using the same asset as the full-resolution viewer.
+
+```
+const asset = await load(url, GLTFLoader, {gltf: {maxTextureDimension: 1024}});
+```
+
+A 4096 × 2048 texture decodes to a 1024 × 512 bitmap in browsers that support bitmap resizing. At four bytes per pixel, that reduces the base-level GPU texture from 32 MiB to 2 MiB. Smaller images keep their original size. The loader reads dimensions from the encoded image header for both URI and buffer-view images. It downloads the same asset and requests the target size from the decoder, so applications can reduce GPU upload size without maintaining preview assets. Peak decode memory depends on the browser. If the browser rejects bitmap resize options, the image loader retries at the original size.
+
+Supply a positive integer. Explicit `imagebitmap.resizeWidth` or `resizeHeight` takes precedence. Other formats, including KTX2 and DDS, follow their existing decoding paths.
 
 ### Meshopt decompression[​](#meshopt-decompression "Direct link to Meshopt decompression")
 
@@ -385,7 +398,7 @@ References inside these arrays remain numeric. Resource decoding may replace com
 
 
 
-  // GLBLoader output, if this was a GLB encoded glTF
+  // Container details, if this was a GLB encoded glTF
 
   _glb?: Object
 
@@ -394,15 +407,31 @@ References inside these arrays remain numeric. Resource decoding may replace com
 
 For draft GLB v3 files, `GLTFLoader` resolves each `json.buffers[*].chunk` index to the corresponding BIN chunk. See the [GLB format documentation](https://loaders.gl/docs/modules/scene/gltf/formats/glb.md) for indexing and legacy fallback rules.
 
-| Field                     | Type          | Default | Description                                                      |
-| ------------------------- | ------------- | ------- | ---------------------------------------------------------------- |
-| `baseUri`                 | `String`      | \`\`    | length of GLB (e.g. embedded in larger binary block)             |
-| `json`                    | `Object`      | `{}`    | Parsed JSON from the JSON chunk                                  |
-| `buffers`                 | `Object[]`    | `[]`    | The version number                                               |
-| `buffers[\*].arrayBuffer` | `ArrayBuffer` | `null`  | The binary chunk                                                 |
-| `buffers[\*].byteOffset`  | `Number`      | `null`  | offset of buffer (embedded in larger binary block)               |
-| `buffers[\*].byteLength`  | `ArrayBuffer` | `null`  | length of buffer (embedded in larger binary block)               |
-| `_glb`?                   | `Object`      | N/A     | The output of the GLBLoader if the parsed file was GLB formatted |
+| Field                     | Type          | Default | Description                                            |
+| ------------------------- | ------------- | ------- | ------------------------------------------------------ |
+| `baseUri`                 | `String`      | \`\`    | length of GLB (e.g. embedded in larger binary block)   |
+| `json`                    | `Object`      | `{}`    | Parsed JSON from the JSON chunk                        |
+| `buffers`                 | `Object[]`    | `[]`    | The version number                                     |
+| `buffers[\*].arrayBuffer` | `ArrayBuffer` | `null`  | The binary chunk                                       |
+| `buffers[\*].byteOffset`  | `Number`      | `null`  | offset of buffer (embedded in larger binary block)     |
+| `buffers[\*].byteLength`  | `ArrayBuffer` | `null`  | length of buffer (embedded in larger binary block)     |
+| `_glb`?                   | `Object`      | N/A     | Container details if the parsed file was GLB formatted |
+
+## Decode images during a GLB download[​](#decode-images-during-a-glb-download "Direct link to Decode images during a GLB download")
+
+Set `gltf.streamGLB: true` when loading a GLB v2 or draft GLB v3 response to start URI image requests when the manifest arrives and decode embedded images as their complete bufferViews arrive. In GLB v3, a buffer can reference a chunk before the manifest. The loader retains those bytes and starts decoding the image once the manifest identifies its bufferView.
+
+```
+const gltf = await load(url, GLTFLoader, {gltf: {streamGLB: true}});
+```
+
+The promise resolves to the complete glTF result after the response and all required resources have been processed. This option uses the streamed response body. Already-buffered input and other container versions use the ordinary parser.
+
+## Cancel a glTF load[​](#cancel-a-gltf-load "Direct link to Cancel a glTF load")
+
+Pass `signal: controller.signal` to `load()` or `parse()`. Aborting the controller also cancels pending response reads and linked resource requests, including requests made by nested glTF assets. A cancelled load rejects with the abort reason.
+
+With `gltf.streamGLB`, aborting cancels the response reader and releases its lock. The GLB parser discards buffered input when parsing stops. Downloaded chunks retained to assemble the final result become eligible for garbage collection as the load unwinds. An image decode already underway can still finish after cancellation.
 
 ## Interactivity graphs[​](#interactivity-graphs "Direct link to Interactivity graphs")
 

@@ -495,10 +495,13 @@ Geospatial vector formats and geometry loader/writer descriptors share one packa
 
 #### graphs
 
-Load GraphML, DOT, and GEXF documents into Arrow node and edge tables.
+Load GraphML, DOT, GEXF, and EPA SWMM files into Arrow tables.
 
-- [Load GraphML, DOT, and GEXF into reusable graph tables.](https://loaders.gl/docs/modules/graphs.md): Load GraphML, DOT, and GEXF documents into Arrow node and edge tables.
+- [Load GraphML, DOT, GEXF, and SWMM into reusable graph tables.](https://loaders.gl/docs/modules/graphs.md): Load GraphML, DOT, GEXF, and EPA SWMM files into Arrow tables.
+- [SWMMLoader](https://loaders.gl/docs/modules/graphs/api-reference/swmm-loader.md): Read EPA SWMM input files (.inp) into Apache Arrow tables.
+- [SWMMOutputLoader](https://loaders.gl/docs/modules/graphs/api-reference/swmm-output-loader.md): Read EPA SWMM binary output files (.out) into Apache Arrow tables.
 - [@loaders.gl/graphs/dot](https://loaders.gl/docs/modules/graphs/dot.md): Read Graphviz DOT graphs, including nodes, edges, attributes, and subgraphs.
+- [EPA SWMM format](https://loaders.gl/docs/modules/graphs/formats/swmm.md): The EPA Storm Water Management Model (SWMM) describes a drainage network in a text input file.
 - [@loaders.gl/graphs/gexf](https://loaders.gl/docs/modules/graphs/gexf.md): Read GEXF graph documents into node and edge tables with their authored metadata.
 - [@loaders.gl/graphs/graph](https://loaders.gl/docs/modules/graphs/graph.md): Shared graph node, edge, table, and output contracts.
 - [@loaders.gl/graphs/graphml](https://loaders.gl/docs/modules/graphs/graphml.md): Read GraphML XML documents into node and edge tables with graph attributes and defaults.
@@ -627,6 +630,7 @@ Load scene graphs and meshes from glTF/GLB, OBJ/MTL, OpenUSD and Draco. Install 
 
 - [@loaders.gl/scene](https://loaders.gl/docs/modules/scene.md): Load scene graphs and meshes from glTF/GLB, OBJ/MTL, OpenUSD and Draco. Install one package and use the format entrypoint appropriate for the asset.
 - [MaterialXLoader](https://loaders.gl/docs/modules/scene/api-reference/materialx-loader.md): Loads MaterialX XML into a structural document tree. The native XML parser supports browsers and Node.js.
+- [COLMAP sparse models](https://loaders.gl/docs/modules/scene/colmap.md): Load the three binary files from one COLMAP sparse reconstruction. Select the loader explicitly and pass the URL of cameras.bin. The loader fetches images.bin and points3D.bin from the same directory. Image names are relative to the capture's separate image directory.
 - [Move geometry efficiently without changing its meaning.](https://loaders.gl/docs/modules/scene/draco.md): Compress and decompress meshes and point clouds with Draco, including Arrow-compatible geometry paths.
 - [DracoLoader](https://loaders.gl/docs/modules/scene/draco/api-reference/draco-loader.md): Decode compressed meshes and point clouds into mesh or Arrow data.
 - [DracoWriter](https://loaders.gl/docs/modules/scene/draco/api-reference/draco-writer.md): Encode meshes and point clouds with Draco compression.
@@ -634,7 +638,7 @@ Load scene graphs and meshes from glTF/GLB, OBJ/MTL, OpenUSD and Draco. Install 
 - [Ship geometry without throwing away its attributes.](https://loaders.gl/docs/modules/scene/draco/formats/draco.md): Compress meshes and point clouds while preserving typed geometry attributes.
 - [Compress geometry at the writer boundary.](https://loaders.gl/docs/modules/scene/draco/images/draco-writer.md): Encode Mesh or Mesh Arrow data with Draco geometry compression.
 - [MaterialX](https://loaders.gl/docs/modules/scene/formats/materialx.md): loaders.gl support
-- [@loaders.gl/scene/glb](https://loaders.gl/docs/modules/scene/glb.md): Read and write binary glTF containers. This entry point exports GLBLoader and GLBWriter.
+- [@loaders.gl/scene/glb](https://loaders.gl/docs/modules/scene/glb.md): Read and write binary glTF containers. Import GLBLoader and GLBWriter from @loaders.gl/scene/glb. For seekable files, import
 - [@loaders.gl/scene/gltf](https://loaders.gl/docs/modules/scene/gltf.md): Load, inspect, transform, and write glTF and GLB scene assets.
 - [Open the binary envelope around a glTF asset.](https://loaders.gl/docs/modules/scene/gltf/api-reference/glb-loader.md): Split a GLB binary envelope into JSON and binary chunks.
 - [Pack application data into one binary envelope.](https://loaders.gl/docs/modules/scene/gltf/api-reference/glb-writer.md): Pack JSON and binary chunks into a GLB envelope.
@@ -671,6 +675,7 @@ Scientific array sources and parsers for NPY, NetCDF, Zarr, HDF5, GRIB2, and VTK
 - [🧪 AISLoader](https://loaders.gl/docs/modules/scientific/ais/api-reference/ais-loader.md): AISLoader reads AIS reports from !AIVDM and !AIVDO sentences and
 - [🧪 AIS (Automatic Identification System)](https://loaders.gl/docs/modules/scientific/ais/formats/ais.md): | Type | API |
 - [Bring a NumPy array into a typed JavaScript pipeline.](https://loaders.gl/docs/modules/scientific/api-reference/npy-loader.md): Read NumPy NPY arrays into typed JavaScript data while preserving dtype, order, and shape metadata.
+- [FITS — astronomy and solar images](https://loaders.gl/docs/modules/scientific/fits.md): Read FITS headers and images, including tile-compressed images.
 - [NumPy NPY](https://loaders.gl/docs/modules/scientific/formats/npy.md): Typed multidimensional NumPy arrays loaded as scientific data.
 - [GRIB2](https://loaders.gl/docs/modules/scientific/grib2.md): The @loaders.gl/scientific/grib2 subpath exports a parser and scientific-array source for a
 - [🧪 @loaders.gl/scientific/gtfs](https://loaders.gl/docs/modules/scientific/gtfs.md): Read GTFS Schedule ZIP feeds as typed CSV tables, stop points, and route shapes.

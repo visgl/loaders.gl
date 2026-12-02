@@ -24,7 +24,7 @@ Choose the source format explicitly; retain domains, grid knots and precision be
 
 Cube
 
-Single 1D or 3D text table with explicit domain bounds
+1D, 3D, or a 1D shaper followed by a 3D table
 
 02
 
@@ -78,6 +78,7 @@ These loaders are introduced by [PR #4411](https://github.com/visgl/loaders.gl/p
 | `data`                           | Interleaved Float32 RGB output samples                       |
 | `domainMinimum`, `domainMaximum` | Input bounds for each channel                                |
 | `title`                          | Optional authored title                                      |
+| `shaper`                         | Optional 1D table to apply before the main 3D table          |
 | `inputGrid`                      | Optional normalized Float64 input knots for nonuniform grids |
 | `sourceInputGrid`                | Optional original integer grid knots                         |
 | `sourceOutputBitDepth`           | Source precision where explicitly known                      |
@@ -106,13 +107,17 @@ console.log(table.dimension, table.size, table.domainMinimum, table.domainMaximu
 
 ### Supported features and limits[​](#supported-features-and-limits "Direct link to Supported features and limits")
 
-The loader accepts a single 1D or 3D table with TITLE, DOMAIN\_MIN, and DOMAIN\_MAX. Defaults are an input domain of zero to one per channel. Output samples are preserved without clamping, so authored values can lie outside that interval. Comments and quoted titles are scanned without an ambiguous backtracking expression.
+The loader accepts a standalone 1D or 3D table with `TITLE`, `DOMAIN_MIN`, and `DOMAIN_MAX`. It also accepts combined files that declare both sizes and list the 1D samples before the 3D samples. A combined file returns the 3D table as the result and the 1D table as `result.shaper`. Apply the shaper before sampling the cube. Defaults are an input domain of zero to one per channel. Output samples are preserved without clamping, so authored values can lie outside that interval. Comments and quoted titles are scanned without an ambiguous backtracking expression.
 
-Combined shaper-plus-3D files, unknown vendor directives, inconsistent dimensions, incomplete tables, non-finite numbers, and invalid domains reject. There is no writer or automatic interpolation. Know which color encoding the producer expects before applying the table to an image.
+Resolve-style `LUT_1D_INPUT_RANGE` and `LUT_3D_INPUT_RANGE` set the corresponding table’s domain equally for all channels. In a combined file, `DOMAIN_MIN` and `DOMAIN_MAX` apply to the cube. Specify its domain once. Unknown directives, incomplete tables, non-finite numbers, and invalid domains reject. There is no writer or automatic interpolation. Know which color encoding the producer expects before applying the table to an image.
+
+### Validate Adobe Cube 1.0[​](#validate-adobe-cube-10 "Direct link to Validate Adobe Cube 1.0")
+
+Set `lut.strict: true` to require the [Adobe Cube 1.0 format](https://kono.phpage.fr/images/a/a1/Adobe-cube-lut-specification-1.0.pdf). Strict decoding requires ASCII records of at most 250 bytes, LF separators, standalone comments, and numeric values within ±1e37. It accepts either 2–65,536 samples for a 1D table or an edge length of 2–256 for a 3D table. The default mode also reads legacy line endings, inline comments, and Resolve-style combined files.
 
 ### Direct parsing and related formats[​](#direct-parsing-and-related-formats "Direct link to Direct parsing and related formats")
 
-Import `CubeLUTLoaderWithParser` from `@loaders.gl/images/color-lut` for synchronous core `parseSync`. There are no Cube-specific options. The root loader is metadata-only and async core APIs preload its parser.
+Import `CubeLUTLoader` from `@loaders.gl/images/color-lut/bundled` for synchronous core `parseSync`. Pass the same `lut.strict` option to validate Adobe syntax with synchronous parsing. The root loader is metadata-only and async core APIs preload its parser.
 
 Compare [grid-first 3dl](#grid-first-3dl-tables) for integer samples and nonuniform knots, or [PNG image LUTs](#png-image-layouts) for explicit blue-slice tilings. All three produce the same ColorLUT sample ordering.
 

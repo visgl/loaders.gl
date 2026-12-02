@@ -88,7 +88,7 @@ Access files inside archive containers, extract their contents, and write archiv
 
 Load graph formats into nodes, edges, and attributes for network analysis and visualization.
 
-[DOT](https://loaders.gl/docs/modules/graphs.md)[GraphML](https://loaders.gl/docs/modules/graphs.md)[GEXF](https://loaders.gl/docs/modules/graphs.md)
+[DOT](https://loaders.gl/docs/modules/graphs.md)[GraphML](https://loaders.gl/docs/modules/graphs.md)[GEXF](https://loaders.gl/docs/modules/graphs.md)[SWMM](https://loaders.gl/docs/modules/graphs.md)
 
 ### [@loaders.gl/traces](https://loaders.gl/docs/modules/traces.md)[​](#loadersgltraces "Direct link to loadersgltraces")
 

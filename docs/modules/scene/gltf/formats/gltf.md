@@ -309,6 +309,7 @@ Parsing support:
 * During load the `GLTFLoader` applies the transform to the texture coordinate data and rewrites the accessor to point at a freshly allocated buffer view.
 * Existing interleaved buffer views remain untouched so that attributes like positions and normals that share the original data continue to function correctly.
 * When the extension references a different `texCoord` index than the source attribute, the loader creates a new accessor and attribute entry for the transformed coordinates.
+* `rotation` turns the UVs counter-clockwise in glTF's V-down texture space: `u' = cos(rotation) * u + sin(rotation) * v` and `v' = -sin(rotation) * u + cos(rotation) * v`. The loader scales first, then rotates, then offsets. This is the direction of the extension text and example, the Khronos sample viewer and the Khronos test models. The GLSL sample in the extension README has its two sine terms swapped, as [KhronosGroup/glTF#1563](https://github.com/KhronosGroup/glTF/issues/1563) reports.
 
 ### Meshopt compression[​](#meshopt-compression "Direct link to Meshopt compression")
 

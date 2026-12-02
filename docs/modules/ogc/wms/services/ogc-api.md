@@ -208,11 +208,11 @@ Relative tile templates and matrix-set URLs resolve against the API landing page
 
 `convertOGCTileMatrixSetToTileGrid()` converts an OGC TileMatrixSet 2.0 JSON document (OGC 17-083r4) to the shared `TileGrid` shape. Configuring `ogc-api.tileMatrixSet` on the tiles source does the same conversion in `getMetadata()`, fetching the document once when it is a URL; a relative URL resolves against the landing page.
 
-* Origins are returned in XY order. Declared `orderedAxes` decide the swap (a first axis naming latitude, northing, southing, or Y); without them, only EPSG:4326 is swapped.
+* Origins are returned in XY order. Declared `orderedAxes` decide the swap (a first axis naming latitude, northing, southing, or Y). Without them, the built-in table of latitude-first and northing-first EPSG CRSs decides, so EPSG:4326, EPSG:4258 and EPSG:3035 origins are swapped. The `axisOrder` option (`ogc-api.axisOrder` on the source) overrides both. See [CRS and tile-grid intelligence](https://loaders.gl/docs/modules/ogc/wms/api-reference/crs-and-tile-grids.md).
 * A bottom-left origin is reported per level only; the grid-wide `tileGrid.origin` is top-left by definition and is omitted.
 * `cornerOfOrigin: 'bottomLeft'` is preserved on each matrix; omitted means top-left.
 * `tileGrid.tileMatrixSet` holds every level as a math.gl `TileMatrix`, for use with the `@math.gl/geospatial` tile-matrix utilities, when every level has a resolution, origin, tile size and matrix size that pass `validateTileMatrix()`. `tileGrid.matrices` keeps the levels as advertised, which may be incomplete.
-* `cellSize` is used when present. A scale denominator alone becomes a resolution only for a known unit: EPSG:4326, CRS:84, Web Mercator, or the `metersPerUnit` option.
+* `cellSize` is used when present. A scale denominator alone becomes a resolution only for a known unit: CRS84, the built-in EPSG geographic CRSs, Web Mercator, or the `metersPerUnit` option.
 * A `crs` URI string or `{uri}` object is reported as `tileGrid.crs`; embedded WKT and PROJJSON definitions are not interpreted.
 * `variableMatrixWidths` bands are preserved in native row numbering. Complete coalesced geometry supports canonical tile requests and row-aware fixed-frame selection. Limits use base-grid columns; a canonical column may precede the first covered alias. Coalesced requests require complete geometry, and the default XYZ renderer rejects these grids.
 * Matrix identifiers are URL encoded when expanding `{tileMatrix}`. Duplicate identifiers, invalid `cellSize`, and unknown origin corners are rejected. Missing tile dimensions remain incomplete instead of assuming square tiles.
@@ -241,7 +241,7 @@ When `ogc-api.tileMatrixSet` is not set and `tileTemplate` contains `/{tileMatri
 2. Its `http://www.opengis.net/def/rel/ogc/1.0/tiling-scheme` link (or the older `tiling-scheme`) is followed, preferring a JSON link and resolving it against the tileset URL.
 3. Without such a link, `tileMatrixSetId` is fetched from `/tileMatrixSets/{tileMatrixSetId}`, and a `tileMatrixSetURI` is looked up by `uri` in the `/tileMatrixSets` list. Registry URIs are not fetched, and no built-in tile matrix sets are used.
 
-`/tileMatrixSets` paths resolve against the landing page, and every request uses the source's fetch options. The discovered grid is used for `tileGrid` and for `{tileMatrix}`, like a configured one, and is reused until `tileTemplate`, `tileMatrixSet`, `tileMatrixSetLimits` or `metersPerUnit` changes. `getTile()` waits for discovery before its first request.
+`/tileMatrixSets` paths resolve against the landing page, and every request uses the source's fetch options. The discovered grid is used for `tileGrid` and for `{tileMatrix}`, like a configured one, and is reused until `tileTemplate`, `tileMatrixSet`, `tileMatrixSetLimits`, `metersPerUnit` or `axisOrder` changes. `getTile()` waits for discovery before its first request.
 
 Discovery failure is an error, not an approximation. `getMetadata()` and `getTile()` reject with the cause, and `getTileURL()` throws until the matrix set has loaded, so `z` is never requested in place of a matrix identifier. A failure is not cached: the next `getMetadata()` or `getTile()` call tries again, and concurrent calls share one attempt. A configured `tileMatrixSet` that fails to load behaves the same way. A `tileMatrix` tile parameter is used verbatim before discovery.
 

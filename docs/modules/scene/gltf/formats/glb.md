@@ -122,7 +122,9 @@ Draft GLB 3 support follows the evolving glTF 2.1 specification. **✅ Supported
 
 ## GLB Version 3 Buffer Chunks[​](#glb-version-3-buffer-chunks "Direct link to GLB Version 3 Buffer Chunks")
 
-In draft glTF 2.1 JSON, a buffer may use `chunk` instead of `uri` to select a BIN chunk in a GLB v3 container:
+GLB v3 aligns each chunk header to an eight-byte boundary relative to the start of the container. Alignment bytes between chunks are excluded from the declared payload length.
+
+In draft glTF 2.1 JSON, a buffer may use `chunk` instead of `uri` to select a chunk in a GLB v3 container:
 
 ```
 {
@@ -138,11 +140,11 @@ In draft glTF 2.1 JSON, a buffer may use `chunk` instead of `uri` to select a BI
 }
 ```
 
-Chunk indices are zero-based positions in the complete GLB chunk sequence. JSON, BIN, and custom chunks all count toward the index, so `chunk: 2` refers to the third chunk in the file. The target must be a BIN chunk, and a buffer cannot define both `uri` and `chunk`.
+Chunk indices are zero-based positions in the complete GLB chunk sequence. JSON, BIN, and custom chunks all count toward the index, so `chunk: 2` refers to the third chunk in the file. A buffer cannot define both `uri` and `chunk`. `GLBLoader` can use these references to emit bufferView rows from any chunk. `GLTFLoader` scene decoding supports embedded BIN chunks.
 
 For compatibility, a GLB v3 document may omit `chunk` for buffer 0 only when it uses the classic layout: the JSON chunk is chunk 0, the BIN chunk is chunk 1, and buffer 0 is the only buffer without a `uri`. GLB versions 1 and 2 retain their existing implicit buffer behavior.
 
-This support follows the Khronos [Multiple Binary Chunks in GLB draft](https://github.com/KhronosGroup/glTF/issues/2611) and may evolve while glTF 2.1 is finalized.
+This support follows the Khronos [glTF 2.1 review draft](https://github.com/KhronosGroup/glTF/blob/draft-2.1/specification/2.1/Specification.adoc#chunks-v3) and may evolve while glTF 2.1 is finalized.
 
 ## Writing GLB v3[​](#writing-glb-v3 "Direct link to Writing GLB v3")
 
