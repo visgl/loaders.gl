@@ -630,6 +630,7 @@ Load scene graphs and meshes from glTF/GLB, OBJ/MTL, OpenUSD and Draco. Install 
 
 - [@loaders.gl/scene](https://loaders.gl/next/docs/modules/scene.md): Load scene graphs and meshes from glTF/GLB, OBJ/MTL, OpenUSD and Draco. Install one package and use the format entrypoint appropriate for the asset.
 - [MaterialXLoader](https://loaders.gl/next/docs/modules/scene/api-reference/materialx-loader.md): Loads MaterialX XML into a structural document tree. The native XML parser supports browsers and Node.js.
+- [COLMAP sparse models](https://loaders.gl/next/docs/modules/scene/colmap.md): Load the three binary files from one COLMAP sparse reconstruction. Select the loader explicitly and pass the URL of cameras.bin. The loader fetches images.bin and points3D.bin from the same directory. Image names are relative to the capture's separate image directory.
 - [Move geometry efficiently without changing its meaning.](https://loaders.gl/next/docs/modules/scene/draco.md): Compress and decompress meshes and point clouds with Draco, including Arrow-compatible geometry paths.
 - [DracoLoader](https://loaders.gl/next/docs/modules/scene/draco/api-reference/draco-loader.md): Decode compressed meshes and point clouds into mesh or Arrow data.
 - [DracoWriter](https://loaders.gl/next/docs/modules/scene/draco/api-reference/draco-writer.md): Encode meshes and point clouds with Draco compression.
