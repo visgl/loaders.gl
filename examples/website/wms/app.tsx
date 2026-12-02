@@ -82,7 +82,6 @@ export default function App(props: AppProps = {}) {
 
   // Keep source options stable when loading and metadata callbacks update React state.
   const layers = useMemo(() => renderLayer(state.example), [state.example]);
-  const basemap = useMemo(() => createOpenFreeMapBasemap(BASEMAP_STYLE), []);
   const widgets = useMemo(
     () => [createDeckFullscreenWidget('wms-fullscreen'), createDeckStatsWidget('wms-stats')],
     []
@@ -90,6 +89,11 @@ export default function App(props: AppProps = {}) {
 
   const isArcGISExample =
     state.example?.type.startsWith('arcgis-') || props.format?.startsWith('arcgis-');
+  // Switching map hosts remounts DeckGL and finalizes its layers.
+  const basemap = useMemo(
+    () => (isArcGISExample ? null : createOpenFreeMapBasemap(BASEMAP_STYLE)),
+    [isArcGISExample]
+  );
   const examplePanel = (
     <ExamplePanel
       examples={EXAMPLES}
