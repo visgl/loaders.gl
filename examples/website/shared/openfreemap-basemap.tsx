@@ -5,14 +5,22 @@
 import React from 'react';
 import {BasemapLayer} from '@tangram.gl/basemap-layers';
 
-/** OpenFreeMap styles used by the raster examples. */
-type OpenFreeMapStyle = 'positron' | 'dark';
+/** Basemap styles on OpenFreeMap tiles that the website examples use. */
+export type OpenFreeMapStyle = 'positron' | 'dark' | 'liberty' | 'deck-light';
+
+/** Style URLs. `deck-light` is the label-free loaders.gl light style on OpenFreeMap tiles. */
+const OPENFREEMAP_STYLE_URLS: Record<OpenFreeMapStyle, string> = {
+  positron: 'https://tiles.openfreemap.org/styles/positron',
+  dark: 'https://tiles.openfreemap.org/styles/dark',
+  liberty: 'https://tiles.openfreemap.org/styles/liberty',
+  'deck-light': 'https://loaders.gl/mapstyle/deck-light.json'
+};
 
 /** Creates a non-pickable OpenFreeMap basemap to place before the example's data layers. */
 export function createOpenFreeMapBasemap(style: OpenFreeMapStyle): BasemapLayer {
   return new BasemapLayer({
     id: 'openfreemap-basemap',
-    style: `https://tiles.openfreemap.org/styles/${style}`,
+    style: OPENFREEMAP_STYLE_URLS[style],
     pickable: false
   });
 }

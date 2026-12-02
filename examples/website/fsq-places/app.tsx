@@ -18,19 +18,17 @@ import {ParquetDatasetSource} from '@loaders.gl/tables/parquet/bundled';
 import {type ParquetDatasetTelemetry} from '@loaders.gl/tables/parquet';
 import type {ParquetPredicate} from '@loaders.gl/tables/parquet';
 import type {Table as ArrowTable} from 'apache-arrow';
-import * as maplibregl from 'maplibre-gl';
-import {Map} from 'react-map-gl/maplibre';
 
 import {
   FsqPlacesCatalogProvider,
   type FsqPlacesCatalogSummary
 } from './fsq-places-catalog';
+import {createOpenFreeMapBasemap, OpenFreeMapAttribution} from '../shared/openfreemap-basemap';
 import './style.css';
-import 'maplibre-gl/dist/maplibre-gl.css';
 
-maplibregl.setWorkerUrl(new URL('maplibre-gl/dist/maplibre-gl-worker.mjs', import.meta.url).toString());
+/** OpenFreeMap style for the basemap and attribution. */
+const BASEMAP_STYLE = 'dark';
 
-const MAP_STYLE = 'https://tiles.openfreemap.org/styles/dark';
 const PARQUET_SOURCE_WORKER_URL = new URL(
   '../../../modules/tables/dist/parquet-source-worker.js',
   import.meta.url
@@ -183,9 +181,11 @@ export default function App(props: AppProps = {}) {
     };
   }, []);
 
+  const basemap = useMemo(() => createOpenFreeMapBasemap(BASEMAP_STYLE), []);
   const layers = useMemo(
-    () =>
-      resultBatches.map(
+    () => [
+      basemap,
+      ...resultBatches.map(
         batch =>
           new GeoArrowLayer({
             id: batch.id,
@@ -204,8 +204,9 @@ export default function App(props: AppProps = {}) {
               lineWidthMinPixels: 1
             }
           })
-      ),
-    [resultBatches]
+      )
+    ],
+    [basemap, resultBatches]
   );
   const widgets = useMemo(() => [new FullscreenWidget({id: 'fsq-fullscreen'})], []);
 
@@ -219,7 +220,7 @@ export default function App(props: AppProps = {}) {
         widgets={widgets}
         getTooltip={getPlaceTooltip}
       >
-        <Map reuseMaps mapLib={maplibregl as never} mapStyle={MAP_STYLE} />
+        <OpenFreeMapAttribution style={BASEMAP_STYLE} />
       </DeckGL>
 
       {!props.hideChrome ? (

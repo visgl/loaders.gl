@@ -2,11 +2,8 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) vis.gl contributors
 
-import React, {useEffect, useState} from 'react';
+import React, {useEffect, useMemo, useState} from 'react';
 import {createRoot} from 'react-dom/client';
-import {Map} from 'react-map-gl/maplibre';
-import * as maplibregl from 'maplibre-gl';
-import 'maplibre-gl/dist/maplibre-gl.css';
 
 import DeckGL from '@deck.gl/react/legacy';
 import {FlyToInterpolator, LinearInterpolator, OrbitView, TerrainController} from '@deck.gl/core';
@@ -15,6 +12,7 @@ import type {PointCloudTileset} from '@loaders.gl/tiles-3d/api';
 import {COPCLoader} from '@loaders.gl/tiles-3d/copc/bundled';
 import {PotreeLoader} from '@loaders.gl/tiles-3d/potree';
 import {SourceLayer} from '@deck.gl-community/layers/source-layers';
+import {createOpenFreeMapBasemap, OpenFreeMapAttribution} from '../shared/openfreemap-basemap';
 import {ExampleUrlInputCard, type UrlOption} from '../shared/url-input-card';
 
 import {
@@ -25,7 +23,9 @@ import {
   type PointTileSourceExample,
   type PointTileViewState
 } from './examples';
-maplibregl.setWorkerUrl(new URL('maplibre-gl/dist/maplibre-gl-worker.mjs', import.meta.url).toString());
+
+/** OpenFreeMap style for the basemap and attribution. */
+const BASEMAP_STYLE = 'liberty';
 
 const INITIAL_MAP_VIEW_STATE: PointTileMapViewState = {
   longitude: -96,
@@ -325,7 +325,9 @@ export default function App({
     setActiveViewMode(selectedExample.viewMode);
   }, [selectedExample, selectedUrl]);
 
-  const layers = selectedExample
+  // DeckGL remounts when the view mode changes, so each mount needs its own basemap layer.
+  const basemap = useMemo(() => createOpenFreeMapBasemap(BASEMAP_STYLE), [activeViewMode]);
+  const dataLayers = selectedExample
     ? [
         new SourceLayer({
           id: 'point-tile-source-layer',
@@ -374,6 +376,7 @@ export default function App({
         })
       ]
     : [];
+  const layers = isMapViewMode(activeViewMode) ? [basemap, ...dataLayers] : dataLayers;
   const deckViewState = getDeckViewState(selectedExample, viewState, activeViewMode);
 
   return (
@@ -396,14 +399,7 @@ export default function App({
           setViewState(nextViewState as PointTileViewState)
         }
       >
-        {isMapViewMode(activeViewMode) ? (
-          <Map
-            reuseMaps={true}
-            mapLib={maplibregl}
-            mapStyle={'https://tiles.openfreemap.org/styles/liberty'}
-            canvasContextAttributes={{preserveDrawingBuffer: true}}
-          />
-        ) : null}
+        {isMapViewMode(activeViewMode) ? <OpenFreeMapAttribution style={BASEMAP_STYLE} /> : null}
       </DeckGL>
 
       {selectedExample ? (
