@@ -18,23 +18,60 @@ import React, {type DragEvent, useEffect, useMemo, useState} from 'react';
 import {createRoot} from 'react-dom/client';
 import {Map as MapLibreMap} from 'react-map-gl/maplibre';
 import 'maplibre-gl/dist/maplibre-gl.css';
+import {
+  type ExampleFeedSources,
+  type FeedAttribution,
+  type FeedSource,
+  getAttributionKey,
+  getCustomRealtimeSelection,
+  getCustomScheduleSelection,
+  getExampleRealtimeSelection,
+  getExampleScheduleSelection,
+  getFeedAttributions,
+  getRealtimeRefreshInterval,
+  type RealtimeSelection,
+  type ScheduleSelection,
+  shouldUseLocalSampleData
+} from './feed-sources';
 import './style.css';
 
 setWorkerUrl(new URL('maplibre-gl/dist/maplibre-gl-worker.mjs', import.meta.url).toString());
 
 /** Basemap used by the geospatial examples. */
 const MAP_STYLE = 'https://loaders.gl/mapstyle/deck-light.json';
-/** Initial map view of Boston. */
-const INITIAL_VIEW_STATE = {longitude: -71.06, latitude: 42.35, zoom: 11};
+/** Map view of Helsinki, used for the sample feed and for custom feeds. */
+const HELSINKI_VIEW_STATE = {longitude: 24.94, latitude: 60.18, zoom: 11};
+/** Map view of Boston, used for the MBTA feeds. */
+const BOSTON_VIEW_STATE = {longitude: -71.06, latitude: 42.35, zoom: 11};
+/** Published location of the Helsinki sample feed files. */
+const SAMPLE_DATA_URL =
+  'https://raw.githubusercontent.com/visgl/deck.gl-data/master/formats/gtfs/helsinki/';
+/** Location of the Helsinki sample feed files in the local `public/` folder. */
+const LOCAL_SAMPLE_DATA_URL = '/sample-data/helsinki/';
 /** Zoom level at which to start showing stops. */
 const STOP_MIN_ZOOM = 12;
 /** Route color when the feed does not supply a usable color. */
 const DEFAULT_ROUTE_COLOR: Color = [54, 91, 133];
 /** Default time between realtime requests, in milliseconds. */
 const DEFAULT_REFRESH_INTERVAL = 15_000;
+/** Attribution shared by the MBTA Schedule and Realtime feeds. */
+const MBTA_ATTRIBUTION: FeedAttribution = {
+  prefix: 'Transit data: ',
+  link: {label: 'MBTA', url: 'https://www.mbta.com/developers'}
+};
 
-/** A feed URL or a local file. */
-type FeedSource = string | File;
+/** Identifiers of the feeds in the example feed select. */
+type ExampleFeedIdentifier = 'helsinki' | 'mbta' | 'custom';
+
+/** A feed choice in the example feed select, with the provenance of each of its sources. */
+type ExampleFeed = ExampleFeedSources & {
+  /** Identifier used as the select value. */
+  identifier: ExampleFeedIdentifier;
+  /** Label shown in the select. */
+  label: string;
+  /** Map view that shows the feed. */
+  viewState: typeof HELSINKI_VIEW_STATE;
+};
 
 /** An explicit load request, including a retry of the current URL. */
 type FeedRequest = {
@@ -221,14 +258,79 @@ function getVehicleTooltip(
   };
 }
 
+/** Lists the example feeds that work in the current environment. */
+function getExampleFeeds(useMbtaProxy: boolean, useLocalSample: boolean): ExampleFeed[] {
+  const sampleDataUrl = useLocalSample ? LOCAL_SAMPLE_DATA_URL : SAMPLE_DATA_URL;
+  const feeds: ExampleFeed[] = [
+    {
+      identifier: 'helsinki',
+      label: 'Helsinki trams and metro (sample)',
+      scheduleUrl: `${sampleDataUrl}hsl-sample-gtfs.zip`,
+      realtimeUrl: `${sampleDataUrl}hsl-simulated-vehicle-positions.pb`,
+      viewState: HELSINKI_VIEW_STATE,
+      refresh: false,
+      simulatedVehicles: true,
+      scheduleAttributions: [
+        {
+          prefix: 'Schedule: subset of ',
+          link: {label: 'HSL open data', url: 'https://www.hsl.fi/en/opendata'},
+          suffix: ', © Helsingin seudun liikenne HSL, CC BY 4.0. Route colors added.'
+        }
+      ],
+      realtimeAttributions: [
+        {prefix: 'Vehicles: simulated along the route shapes, not real positions.'}
+      ]
+    }
+  ];
+  if (useMbtaProxy) {
+    feeds.push({
+      identifier: 'mbta',
+      label: 'MBTA (dev proxy only)',
+      scheduleUrl: '/feeds/mbta/MBTA_GTFS.zip',
+      realtimeUrl: '/feeds/mbta/realtime/VehiclePositions.pb',
+      viewState: BOSTON_VIEW_STATE,
+      refresh: true,
+      simulatedVehicles: false,
+      scheduleAttributions: [MBTA_ATTRIBUTION],
+      realtimeAttributions: [MBTA_ATTRIBUTION]
+    });
+  }
+  feeds.push({
+    identifier: 'custom',
+    label: 'Custom URL',
+    scheduleUrl: '',
+    realtimeUrl: '',
+    viewState: HELSINKI_VIEW_STATE,
+    refresh: true,
+    simulatedVehicles: false,
+    scheduleAttributions: [],
+    realtimeAttributions: []
+  });
+  return feeds;
+}
+
 /** Reads the initial feed URLs and refresh interval from the page URL. */
-function getInitialSettings(useMbtaProxy: boolean) {
+function getInitialSettings(exampleFeeds: ExampleFeed[]) {
   const query = new URLSearchParams(window.location.search);
   const refresh = Number(query.get('refresh')) * 1000;
+  const schedule = query.get('static');
+  const realtime = query.get('realtime');
+  const isCustom = schedule !== null || realtime !== null;
+  const exampleFeed = isCustom
+    ? {
+        ...exampleFeeds[exampleFeeds.length - 1],
+        scheduleUrl: schedule ?? '',
+        realtimeUrl: realtime ?? ''
+      }
+    : exampleFeeds[0];
   return {
-    schedule: query.get('static') ?? (useMbtaProxy ? '/feeds/mbta/MBTA_GTFS.zip' : ''),
-    realtime:
-      query.get('realtime') ?? (useMbtaProxy ? '/feeds/mbta/realtime/VehiclePositions.pb' : ''),
+    exampleFeed,
+    scheduleSelection: isCustom
+      ? getCustomScheduleSelection(exampleFeed.scheduleUrl)
+      : getExampleScheduleSelection(exampleFeed),
+    realtimeSelection: isCustom
+      ? getCustomRealtimeSelection(exampleFeed.realtimeUrl)
+      : getExampleRealtimeSelection(exampleFeed),
     refreshInterval: refresh >= 1 && refresh <= 2_147_483_647 ? refresh : DEFAULT_REFRESH_INTERVAL
   };
 }
@@ -271,17 +373,30 @@ function FeedInput({
 
 /** Shows routes and stops from GTFS Schedule and vehicles from GTFS Realtime. */
 export default function App({
-  useMbtaProxy = false
+  useMbtaProxy = false,
+  useLocalSample = false
 }: {
-  /** Enables the MBTA defaults when the Vite development proxy is available. */
+  /** Adds the MBTA feeds when the Vite development proxy is available. */
   useMbtaProxy?: boolean;
+  /** Loads the sample feed from the generated local `public/` files instead of deck.gl-data. */
+  useLocalSample?: boolean;
 } = {}) {
-  const [settings] = useState(() => getInitialSettings(useMbtaProxy));
-  const [scheduleRequest, setScheduleRequest] = useState<FeedRequest>({source: settings.schedule});
-  const [realtimeRequest, setRealtimeRequest] = useState<FeedRequest>({source: settings.realtime});
-  const [zoom, setZoom] = useState(INITIAL_VIEW_STATE.zoom);
+  const [exampleFeeds] = useState(() => getExampleFeeds(useMbtaProxy, useLocalSample));
+  const [settings] = useState(() => getInitialSettings(exampleFeeds));
+  const [exampleFeed, setExampleFeed] = useState(settings.exampleFeed);
+  const [scheduleRequest, setScheduleRequest] = useState<ScheduleSelection>(
+    settings.scheduleSelection
+  );
+  const [realtimeRequest, setRealtimeRequest] = useState<RealtimeSelection>(
+    settings.realtimeSelection
+  );
+  const [zoom, setZoom] = useState(exampleFeed.viewState.zoom);
   const schedule = useFeed(scheduleRequest, loadSchedule);
-  const realtime = useFeed(realtimeRequest, loadVehicles, settings.refreshInterval);
+  const realtime = useFeed(
+    realtimeRequest,
+    loadVehicles,
+    getRealtimeRefreshInterval(realtimeRequest, settings.refreshInterval)
+  );
   const scheduleMap = useMemo(() => getScheduleMap(schedule.data), [schedule.data]);
   const vehicles = useMemo(() => getMappedVehicles(realtime.data), [realtime.data]);
   const showStops = zoom >= STOP_MIN_ZOOM;
@@ -330,21 +445,51 @@ export default function App({
     [scheduleMap, showStops, vehicles]
   );
 
+  /** Loads the selected example feed and moves the map to it, except for custom URLs. */
+  function selectExampleFeed(identifier: string) {
+    const selectedFeed = exampleFeeds.find(feed => feed.identifier === identifier);
+    if (!selectedFeed) return;
+    setExampleFeed(
+      selectedFeed.identifier === 'custom'
+        ? {...selectedFeed, viewState: exampleFeed.viewState}
+        : selectedFeed
+    );
+    setScheduleRequest(getExampleScheduleSelection(selectedFeed));
+    setRealtimeRequest(getExampleRealtimeSelection(selectedFeed));
+  }
+
+  /** Switches to a custom feed that keeps the current view and shows the given sources. */
+  function switchToCustomFeed(scheduleSource: FeedSource, realtimeSource: FeedSource) {
+    if (exampleFeed.identifier === 'custom') return;
+    setExampleFeed({
+      ...exampleFeeds[exampleFeeds.length - 1],
+      scheduleUrl: typeof scheduleSource === 'string' ? scheduleSource : '',
+      realtimeUrl: typeof realtimeSource === 'string' ? realtimeSource : '',
+      viewState: exampleFeed.viewState
+    });
+  }
+
   /** Accepts one Schedule ZIP and one Realtime protobuf file per drop. */
   function handleDrop(event: DragEvent<HTMLDivElement>) {
     event.preventDefault();
     const files = Array.from(event.dataTransfer.files);
     const scheduleFile = files.find(file => /\.zip$/i.test(file.name));
     const realtimeFile = files.find(file => /\.pb$/i.test(file.name));
-    if (scheduleFile) setScheduleRequest({source: scheduleFile});
-    if (realtimeFile) setRealtimeRequest({source: realtimeFile});
+    if (scheduleFile || realtimeFile) {
+      switchToCustomFeed(
+        scheduleFile ?? scheduleRequest.source,
+        realtimeFile ?? realtimeRequest.source
+      );
+    }
+    if (scheduleFile) setScheduleRequest(getCustomScheduleSelection(scheduleFile));
+    if (realtimeFile) setRealtimeRequest(getCustomRealtimeSelection(realtimeFile));
   }
 
   return (
     <div className="gtfs-map" onDragOver={event => event.preventDefault()} onDrop={handleDrop}>
       <DeckGL
         controller
-        initialViewState={INITIAL_VIEW_STATE}
+        initialViewState={exampleFeed.viewState}
         onViewStateChange={({viewState}) => {
           if ('zoom' in viewState) setZoom(viewState.zoom);
         }}
@@ -355,20 +500,39 @@ export default function App({
       </DeckGL>
       <aside className="gtfs-panel" aria-label="Transit feeds">
         <h2>GTFS Transit Map</h2>
+        <label htmlFor="gtfs-example-feed">Example feed</label>
+        <select
+          id="gtfs-example-feed"
+          value={exampleFeed.identifier}
+          onChange={event => selectExampleFeed(event.target.value)}
+        >
+          {exampleFeeds.map(feed => (
+            <option key={feed.identifier} value={feed.identifier}>
+              {feed.label}
+            </option>
+          ))}
+        </select>
         <FeedInput
+          key={`schedule-${exampleFeed.scheduleUrl}`}
           label="Schedule URL"
-          initialUrl={settings.schedule}
-          onLoad={source => setScheduleRequest({source})}
+          initialUrl={exampleFeed.scheduleUrl}
+          onLoad={source => {
+            switchToCustomFeed(source, realtimeRequest.source);
+            setScheduleRequest(getCustomScheduleSelection(source));
+          }}
         />
         <FeedInput
+          key={`realtime-${exampleFeed.realtimeUrl}`}
           label="Vehicle positions URL"
-          initialUrl={settings.realtime}
-          onLoad={source => setRealtimeRequest({source})}
+          initialUrl={exampleFeed.realtimeUrl}
+          onLoad={source => {
+            switchToCustomFeed(scheduleRequest.source, source);
+            setRealtimeRequest(getCustomRealtimeSelection(source));
+          }}
         />
         <p>
-          {useMbtaProxy
-            ? 'Drop a Schedule .zip or VehiclePositions .pb file.'
-            : 'Enter a CORS-enabled feed URL or drop a Schedule .zip or VehiclePositions .pb file.'}
+          A custom URL must allow CORS. You can also drop a Schedule .zip or VehiclePositions .pb
+          file.
         </p>
         <div className="gtfs-feed-status" aria-live="polite">
           {typeof scheduleRequest.source !== 'string' && (
@@ -389,7 +553,8 @@ export default function App({
           {realtime.error && <p className="gtfs-error">Realtime: {realtime.error}</p>}
           {realtime.data && (
             <p>
-              {vehicles.length.toLocaleString()} vehicles
+              {vehicles.length.toLocaleString()}{' '}
+              {realtimeRequest.simulatedVehicles ? 'simulated vehicles' : 'vehicles'}
               <br />
               Feed timestamp:{' '}
               {feedTimestamp === undefined
@@ -398,15 +563,34 @@ export default function App({
             </p>
           )}
         </div>
-        <p>
-          Transit data: <a href="https://www.mbta.com/developers">MBTA</a>
-        </p>
+        {getFeedAttributions(scheduleRequest, realtimeRequest).map(attribution => (
+          <p key={getAttributionKey(attribution)} className="gtfs-attribution">
+            {attribution.prefix}
+            {attribution.link && <a href={attribution.link.url}>{attribution.link.label}</a>}
+            {attribution.suffix}
+          </p>
+        ))}
       </aside>
     </div>
   );
 }
 
-/** Mounts the standalone Vite example. */
-export function renderToDOM(container: HTMLElement, useMbtaProxy: boolean) {
-  createRoot(container).render(<App useMbtaProxy={useMbtaProxy} />);
+/**
+ * Mounts the standalone Vite example.
+ * @param container Element that holds the app.
+ * @param isDevelopmentServer Whether the Vite development server (and its MBTA proxy) runs.
+ * @param localDataSetting Value of `VITE_GTFS_LOCAL_DATA`. `true` or `1` loads the generated
+ *   local sample files on the development server. Other values load the published files.
+ */
+export function renderToDOM(
+  container: HTMLElement,
+  isDevelopmentServer: boolean,
+  localDataSetting?: string | boolean
+) {
+  createRoot(container).render(
+    <App
+      useMbtaProxy={isDevelopmentServer}
+      useLocalSample={shouldUseLocalSampleData(isDevelopmentServer, localDataSetting)}
+    />
+  );
 }
