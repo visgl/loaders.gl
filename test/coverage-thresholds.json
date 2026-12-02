@@ -202,6 +202,7 @@
       },
       "sourcePaths": [
         "modules/scene/src/usd/",
+        "modules/scene/src/colmap/",
         "modules/scene/src/index.ts",
         "modules/scene/src/materialx/",
         "modules/scene/src/materialx-loader-types.ts",

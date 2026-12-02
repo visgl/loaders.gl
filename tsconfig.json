@@ -447,6 +447,18 @@
       "@loaders.gl/scientific/test/*": [
         "modules/scientific/test/*"
       ],
+      "@loaders.gl/scene/colmap": [
+        "modules/scene/src/colmap/metadata-entry.ts"
+      ],
+      "@loaders.gl/scene/colmap/parser": [
+        "modules/scene/src/colmap/colmap-loader.ts"
+      ],
+      "@loaders.gl/scene/colmap/source": [
+        "modules/scene/src/colmap/colmap-source.ts"
+      ],
+      "@loaders.gl/scene/colmap/bundled": [
+        "modules/scene/src/colmap/bundled.ts"
+      ],
       "@loaders.gl/scene/obj": [
         "modules/scene/src/obj/metadata-entry.ts"
       ],
