@@ -2,6 +2,15 @@
 
 ## v5.0
 
+### v5.0.4
+
+- Preserve Arrow 17 record batch metadata and upgrade math.gl to 5.0.6 (#4676, #4701).
+- Add loaders for Cube LUT, FITS, EPA SWMM, and binary COLMAP files (#4678, #4681, #4688, #4704).
+- Normalize service CRS identifiers and respect CRS axis order and TileMatrixSet axis abbreviations (#4677, #4685, #4701).
+- Fix below-sea-level 3D Tiles zoom, browser LERC bundling, and glTF and I3S texture rotation (#4680, #4686, #4694, #4695).
+- Add seekable GLB chunks, Arrow output, progressive image loading, and an opt-in glTF texture dimension limit (#4699, #4702, #4703).
+- Update deck.gl and example basemaps, repair the transit example, and refresh dependencies (#4679, #4689, #4690, #4696–#4698, #4700).
+
 ### v5.0.3
 
 - Fix packaged browser worker URLs in bundlers (#4662).
