@@ -11,16 +11,18 @@
     "serve": "vite preview"
   },
   "dependencies": {
+    "@deck.gl-community/layers": "10.0.0-alpha.4",
     "@deck.gl-community/panels": "10.0.0-alpha.4",
     "@deck.gl-community/widgets": "10.0.0-alpha.4",
     "@deck.gl/core": "10.0.0-alpha.3",
+    "@deck.gl/extensions": "10.0.0-alpha.3",
+    "@deck.gl/geo-layers": "10.0.0-alpha.3",
     "@deck.gl/layers": "10.0.0-alpha.3",
-    "@deck.gl/mapbox": "10.0.0-alpha.3",
     "@loaders.gl/core": "workspace:*",
     "@luma.gl/core": "10.0.0",
     "@luma.gl/engine": "10.0.0",
     "@luma.gl/shaders": "10.0.0",
-    "maplibre-gl": "^6.16.0"
+    "@tangram.gl/basemap-layers": "10.0.0-alpha.3"
   },
   "devDependencies": {
     "typescript": "^5.6.0",
