@@ -5694,7 +5694,7 @@ __metadata:
   languageName: unknown
   linkType: soft
 
-"@loaders.gl/graphs@workspace:modules/graphs":
+"@loaders.gl/graphs@workspace:*, @loaders.gl/graphs@workspace:modules/graphs":
   version: 0.0.0-use.local
   resolution: "@loaders.gl/graphs@workspace:modules/graphs"
   dependencies:
@@ -21121,6 +21121,13 @@ __metadata:
   languageName: node
   linkType: hard
 
+"mgrs@npm:1.0.0":
+  version: 1.0.0
+  resolution: "mgrs@npm:1.0.0"
+  checksum: 10c0/a360853be5a3b4f4734dbf0a193851c08039ccb6077362ab0f890cccd170ef88b59585129757da9fea4d7a313d7dc3ee88f37f594fc1ae3e4e8efc5353144d77
+  languageName: node
+  linkType: hard
+
 "micromark-core-commonmark@npm:^2.0.0":
   version: 2.0.3
   resolution: "micromark-core-commonmark@npm:2.0.3"
@@ -24900,6 +24907,21 @@ __metadata:
   languageName: node
   linkType: hard
 
+"proj4@npm:^2.22.0":
+  version: 2.23.0
+  resolution: "proj4@npm:2.23.0"
+  dependencies:
+    mgrs: "npm:1.0.0"
+    wkt-parser: "npm:^1.9.0"
+  peerDependencies:
+    geotiff: "*"
+  peerDependenciesMeta:
+    geotiff:
+      optional: true
+  checksum: 10c0/f7fef6991efcd6f1562691cd5bef261d4e641414a1dc8c3e2c65c7ac4e8a315916376ea563fae929e511bbf4d1f51a73ee4da781c62412d2137924e07836556f
+  languageName: node
+  linkType: hard
+
 "project-website@workspace:website":
   version: 0.0.0-use.local
   resolution: "project-website@workspace:website"
@@ -27709,6 +27731,36 @@ __metadata:
   languageName: node
   linkType: hard
 
+"swmm-loaders-example@workspace:examples/website/swmm":
+  version: 0.0.0-use.local
+  resolution: "swmm-loaders-example@workspace:examples/website/swmm"
+  dependencies:
+    "@deck.gl/core": "npm:10.0.0-alpha.3"
+    "@deck.gl/extensions": "npm:10.0.0-alpha.3"
+    "@deck.gl/geo-layers": "npm:10.0.0-alpha.3"
+    "@deck.gl/layers": "npm:10.0.0-alpha.3"
+    "@deck.gl/mesh-layers": "npm:10.0.0-alpha.3"
+    "@deck.gl/react": "npm:10.0.0-alpha.3"
+    "@loaders.gl/core": "workspace:*"
+    "@loaders.gl/graphs": "workspace:*"
+    "@loaders.gl/raster": "workspace:*"
+    "@luma.gl/core": "npm:10.0.0"
+    "@luma.gl/engine": "npm:10.0.0"
+    "@luma.gl/shaders": "npm:10.0.0"
+    "@types/react": "npm:^19.0.0"
+    "@types/react-dom": "npm:^19.0.0"
+    apache-arrow: "npm:^21.1.0"
+    mapbox-gl: "npm:maplibre-gl@^6.16.0"
+    maplibre-gl: "npm:^6.16.0"
+    proj4: "npm:^2.22.0"
+    react: "npm:^19.2.5"
+    react-dom: "npm:^19.2.5"
+    react-map-gl: "npm:^8.1.3"
+    typescript: "npm:^5.6.0"
+    vite: "npm:^8.3.5"
+  languageName: unknown
+  linkType: soft
+
 "tabbable@npm:^6.4.0":
   version: 6.5.0
   resolution: "tabbable@npm:6.5.0"
@@ -27799,8 +27851,8 @@ __metadata:
   linkType: hard
 
 "terser@npm:^5.10.0, terser@npm:^5.15.1, terser@npm:^5.31.1, terser@npm:^5.51.0":
-  version: 5.51.2
-  resolution: "terser@npm:5.51.2"
+  version: 5.51.4
+  resolution: "terser@npm:5.51.4"
   dependencies:
     "@jridgewell/source-map": "npm:^0.3.3"
     acorn: "npm:^8.15.0"
@@ -27808,7 +27860,7 @@ __metadata:
     source-map-support: "npm:~0.5.20"
   bin:
     terser: bin/terser
-  checksum: 10c0/e6dd3d9152ad51b5a990e55bf0647701278970193d2ce2359a401623e65827a27a1803f5d58593a1f0b5e10ff3fa316a8d014d4f88a28d98ea94fb69359aeae5
+  checksum: 10c0/eae8fe3d3c7f3f214df468141ce85f6e9be99d34ce21500e335bb48e432f323b15058be9142f04f030c749e6f3db159d6c05e060f88a164e057887716df47785
   languageName: node
   linkType: hard
 
@@ -29465,6 +29517,13 @@ __metadata:
   languageName: node
   linkType: hard
 
+"wkt-parser@npm:^1.9.0":
+  version: 1.9.0
+  resolution: "wkt-parser@npm:1.9.0"
+  checksum: 10c0/5e82ec2f72e5978b3cb15ed3c4d798e401d142b0a810a970e996bf196c348e97099ca3a97a5523531003ff094a0d5b00cb99941a4c098535816ee200c54a41f0
+  languageName: node
+  linkType: hard
+
 "wms-loaders-example@workspace:examples/website/wms":
   version: 0.0.0-use.local
   resolution: "wms-loaders-example@workspace:examples/website/wms"
@@ -29582,8 +29641,8 @@ __metadata:
   linkType: hard
 
 "ws@npm:^7.3.1":
-  version: 7.5.13
-  resolution: "ws@npm:7.5.13"
+  version: 7.5.14
+  resolution: "ws@npm:7.5.14"
   peerDependencies:
     bufferutil: ^4.0.1
     utf-8-validate: ^5.0.2
@@ -29592,7 +29651,7 @@ __metadata:
       optional: true
     utf-8-validate:
       optional: true
-  checksum: 10c0/e223726bbda5768ed58ec9252d04eda7018ef380ea122bb94e595a4d7a02b5baeb423933936576fddb8fa51b642375f7ae814bf0f6f5d9a3ce290566578a8c5a
+  checksum: 10c0/cdd7bf9a34d35d836c39992bfd22993d33c56c43c8bdbf523958b5517c5654aa500381a41fd71f164996b079fccba67ee60135e87c9c1a1d2fbf30127760e31e
   languageName: node
   linkType: hard
 

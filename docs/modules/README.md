@@ -132,7 +132,7 @@ Access files inside archive containers, extract their contents, and write archiv
 
 </PackageTile>
 
-<PackageTile formats={[{"slug": "dot", "to": "/docs/modules/graphs"}, {"slug": "graphml", "to": "/docs/modules/graphs"}, {"slug": "gexf", "to": "/docs/modules/graphs"}]}>
+<PackageTile formats={[{"slug": "dot", "to": "/docs/modules/graphs"}, {"slug": "graphml", "to": "/docs/modules/graphs"}, {"slug": "gexf", "to": "/docs/modules/graphs"}, {"slug": "swmm", "to": "/docs/modules/graphs"}]}>
 
 ### [@loaders.gl/graphs](./graphs/README.md)
 
