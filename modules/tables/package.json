@@ -301,8 +301,8 @@
   "dependencies": {
     "@loaders.gl/compression": "5.0.3",
     "@loaders.gl/documents": "5.0.3",
-    "@math.gl/core": "^5.0.5",
-    "@math.gl/geospatial": "^5.0.5",
+    "@math.gl/core": "^5.0.6",
+    "@math.gl/geospatial": "^5.0.6",
     "apache-arrow": ">= 17.0.0",
     "probe.gl": "^5.0.0"
   },
