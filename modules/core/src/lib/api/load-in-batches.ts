@@ -86,11 +86,13 @@ export function loadInBatches(
 
   // Single url/file
   if (!Array.isArray(files)) {
-    return loadOneFileInBatches(files, loadersArray!, options || {});
+    return loadOneFileInBatches(files, loadersArray!, options || {}, context);
   }
 
   // Multiple URLs / files
-  const promises = files.map(file => loadOneFileInBatches(file, loadersArray!, options || {}));
+  const promises = files.map(file =>
+    loadOneFileInBatches(file, loadersArray!, options || {}, context)
+  );
 
   // No point in waiting here for all responses before starting to stream individual streams?
   return promises;
@@ -99,8 +101,10 @@ export function loadInBatches(
 async function loadOneFileInBatches(
   file: FileType,
   loaders: Loader | Loader[],
-  options: LoaderOptions
+  options: LoaderOptions,
+  context?: LoaderContext
 ): Promise<AsyncIterable<unknown>> {
+  (options.signal ?? context?.signal)?.throwIfAborted();
   if (typeof file === 'string') {
     const url = file;
     const loader = await selectLoader(url, loaders, {
@@ -112,15 +116,15 @@ async function loadOneFileInBatches(
         ? await getLoaderImplementation(loader, options, url)
         : loader;
     options = await resolveLoaderAuthenticationOptions(authenticationLoader, url, options);
-    const fetch = getFetchFunction(options);
+    const fetch = getFetchFunction(options, context);
     const response = await fetch(applySearchParamsToUrl(url, options));
     // pick right overload
     return Array.isArray(loaders)
-      ? await parseInBatches(response, loaders, options)
-      : await parseInBatches(response, loaders, options);
+      ? await parseInBatches(response, loaders, options, context)
+      : await parseInBatches(response, loaders, options, context);
   }
   // pick right overload
   return Array.isArray(loaders)
-    ? await parseInBatches(file as BatchableDataType, loaders, options)
-    : await parseInBatches(file as BatchableDataType, loaders, options);
+    ? await parseInBatches(file as BatchableDataType, loaders, options, context)
+    : await parseInBatches(file as BatchableDataType, loaders, options, context);
 }

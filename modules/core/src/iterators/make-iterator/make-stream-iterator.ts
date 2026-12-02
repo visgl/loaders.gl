@@ -3,10 +3,12 @@
 // Copyright (c) vis.gl contributors
 
 import type {Readable} from 'stream';
-import {isBrowser, toArrayBuffer} from '@loaders.gl/core/loader-utils';
+import {toArrayBuffer} from '@loaders.gl/core/loader-utils';
 
 export type StreamIteratorOptions = {
   _streamReadAhead?: boolean;
+  /** Cancels a pending read and rejects iteration with the abort reason. */
+  signal?: AbortSignal;
 };
 
 /**
@@ -17,7 +19,7 @@ export function makeStreamIterator(
   stream: ReadableStream | Readable,
   options?: StreamIteratorOptions
 ): AsyncIterable<ArrayBuffer> {
-  return isBrowser
+  return typeof (stream as ReadableStream).getReader === 'function'
     ? makeBrowserStreamIterator(stream as ReadableStream, options)
     : makeNodeStreamIterator(stream as Readable, options);
 }
@@ -40,7 +42,14 @@ async function* makeBrowserStreamIterator(
   // }
 
   // In the browser, we first need to get a lock on the stream
+  const signal = options?.signal;
+  signal?.throwIfAborted();
   const reader = stream.getReader();
+  /** Cancels pending Web stream reads when the caller aborts. */
+  const cancel = () => {
+    void reader.cancel(signal?.reason).catch(() => {});
+  };
+  signal?.addEventListener('abort', cancel, {once: true});
 
   let nextBatchPromise: Promise<{done?: boolean; value?: Uint8Array}> | undefined;
   let streamFinished = false;
@@ -59,8 +68,10 @@ async function* makeBrowserStreamIterator(
         batch = await currentBatchPromise;
       } catch (error) {
         streamReadFailed = true;
+        signal?.throwIfAborted();
         throw error;
       }
+      signal?.throwIfAborted();
       const {done, value} = batch;
       // Exit if we're done
       if (done) {
@@ -80,6 +91,7 @@ async function* makeBrowserStreamIterator(
     iteratorFailed = true;
     throw error;
   } finally {
+    signal?.removeEventListener('abort', cancel);
     let cleanupFailed = false;
     let cleanupError: unknown;
 
@@ -117,10 +129,22 @@ async function* makeNodeStreamIterator(
   stream: Readable,
   options?: StreamIteratorOptions
 ): AsyncIterable<ArrayBuffer> {
-  // Hacky test for node version to ensure we don't call bad polyfills
-  // NODE 10+: stream is an asyncIterator
-  for await (const chunk of stream) {
-    yield toArrayBuffer(chunk); // Coerce each chunk to ArrayBuffer
+  const signal = options?.signal;
+  signal?.throwIfAborted();
+  /** Releases a pending Node stream read on abort. */
+  const cancel = () => stream.destroy();
+  signal?.addEventListener('abort', cancel, {once: true});
+  try {
+    for await (const chunk of stream) {
+      signal?.throwIfAborted();
+      yield toArrayBuffer(chunk);
+    }
+    signal?.throwIfAborted();
+  } catch (error) {
+    signal?.throwIfAborted();
+    throw error;
+  } finally {
+    signal?.removeEventListener('abort', cancel);
   }
 }
 /* TODO - remove NODE < 10

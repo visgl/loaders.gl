@@ -161,6 +161,7 @@ export async function meshoptDecodeIndexSequence(
  * @param source Complete compressed bitstream selected by the extension byte range.
  * @param mode Compression mode declared by the extension.
  * @param filter Post-decode filter name or legacy numeric identifier; defaults to `NONE`.
+ * @param signal Cancels pending initialization before synchronous decoding starts.
  * @returns A promise that resolves after decoded bytes have been written to `target`.
  * @throws If the compressed bitstream is malformed or incompatible with the declared mode,
  * dimensions, or filter.
@@ -171,9 +172,12 @@ export async function meshoptDecodeGltfBuffer(
   byteStride: number,
   source: Uint8Array,
   mode: MeshoptCompressionMode,
-  filter: MeshoptCompressionFilter | number = 'NONE'
+  filter: MeshoptCompressionFilter | number = 'NONE',
+  signal?: AbortSignal
 ): Promise<void> {
+  signal?.throwIfAborted();
   const meshoptDecoder = await loadMeshoptDecoder();
+  signal?.throwIfAborted();
   meshoptDecoder.decodeGltfBuffer(
     target,
     count,

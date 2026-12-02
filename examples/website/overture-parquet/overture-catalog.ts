@@ -46,8 +46,9 @@ export class OverturePlacesCatalog {
   /** Yields AWS HTTPS GeoParquet assets whose STAC Item extents intersect the query. */
   async *getFiles(query: ParquetDatasetFileQuery): AsyncIterable<ParquetDatasetFile> {
     const release = await this.getRelease(query.signal);
+    const {bbox} = query;
     for await (const item of release.collectionSource.traverse({
-      bbox: query.bbox,
+      bbox: bbox?.length === 8 ? [bbox[0], bbox[1], bbox[4], bbox[5]] : bbox,
       signal: query.signal,
       maxDepth: 1,
       maxRequests: 32

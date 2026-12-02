@@ -35,11 +35,13 @@ export async function decode(
   options: GLTFLoaderOptions,
   context?: LoaderContext
 ): Promise<void> {
+  const signal = options.signal ?? context?.signal;
   const loader = context?.loaders?.find(candidate => candidate.extensions?.includes('spz'));
   const descriptors = getGaussianSplatPrimitives(gltfData);
   const iterator = new GLTFIterator(gltfData);
   for (const [meshIndex, mesh] of (gltfData.json.meshes || []).entries()) {
     for (const [primitiveIndex, primitive] of mesh.primitives.entries()) {
+      signal?.throwIfAborted();
       const extension = primitive.extensions?.[name] as GLTF_KHR_gaussian_splatting | undefined;
       if (!extension) continue;
       const descriptor = descriptors.find(
@@ -84,13 +86,15 @@ export async function decode(
             );
           } else if (decoder && descriptor.compressedBytes) {
             descriptor.decoded = await decoder(descriptor.compressedBytes.buffer as ArrayBuffer, {
-              sourceCoordinateSystem: 'LUF'
+              sourceCoordinateSystem: 'LUF',
+              ...(signal ? {signal} : {})
             });
           }
         }
       }
     }
   }
+  signal?.throwIfAborted();
   if (descriptors.length) {
     gltfData.gaussianSplatPrimitives = descriptors;
   }

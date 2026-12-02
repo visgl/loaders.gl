@@ -79,11 +79,14 @@ export async function getArrayBufferOrStringFromData(
 
   if (isResponse(data)) {
     await checkResponse(data);
+    if (options.signal && data.body) {
+      const bytes = await readResponseWithSignal(data, options.signal);
+      return loader.binary ? bytes : new TextDecoder().decode(bytes);
+    }
     return loader.binary ? await data.arrayBuffer() : await data.text();
   }
 
   if (isReadableStream(data)) {
-    // @ts-expect-error TS2559 options type
     data = makeIterator(data as ReadableStream, options);
   }
 
@@ -116,11 +119,12 @@ export async function getArrayBufferFromData(
 
   if (isResponse(data)) {
     await checkResponse(data);
-    return await data.arrayBuffer();
+    return options.signal && data.body
+      ? await readResponseWithSignal(data, options.signal)
+      : await data.arrayBuffer();
   }
 
   if (isReadableStream(data)) {
-    // @ts-expect-error TS2559 options type
     data = makeIterator(data as ReadableStream, options);
   }
 
@@ -129,6 +133,17 @@ export async function getArrayBufferFromData(
   }
 
   throw new Error(ERR_DATA);
+}
+
+/** Reads an existing response with cancellation even when its original fetch used no signal. */
+async function readResponseWithSignal(
+  response: Response,
+  signal: AbortSignal
+): Promise<ArrayBuffer> {
+  const body = await response.body;
+  return body
+    ? await concatenateArrayBuffersAsync(makeIterator(body, {signal}))
+    : await response.arrayBuffer();
 }
 
 /**

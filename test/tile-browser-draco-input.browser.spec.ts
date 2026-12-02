@@ -1,7 +1,9 @@
+import {readGLBForTest} from 'test/common/glb';
 import {getMeshAttributes} from '../modules/scene/test/gltf/utils/get-mesh-attributes';
 import {afterAll, beforeAll, expect, test} from 'vitest';
-import {fetchFile, getLoaderOptions, parse, setLoaderOptions} from '@loaders.gl/core';
-import {GLBLoader, GLTFLoader} from '@loaders.gl/scene/gltf';
+import {fetchFile, getLoaderOptions, parse, parseSync, setLoaderOptions} from '@loaders.gl/core';
+import {GLTFLoader} from '@loaders.gl/scene/gltf';
+import {GLBLoaderWithParser} from '@loaders.gl/scene/glb/parser';
 import {GLTFScenegraph} from '@loaders.gl/scene/api';
 import {Tiles3DArchive} from '@loaders.gl/tiles-3d/api';
 import {parseSLPKArchive} from '@loaders.gl/tiles-3d/api';
@@ -237,7 +239,7 @@ test.each([
 
 test('invalid Draco data fails before archive packaging', async () => {
   const data = triangle.slice(0);
-  const container = await parse(data, GLBLoader);
+  const container = readGLBForTest(parseSync(data, GLBLoaderWithParser));
   const view = container.json.bufferViews[0];
   new Uint8Array(data, container.binChunks[0].byteOffset + view.byteOffset, 5).fill(0);
   const {inspection, fetcher, controller} = await inspectInput(data);

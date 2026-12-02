@@ -8,3 +8,4 @@ export type {GLBChunk, GLB} from './gltf/lib/types/glb-types';
 export {type GLBWriterOptions, GLBWriter} from './gltf/glb-writer';
 export {GLBFormat} from './gltf/gltf-format';
 export {GLBLoaderWithParser as GLBLoader} from './gltf/glb-loader';
+export {GLBSource, type GLBSourceChunk} from './gltf/glb-source';

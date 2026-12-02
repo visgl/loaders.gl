@@ -251,7 +251,10 @@ async function parseToOutputIterator(
   context: LoaderContext
 ): Promise<AsyncIterable<unknown>> {
   // Get an iterator from the input
-  const inputIterator = await getAsyncIterableFromData(data, options);
+  const inputIterator = await getAsyncIterableFromData(data, {
+    ...options,
+    signal: options.signal ?? context.signal
+  });
 
   // Apply any iterator transforms (options.core.transforms)
   const transformedIterator = await applyInputTransforms(
