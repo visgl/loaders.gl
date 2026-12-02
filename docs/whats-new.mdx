@@ -51,6 +51,10 @@ for stable v4 migrations.
   The [TileMatrix adapter](./modules/tiles/api-reference/tile-matrix.md) adds coarse-to-fine
   levels, center-based parents, and optional geographic outlines for deck.gl.
   The `TraversalViewport` type now requires `getFrustumPlanes()` for 3D Tiles culling.
+- **Arrow GLB loading.** [GLBLoader](./modules/scene/gltf/api-reference/glb-loader.md) returns raw
+  chunk bytes or completed embedded bufferViews as Arrow. `GLBSource` reads selected ranges
+  from seekable files. [GLTFLoader](./modules/scene/gltf/api-reference/gltf-loader.md) can start
+  image decoding during a GLB v2 download with `gltf.streamGLB: true`.
 - 🧪 **Satellite orbit elements (experimental).** [`OMMLoader`](./modules/scientific/omm/api-reference/omm-loader.md)
   reads the SGP4 subset of CCSDS OMM in JSON and KVN. It validates GP metadata and epoch dates.
   In KVN, it accepts metadata and data delimiters and skips optional blocks such as covariance.

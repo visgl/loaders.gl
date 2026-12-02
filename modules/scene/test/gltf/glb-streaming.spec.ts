@@ -9,10 +9,12 @@ import {
   GLB_JSON_METADATA_KEY,
   getGLBJSONBytes,
   GLBLoader,
+  GLBSource,
   type GLBBufferViewBatch,
   type GLBChunkBatch
 } from '@loaders.gl/scene/glb';
 import {GLBLoaderWithParser} from '@loaders.gl/scene/glb/parser';
+import {GLBWriter} from '@loaders.gl/scene/glb/bundled';
 import {createGLBV1} from './test-utils/create-glb-v1';
 import {createGLBV3} from './test-utils/create-glb-v3';
 
@@ -352,5 +354,67 @@ test.each([
     index: 1,
     data: version === 1 ? Uint8Array.of(1, 2, 3) : Uint8Array.of(1, 2, 3, 4)
   });
+  expect((await iterator.next()).done).toBe(true);
+});
+
+test.each([
+  0, 5
+])('GLB v3 readers agree on unpadded payloads at input offset %s', async byteOffset => {
+  const custom = Uint8Array.of(1, 2, 3, 4, 5, 6, 7, 8, 9);
+  const binary = Uint8Array.of(21, 22, 23, 24, 25);
+  const fixture = createGLBV3(
+    {asset: {version: '2.1'}, buffers: [{chunk: 2, byteLength: 5}]},
+    [binary],
+    [{type: 0, data: custom}]
+  );
+  const embedded = new Uint8Array(byteOffset + fixture.byteLength);
+  embedded.set(new Uint8Array(fixture), byteOffset);
+  const options = {glb: {byteOffset}};
+
+  const table = parseSync(embedded.buffer, GLBLoaderWithParser, options);
+  expect(table.schema.metadata.get('glb.jsonChunkIndex')).toBe('1');
+  expect(table.getChild('chunkType')!.get(0)).toBe(0);
+  expect(table.getChild('chunkData')!.get(0)).toEqual(custom);
+  expect(table.getChild('chunkData')!.get(2)).toEqual(binary);
+
+  const input = [embedded.subarray(0, byteOffset + 57), embedded.subarray(byteOffset + 57)];
+  const batches = await parseInBatches(input, GLBLoader, options);
+  const iterator = batches[Symbol.asyncIterator]();
+  expect(await readChunk(iterator)).toMatchObject({index: 0, type: 0, length: 9, data: custom});
+  expect(await readChunk(iterator)).toMatchObject({index: 1, type: JSON_TYPE});
+  expect(await readChunk(iterator)).toMatchObject({index: 2, length: 5, data: binary});
+  expect((await iterator.next()).done).toBe(true);
+
+  const source = await GLBSource.open(new Blob([fixture]));
+  expect(source.jsonChunkIndex).toBe(1);
+  expect(source.chunks[1].byteOffset).toBe(64);
+  expect(new Uint8Array(await source.readChunk(2))).toEqual(binary);
+});
+
+test('GLBWriter emits GLB v3 data readable by both the Arrow loader and the seekable source', async () => {
+  const custom = Uint8Array.of(1, 2, 3, 4, 5, 6, 7, 8, 9);
+  const binary = Uint8Array.of(31, 32, 33, 34, 35);
+  const fixture = GLBWriter.encodeSync(
+    {
+      json: {asset: {version: '2.1'}, buffers: [{chunk: 2, byteLength: 5}]},
+      chunks: [{type: 0x54534554, arrayBuffer: custom.buffer}],
+      binChunks: [{chunkIndex: 2, arrayBuffer: binary.buffer, byteOffset: 0, byteLength: 5}]
+    },
+    {glb: {version: 3}}
+  );
+  const source = await GLBSource.open(new Blob([fixture]));
+  expect(source.chunks[1].byteLength).toBe(9);
+  expect(source.chunks[2].byteLength).toBe(5);
+  expect(source.chunks[2].byteOffset + 5).toBe(fixture.byteLength);
+  expect(new Uint8Array(await source.readChunk(1))).toEqual(custom);
+  expect(new Uint8Array(await source.readChunk(2))).toEqual(binary);
+  const table = parseSync(fixture, GLBLoaderWithParser);
+  expect(table.getChild('chunkData')!.get(2)).toEqual(binary);
+
+  const batches = await parseInBatches([fixture], GLBLoader);
+  const iterator = batches[Symbol.asyncIterator]();
+  expect(await readChunk(iterator)).toMatchObject({type: JSON_TYPE, index: 0});
+  expect(await readChunk(iterator)).toMatchObject({index: 1, length: 9, data: custom});
+  expect(await readChunk(iterator)).toMatchObject({index: 2, length: 5, data: binary});
   expect((await iterator.next()).done).toBe(true);
 });

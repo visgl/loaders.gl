@@ -7,6 +7,7 @@
 // Draft GLB v3 layout: https://github.com/KhronosGroup/glTF/issues/2594
 // https://github.com/KhronosGroup/glTF/tree/master/extensions/1.0/Khronos/KHR_binary_glTF
 import type {GLB} from '../types/glb-types';
+import {getGLBV3ChunkPadding} from '../gltf-utils/glb-layout';
 import {assert} from '@loaders.gl/core/loader-utils';
 
 /** Options for parsing a GLB */
@@ -154,7 +155,6 @@ function parseGLBV1(
 
   visitChunk?.(GLB_CHUNK_TYPE_JSON, 0, new Uint8Array(dataView.buffer, byteOffset, contentLength));
   parseJSONChunk(glb, dataView, byteOffset, contentLength, 0, !visitChunk);
-  // No need to call the function padToBytes() from parseJSONChunk()
   byteOffset += contentLength;
   const bodyByteLength = fileEndByteOffset - byteOffset;
   if (bodyByteLength > 0) {
@@ -237,10 +237,11 @@ function parseGLBChunksSync(
       throw new Error('GLB chunk extends beyond the declared file length.');
     }
 
+    const allowXVIZ = glb.version === 2 && !options.strict;
     const chunkType =
-      !options.strict && chunkFormat === GLB_CHUNK_TYPE_JSON_XVIZ_DEPRECATED
+      allowXVIZ && chunkFormat === GLB_CHUNK_TYPE_JSON_XVIZ_DEPRECATED
         ? GLB_CHUNK_TYPE_JSON
-        : !options.strict && chunkFormat === GLB_CHUNK_TYPE_BIX_XVIZ_DEPRECATED
+        : allowXVIZ && chunkFormat === GLB_CHUNK_TYPE_BIX_XVIZ_DEPRECATED
           ? GLB_CHUNK_TYPE_BIN
           : chunkFormat;
     visitChunk?.(chunkType, chunkIndex, new Uint8Array(dataView.buffer, byteOffset, chunkLength));
@@ -259,12 +260,12 @@ function parseGLBChunksSync(
 
       // Backward compatibility for very old xviz files
       case GLB_CHUNK_TYPE_JSON_XVIZ_DEPRECATED:
-        if (!options.strict) {
+        if (allowXVIZ) {
           parseJSONChunk(glb, dataView, byteOffset, chunkLength, chunkIndex, !visitChunk);
         }
         break;
       case GLB_CHUNK_TYPE_BIX_XVIZ_DEPRECATED:
-        if (!options.strict) {
+        if (allowXVIZ) {
           parseBINChunk(glb, dataView, byteOffset, chunkLength, chunkIndex);
         }
         break;
@@ -275,7 +276,13 @@ function parseGLBChunksSync(
         break;
     }
 
-    byteOffset += padToFourBytes(chunkLength);
+    byteOffset += isVersion3 ? chunkLength : padToFourBytes(chunkLength);
+    if (isVersion3 && byteOffset < fileEndByteOffset) {
+      byteOffset += getGLBV3ChunkPadding(chunkLength);
+      if (fileEndByteOffset - byteOffset < chunkHeaderSize) {
+        throw new Error('Incomplete GLB v3 chunk after alignment padding.');
+      }
+    }
     chunkIndex++;
   }
 

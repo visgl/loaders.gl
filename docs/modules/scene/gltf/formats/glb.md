@@ -90,6 +90,9 @@ separately in the [glTF support table](/docs/modules/scene/gltf/formats/gltf#loa
 
 ## GLB Version 3 Buffer Chunks
 
+GLB v3 aligns each chunk header to an eight-byte boundary relative to the start of the
+container. Alignment bytes between chunks are excluded from the declared payload length.
+
 In draft glTF 2.1 JSON, a buffer may use `chunk` instead of `uri` to select a BIN chunk in a
 GLB v3 container:
 

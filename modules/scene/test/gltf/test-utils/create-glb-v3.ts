@@ -29,10 +29,10 @@ export function createGLBV3(
     {type: 0x4e4f534a, data: jsonBytes},
     ...binaryChunks.map(data => ({type: 0x004e4942, data}))
   ];
-  const fileByteLength = chunks.reduce(
-    (byteLength, chunk) => byteLength + 16 + padToFourBytes(chunk.data.byteLength),
-    16
-  );
+  const fileByteLength = chunks.reduce((byteLength, chunk, index) => {
+    const nextOffset = byteLength + 16 + chunk.data.byteLength;
+    return index < chunks.length - 1 ? alignToEightBytes(nextOffset) : nextOffset;
+  }, 16);
   const arrayBuffer = new ArrayBuffer(fileByteLength);
   const dataView = new DataView(arrayBuffer);
   const bytes = new Uint8Array(arrayBuffer);
@@ -43,20 +43,18 @@ export function createGLBV3(
 
   let byteOffset = 16;
   for (const chunk of chunks) {
-    const chunkByteLength = padToFourBytes(chunk.data.byteLength);
+    const chunkByteLength = chunk.data.byteLength;
     dataView.setUint32(byteOffset, chunk.type, true);
     dataView.setUint32(byteOffset + 4, 0, true);
     dataView.setBigUint64(byteOffset + 8, BigInt(chunkByteLength), true);
-    const paddingByte = chunk.type === 0x4e4f534a ? 0x20 : 0;
-    bytes.fill(paddingByte, byteOffset + 16, byteOffset + 16 + chunkByteLength);
     bytes.set(chunk.data, byteOffset + 16);
-    byteOffset += 16 + chunkByteLength;
+    byteOffset = alignToEightBytes(byteOffset + 16 + chunkByteLength);
   }
 
   return arrayBuffer;
 }
 
-/** Round a byte length up to the four-byte alignment required by GLB chunks. */
-function padToFourBytes(byteLength: number): number {
-  return Math.ceil(byteLength / 4) * 4;
+/** Aligns the next GLB v3 header in the fixture. */
+function alignToEightBytes(byteLength: number): number {
+  return Math.ceil(byteLength / 8) * 8;
 }

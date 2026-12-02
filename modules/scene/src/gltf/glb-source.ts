@@ -4,6 +4,7 @@
 
 import {BlobFile, type ReadableFile} from '@loaders.gl/core/loader-utils';
 import type {GLTF} from './lib/types/gltf-json-schema';
+import {getGLBV3ChunkPadding} from './lib/gltf-utils/glb-layout';
 
 const JSON_CHUNK_TYPE = 0x4e4f534a;
 const BINARY_CHUNK_TYPE = 0x004e4942;
@@ -92,8 +93,8 @@ export class GLBSource {
       );
       position += payloadLength;
       if (version === 3 && position < byteLength) {
-        const padding = (8 - (position % 8)) % 8;
-        if (padding >= byteLength - position && padding > 0) {
+        const padding = getGLBV3ChunkPadding(payloadLength);
+        if (byteLength - position - padding < headerLength) {
           throw new Error('Incomplete GLB chunk after alignment padding.');
         }
         position += padding;

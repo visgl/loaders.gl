@@ -15,6 +15,7 @@ import {
 } from 'apache-arrow';
 import {BinaryChunkReader} from '@loaders.gl/core/loader-utils';
 import type {GLB} from '../types/glb-types';
+import {getGLBV3ChunkPadding} from '../gltf-utils/glb-layout';
 import {parseGLBSync, type ParseGLBOptions} from './parse-glb';
 
 /** GLB v2 chunk type for the JSON manifest. */
@@ -35,7 +36,7 @@ type GLBChunkColumns = {
   chunkIndex: Uint32;
   /** Byte offset of the slice relative to the start of this chunk's payload. */
   chunkOffset: Uint64;
-  /** Declared size of the chunk payload, including format padding. */
+  /** Declared size of the chunk payload, excluding GLB v3 alignment padding. */
   chunkByteLength: Uint64;
   /** Payload bytes in this row. */
   chunkData: Binary;
@@ -220,7 +221,7 @@ export async function* parseGLBPayloadSlices(
         if (version === 1) {
           if (chunkType !== 0) throw new Error('Invalid GLB v1 content format.');
           chunkType = JSON_CHUNK_TYPE;
-        } else if (!options?.strict) {
+        } else if (version === 2 && !options?.strict) {
           if (chunkType === 0) chunkType = JSON_CHUNK_TYPE;
           if (chunkType === 1) chunkType = BINARY_CHUNK_TYPE;
         }
@@ -271,10 +272,11 @@ export async function* parseGLBPayloadSlices(
           chunkOffset += sliceLength;
         } while (chunkOffset < chunkByteLength);
       }
-      // Keep the GLB v3 alignment used by the whole-file parser.
       if (version === 3 && remainingBytes > 0) {
-        const padding = (4 - (chunkByteLength % 4)) % 4;
-        if (padding > remainingBytes) throw new Error('Invalid GLB chunk padding.');
+        const padding = getGLBV3ChunkPadding(chunkByteLength);
+        if (remainingBytes - padding < chunkHeaderLength) {
+          throw new Error('Incomplete GLB v3 chunk after alignment padding.');
+        }
         await requireBytes(padding);
         takeBytes(padding);
         remainingBytes -= padding;

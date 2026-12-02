@@ -54,7 +54,7 @@ The `GLBLoader` parses a GLB binary "envelope" extracting the embedded JSON and 
 | --- | --- | --- |
 | `.glb` binary data | Arrow table or record batches | `load`, `parse`, `parseSync`, `loadInBatches`, `parseInBatches` |
 
-The chunk layout reads GLB v1 and v2 files and the earlier four-byte-aligned GLB v3 draft.
+The chunk layout reads GLB v1 and v2 files and the eight-byte-aligned GLB v3 review draft.
 The table schema records the container version.
 
 ## Load raw chunks
