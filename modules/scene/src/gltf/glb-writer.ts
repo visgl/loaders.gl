@@ -13,6 +13,8 @@ export type {GLBChunk} from './lib/types/glb-types';
 
 export type GLBWriterOptions = WriterOptions & {
   glb?: GLBEncodeOptions;
+  /** Output offset for the start of the GLB container. */
+  byteOffset?: number;
 };
 
 /**
