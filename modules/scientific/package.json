@@ -299,8 +299,8 @@
   "dependencies": {
     "@loaders.gl/archives": "5.0.3",
     "@loaders.gl/documents": "5.0.3",
-    "@math.gl/core": "^5.0.5",
-    "@math.gl/geospatial": "^5.0.5",
+    "@math.gl/core": "^5.0.6",
+    "@math.gl/geospatial": "^5.0.6",
     "h5wasm": "^0.10.3",
     "zarr": "^0.5.0",
     "zarrita": "~0.7.1"
