@@ -81,6 +81,9 @@
       "@loaders.gl/graphs/gexf/bundled": [
         "modules/graphs/src/gexf-bundled.ts"
       ],
+      "@loaders.gl/graphs/swmm/bundled": [
+        "modules/graphs/src/swmm-bundled.ts"
+      ],
       "@loaders.gl/traces/chrome-trace/bundled": [
         "modules/traces/src/chrome-trace-bundled-entry.ts"
       ],
@@ -251,6 +254,12 @@
       ],
       "@loaders.gl/graphs/gexf-loader": [
         "modules/graphs/src/gexf-loader.ts"
+      ],
+      "@loaders.gl/graphs/swmm-loader": [
+        "modules/graphs/src/swmm-loader.ts"
+      ],
+      "@loaders.gl/graphs/swmm-output-loader": [
+        "modules/graphs/src/swmm-output-loader.ts"
       ],
       "@loaders.gl/arcgis": [
         "modules/arcgis/src"
@@ -1481,6 +1490,9 @@
       ],
       "@loaders.gl/graphs/gexf": [
         "modules/graphs/src/gexf.ts"
+      ],
+      "@loaders.gl/graphs/swmm": [
+        "modules/graphs/src/swmm.ts"
       ],
       "@loaders.gl/ogc/gml-loader": [
         "modules/ogc/src/wms/gml-loader.ts"

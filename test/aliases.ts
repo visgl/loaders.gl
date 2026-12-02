@@ -66,6 +66,7 @@ function makeAliases() {
     '@loaders.gl/raster/test/terrain': resolveTestPath('./modules/raster/test/terrain'),
     '@loaders.gl/tile-converter/test': resolveTestPath('./apps/tile-converter/test'),
     '@loaders.gl/tiles/test': resolveTestPath('./modules/tiles/test'),
+    '@loaders.gl/graphs/test': resolveTestPath('./modules/graphs/test'),
     '@loaders.gl/traces/test': resolveTestPath('./modules/traces/test'),
     '@loaders.gl/geospatial/wkt/test': resolveTestPath('./modules/geospatial/test/wkt'),
     '@loaders.gl/scientific/adsb/test': resolveTestPath('./modules/scientific/test/adsb'),
