@@ -18,7 +18,11 @@
     <div id="app"></div>
     <script type="module">
       import {renderToDOM} from './app.tsx';
-      renderToDOM(document.getElementById('app'), import.meta.env.DEV);
+      renderToDOM(
+        document.getElementById('app'),
+        import.meta.env.DEV,
+        import.meta.env.VITE_GTFS_LOCAL_DATA
+      );
     </script>
   </body>
 </html>
