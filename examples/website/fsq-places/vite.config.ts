@@ -1,11 +1,4 @@
-import {getWorkspaceSourceAliases} from '../../../scripts/workspace-package-aliases.js';
-import {defineConfig} from 'vite';
+import {resolve} from 'node:path';
+import {defineParquetExampleConfig} from '../shared/parquet-vite-config.ts';
 
-
-export default defineConfig(async () => ({
-  resolve: {
-    extensions: ['.ts', '.tsx', '.mjs', '.js', '.jsx', '.json'],
-    alias: getWorkspaceSourceAliases('@loaders.gl', `${__dirname}/../../..`)
-  },
-  server: {open: true}
-}));
+export default defineParquetExampleConfig(resolve(import.meta.dirname, '../../..'));
