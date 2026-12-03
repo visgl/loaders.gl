@@ -75,25 +75,51 @@ export function selectFrames(
   return frames;
 }
 
+/** The number of days that `listRecentFiles` goes back at most, today included. */
+export const MAX_SEARCH_DAYS = 15;
+
 /**
- * Lists the files of the last UTC days for one channel: today and the days before it.
- * NOAA NCEI posts each day as one batch, about one day later. Thus today and yesterday can be
- * empty, and the default of 3 days finds the newest posted day.
- * The day listings load in parallel.
+ * Lists the files of the newest posted UTC days for one channel.
+ * NOAA NCEI posts each day as one batch, usually about one day later, but sometimes several days
+ * later. The function lists today and the days before it, `days` days at a time, and goes back
+ * until a group of days has files, for at most `maxDays` days.
+ * The day listings of one group load in parallel.
  * `fetchText` returns the page text, or `null` when the day has no directory (HTTP 404).
  * When `fetchText` throws for one day, that day gives no files and `onDayError` receives the error.
- * @param days Number of days to list, today included. Default 3.
- * @throws Error when `fetchText` throws for all days.
+ * @param days Number of days to list in parallel, today included. Default 3.
+ * @param maxDays Number of days to go back at most, today included. Default `MAX_SEARCH_DAYS`.
+ * @returns The files, sorted by start time. Empty when no day has files.
+ * @throws Error when `fetchText` throws for all days of a group.
  */
 export async function listRecentFiles(
   channel: SUVIChannel,
   now: Date,
   fetchText: (url: string) => Promise<string | null>,
   onDayError?: (url: string, error: unknown) => void,
-  days = 3
+  days = 3,
+  maxDays = MAX_SEARCH_DAYS
+): Promise<SUVIFile[]> {
+  for (let first = 0; first < maxDays; first += days) {
+    const last = Math.min(first + days, maxDays);
+    const files = await listDays(channel, now, first, last, fetchText, onDayError);
+    if (files.length > 0) {
+      return files;
+    }
+  }
+  return [];
+}
+
+/** Lists the days from `first` to `last - 1` days before `now`, in parallel. */
+async function listDays(
+  channel: SUVIChannel,
+  now: Date,
+  first: number,
+  last: number,
+  fetchText: (url: string) => Promise<string | null>,
+  onDayError?: (url: string, error: unknown) => void
 ): Promise<SUVIFile[]> {
   const urls: string[] = [];
-  for (let day = days - 1; day >= 0; day--) {
+  for (let day = last - 1; day >= first; day--) {
     urls.push(getDayUrl(channel, new Date(now.getTime() - day * 24 * 3600_000)));
   }
   const results = await Promise.allSettled(urls.map(url => fetchText(url)));

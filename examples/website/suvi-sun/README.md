@@ -1,12 +1,12 @@
 # The Sun, last 24 hours of data (GOES-19 SUVI FITS example)
 
 This example shows the newest 24 hours of SUVI images that NOAA has posted.
-NOAA NCEI posts each day about one day later, so the data is often one or two days old.
+NOAA NCEI posts each day about one day later, and sometimes several days later. Thus the data is often one or more days old.
 The panel shows the time range of the frames in UTC.
 
 It uses `FITSLoader` from `@loaders.gl/scientific/fits` and deck.gl.
 
-- The example reads the NOAA NCEI day directories of the last 3 days (UTC) in parallel.
+- The example reads the NOAA NCEI day directories of the last 3 days (UTC) in parallel. When they have no files, it reads the 3 days before them, and so on, for at most 15 days.
 - It selects one file for each 15 minutes, up to the newest file: 96 frames.
 - It loads each frame when you need it, and keeps the frames in a cache.
 - It decodes only HDU 1, the tile-compressed image.

@@ -2,6 +2,7 @@ import {expect, test} from 'vitest';
 import {
   getDayUrl,
   listRecentFiles,
+  MAX_SEARCH_DAYS,
   parseDirectoryListing,
   selectFrames,
   SUVI_ROOT
@@ -85,11 +86,44 @@ test('listRecentFiles requests all days in parallel', async () => {
     return null;
   });
   await expect(result).resolves.toEqual([]);
-  expect(requested).toEqual([
+  expect(requested.slice(0, 3)).toEqual([
     `${SUVI_ROOT}/suvi-l2-ci195/2026/11/27/`,
     `${SUVI_ROOT}/suvi-l2-ci195/2026/11/28/`,
     `${SUVI_ROOT}/suvi-l2-ci195/2026/11/29/`
   ]);
+});
+
+test('listRecentFiles goes back until a group of days has files', async () => {
+  // NOAA has posted up to 2026-11-30, and nothing of the 3 days after it.
+  const now = new Date('2026-12-03T05:00:00Z');
+  const requested: string[] = [];
+  const files = await listRecentFiles('195', now, async url => {
+    requested.push(url);
+    return url.includes('/2026/11/30/') ? `<a href="${name('20261130T235600')}">x</a>` : null;
+  });
+  expect(files.map(file => file.start.toISOString())).toEqual(['2026-11-30T23:56:00.000Z']);
+  expect(requested).toEqual([
+    `${SUVI_ROOT}/suvi-l2-ci195/2026/12/01/`,
+    `${SUVI_ROOT}/suvi-l2-ci195/2026/12/02/`,
+    `${SUVI_ROOT}/suvi-l2-ci195/2026/12/03/`,
+    `${SUVI_ROOT}/suvi-l2-ci195/2026/11/28/`,
+    `${SUVI_ROOT}/suvi-l2-ci195/2026/11/29/`,
+    `${SUVI_ROOT}/suvi-l2-ci195/2026/11/30/`
+  ]);
+});
+
+test('listRecentFiles stops after MAX_SEARCH_DAYS days', async () => {
+  const now = new Date('2026-12-03T05:00:00Z');
+  const requested: string[] = [];
+  const files = await listRecentFiles('195', now, async url => {
+    requested.push(url);
+    return null;
+  });
+  expect(files).toEqual([]);
+  expect(requested).toHaveLength(MAX_SEARCH_DAYS);
+  expect(new Set(requested).size).toBe(MAX_SEARCH_DAYS);
+  expect(requested).toContain(`${SUVI_ROOT}/suvi-l2-ci195/2026/11/19/`);
+  expect(requested).not.toContain(`${SUVI_ROOT}/suvi-l2-ci195/2026/11/18/`);
 });
 
 test('listRecentFiles keeps the other day when one day fails', async () => {
