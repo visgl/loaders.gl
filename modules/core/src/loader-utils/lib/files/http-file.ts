@@ -112,11 +112,15 @@ export class HttpFile implements ReadableFile {
     };
   }
 
-  /** Reads exactly one byte range, with optional cancellation. */
+  /**
+   * Reads exactly one byte range, with optional cancellation.
+   * @param options.coalesce Set to `false` to keep this read out of the scheduler's range merging.
+   */
   async read(
     offset: number | bigint = 0,
     length: number = 0,
-    signal?: AbortSignal
+    signal?: AbortSignal,
+    options?: {coalesce?: boolean}
   ): Promise<ArrayBuffer> {
     this.assertOpen();
     if (signal?.aborted) {
@@ -139,6 +143,7 @@ export class HttpFile implements ReadableFile {
         offset: numericOffset,
         length,
         signal,
+        coalesce: options?.coalesce,
         fetchRange: this.fetchScheduledRange
       });
     } catch (error) {

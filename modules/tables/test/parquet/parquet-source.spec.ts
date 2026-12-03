@@ -806,6 +806,34 @@ test('ParquetSource#getMetadata keeps exact footer reads for a small file', asyn
   }
 });
 
+test('ParquetRangeFile#open keeps the opening reads exact with the FSQ range options', async () => {
+  // The FSQ example's options: a 1 MiB range expansion would merge the header and tail reads
+  // of this file into one full-file request.
+  const fixture = new ArrayBuffer(100_000);
+  new Uint8Array(fixture).set([0x50, 0x41, 0x52, 0x31]);
+  const requests: RangeRequestRecord[] = [];
+  const file = new ParquetRangeFile(REMOTE_URL, {
+    fetch: createRangeFetch(fixture, {requests}),
+    rangeRequests: {batchDelayMs: 0, rangeExpansionBytes: 1_048_576}
+  });
+
+  try {
+    await file.open();
+
+    expect(requests.map(request => [request.start, request.end])).toEqual([
+      [0, 0],
+      [0, 3],
+      [67_232, 99_999]
+    ]);
+    // The header and tail come from the cache, with no new request.
+    expect(new Uint8Array(await file.read(0, 4))).toEqual(Uint8Array.of(0x50, 0x41, 0x52, 0x31));
+    expect((await file.read(99_992, 8)).byteLength).toBe(8);
+    expect(requests).toHaveLength(3);
+  } finally {
+    await file.close();
+  }
+});
+
 test('ParquetRangeFile#close cancels oversized uncached reads', async () => {
   const fileByteLength = 100_000;
   let requestCount = 0;

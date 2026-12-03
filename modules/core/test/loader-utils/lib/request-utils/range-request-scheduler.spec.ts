@@ -335,6 +335,42 @@ test('RangeRequestScheduler#fetch rejects ignored range responses', async () => 
     ).toBe(1);
   });
 });
+test('RangeRequestScheduler#does not coalesce a request with coalesce false', async () => {
+  await withFakeTimers(async () => {
+    const scheduler = new RangeRequestScheduler({batchDelayMs: 0, rangeExpansionBytes: 1024});
+    const fetches: {
+      offset: number;
+      length: number;
+    }[] = [];
+    const fetchRange = async (offset: number, length: number) => {
+      fetches.push({offset, length});
+      return BYTES.buffer.slice(offset, offset + length);
+    };
+    const requests = [
+      scheduler.scheduleRequest({sourceId: 'source', offset: 0, length: 4, fetchRange}),
+      scheduler.scheduleRequest({
+        sourceId: 'source',
+        offset: 100,
+        length: 4,
+        coalesce: false,
+        fetchRange
+      }),
+      scheduler.scheduleRequest({sourceId: 'source', offset: 200, length: 4, fetchRange})
+    ];
+
+    await advanceTimersAndFlush();
+    const [first, second, third] = await Promise.all(requests);
+
+    expect(fetches, 'requests exact ranges').toEqual([
+      {offset: 0, length: 4},
+      {offset: 100, length: 4},
+      {offset: 200, length: 4}
+    ]);
+    expect(Array.from(new Uint8Array(first))).toEqual([0, 1, 2, 3]);
+    expect(Array.from(new Uint8Array(second))).toEqual([100, 101, 102, 103]);
+    expect(Array.from(new Uint8Array(third))).toEqual([200, 201, 202, 203]);
+  });
+});
 test('RangeRequestScheduler#keeps distant ranges separate', async () => {
   await withFakeTimers(async () => {
     const scheduler = new RangeRequestScheduler({batchDelayMs: 0, rangeExpansionBytes: 8});

@@ -132,9 +132,12 @@ export class ParquetRangeFile implements ReadableFile {
       const tailLength =
         this.size >= 2 * PARQUET_TAIL_PREFETCH_BYTES ? PARQUET_TAIL_PREFETCH_BYTES : 0;
       const tailOffset = this.size - tailLength;
+      // The two reads start together but must not merge: with a large range expansion, the
+      // scheduler would otherwise fetch the whole object between them.
+      const exact = {coalesce: false};
       const [header, tail] = await Promise.all([
-        this.file.read(0, PARQUET_HEADER_BYTES, signal),
-        tailLength > 0 ? this.file.read(tailOffset, tailLength, signal) : null
+        this.file.read(0, PARQUET_HEADER_BYTES, signal, exact),
+        tailLength > 0 ? this.file.read(tailOffset, tailLength, signal, exact) : null
       ]);
       this.cache.set(this.url, 0, header);
       if (tail) {
