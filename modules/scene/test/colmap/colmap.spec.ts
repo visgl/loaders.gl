@@ -143,6 +143,45 @@ test('opens a reconstruction once and decodes one requested training photograph'
   }
 });
 
+/** An asymmetric 8 × 4 PNG with a green landmark at pixel (6, 1), with and without eXIf. */
+const PNG_CAMERA_FRAMES = [
+  [
+    'no EXIF',
+    'iVBORw0KGgoAAAANSUhEUgAAAAgAAAAECAIAAAA8r+mnAAAAb0lEQVR4AQFkAJv/AP8AAP8AAP8AAP8AAAD/AAD/AAD/AAD/AAD/AAD/AAD/AAD/AAAA/wAA/wAA/wAA/wAA/wAA/wAA/wAA/wAAAAD/AAD/AAD/AAD/AP8AAP8AAP8AAP8AAAAA/wAA/wAA/wAA/0J2H+FTCtmdAAAAAElFTkSuQmCC'
+  ],
+  [
+    '90° EXIF rotation',
+    'iVBORw0KGgoAAAANSUhEUgAAAAgAAAAECAIAAAA8r+mnAAAAGmVYSWZJSSoACAAAAAEAEgEDAAEAAAAGAAAAAAAAALdIESkAAABvSURBVHgBAWQAm/8A/wAA/wAA/wAA/wAAAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAAD/AAD/AAD/AAD/AAD/AAD/AAD/AAD/AAAAAP8AAP8AAP8AAP8A/wAA/wAA/wAA/wAAAAD/AAD/AAD/AAD/QnYf4VMK2Z0AAAAASUVORK5CYII='
+  ],
+  [
+    '180° EXIF rotation',
+    'iVBORw0KGgoAAAANSUhEUgAAAAgAAAAECAIAAAA8r+mnAAAAGmVYSWZJSSoACAAAAAEAEgEDAAEAAAADAAAAAAAAAP+oH00AAABvSURBVHgBAWQAm/8A/wAA/wAA/wAA/wAAAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAAD/AAD/AAD/AAD/AAD/AAD/AAD/AAD/AAAAAP8AAP8AAP8AAP8A/wAA/wAA/wAA/wAAAAD/AAD/AAD/AAD/QnYf4VMK2Z0AAAAASUVORK5CYII='
+  ]
+] as const;
+
+test.each(
+  PNG_CAMERA_FRAMES
+)('keeps PNG in the COLMAP pixel frame with %s', async (_label, base64) => {
+  const photograph = Uint8Array.from(atob(base64), character => character.charCodeAt(0));
+  const source = new COLMAPSource(parseCOLMAPSparseModel(files), {
+    imageBaseUrl: '/capture/images/',
+    // Some hosts serve these files as application/octet-stream.
+    imageFetch: async () =>
+      new Response(photograph, {headers: {'Content-Type': 'application/octet-stream'}})
+  });
+  const original = await source.fetchImage(41);
+  expect(new Uint8Array(await original.arrayBuffer())).toEqual(photograph);
+  const bitmap = await source.loadImage(41);
+  try {
+    expect([bitmap.width, bitmap.height]).toEqual([8, 4]);
+    const context = new OffscreenCanvas(8, 4).getContext('2d')!;
+    context.drawImage(bitmap, 0, 0);
+    expect(Array.from(context.getImageData(6, 1, 1, 1).data)).toEqual([0, 255, 0, 255]);
+  } finally {
+    bitmap.close();
+  }
+});
+
 test('reports invalid photograph paths and failed photograph requests', async () => {
   const model = parseCOLMAPSparseModel(files);
   const source = new COLMAPSource(model, {
