@@ -80,15 +80,47 @@ export class COLMAPSource {
     return response.blob();
   }
 
-  /** Decodes one photograph in a browser or worker. The caller owns and closes the bitmap. */
+  /** Decodes a photograph, keeping PNG pixels in the stored camera frame. The caller closes it. */
   async loadImage(imageId: number, options?: COLMAPImageRequestOptions): Promise<ImageBitmap> {
     const photograph = await this.fetchImage(imageId, options);
     options?.signal?.throwIfAborted();
-    const bitmap = await createImageBitmap(photograph, {imageOrientation: 'none'});
+    const encoded = await withoutPNGOrientation(photograph, options?.signal);
+    options?.signal?.throwIfAborted();
+    const bitmap = await createImageBitmap(encoded, {imageOrientation: 'none'});
     if (options?.signal?.aborted) {
       bitmap.close();
       options.signal.throwIfAborted();
     }
     return bitmap;
   }
+}
+
+/**
+ * Hide PNG eXIf from the decoder so it cannot rotate or mirror the registered camera pixels,
+ * even in browsers that apply orientation despite `imageOrientation: 'none'`.
+ * Inspect only chunk headers and reuse the original Blob slices without decoding or re-encoding.
+ */
+async function withoutPNGOrientation(photograph: Blob, signal?: AbortSignal): Promise<Blob> {
+  if (photograph.size < 8) return photograph;
+  const signature = new DataView(await photograph.slice(0, 8).arrayBuffer());
+  if (signature.getUint32(0) !== 0x89504e47 || signature.getUint32(4) !== 0x0d0a1a0a) {
+    return photograph;
+  }
+
+  // Every chunk is length (4), type (4), payload, then CRC (4).
+  let offset = 8;
+  while (offset + 12 <= photograph.size) {
+    signal?.throwIfAborted();
+    const header = new DataView(await photograph.slice(offset, offset + 8).arrayBuffer());
+    const end = offset + 12 + header.getUint32(0);
+    if (end > photograph.size) break;
+    const type = header.getUint32(4);
+    if (type === 0x65584966) {
+      // PNG permits only one eXIf chunk. Keep the decoder's other metadata and original IDAT bytes.
+      return new Blob([photograph.slice(0, offset), photograph.slice(end)], {type: 'image/png'});
+    }
+    if (type === 0x49454e44) break;
+    offset = end;
+  }
+  return photograph;
 }
