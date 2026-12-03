@@ -19,7 +19,7 @@ export const PLY_WRITER_METADATA = {
   batchType: null as never,
   version: VERSION,
   options: {
-    ply: {}
+    ply: {format: 'ascii'}
   },
   text: true
 } as const satisfies Writer<Mesh | Table, never, PLYWriterOptions>;
