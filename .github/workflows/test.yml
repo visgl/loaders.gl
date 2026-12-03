@@ -249,15 +249,8 @@ jobs:
       - name: Install dependencies
         run: yarn install --immutable
 
-      - name: Download browser coverage blobs
-        uses: actions/download-artifact@v4
-        with:
-          pattern: coverage-blob-headless-*
-          path: .vitest-reports/browser
-          merge-multiple: true
-
       - name: Download all coverage blobs
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           pattern: coverage-blob-*
           path: .vitest-reports/all
@@ -267,7 +260,10 @@ jobs:
         run: yarn vitest --config vitest.config.ts --merge-reports=.vitest-reports/all --coverage --coverage.reportsDirectory=coverage
 
       - name: Merge browser coverage
-        run: yarn vitest --config vitest.config.ts --merge-reports=.vitest-reports/browser --coverage --coverage.reportsDirectory=coverage/browser
+        run: |
+          mkdir -p .vitest-reports/browser
+          ln .vitest-reports/all/blob-headless-*.json .vitest-reports/browser/
+          yarn vitest --config vitest.config.ts --merge-reports=.vitest-reports/browser --coverage --coverage.reportsDirectory=coverage/browser
 
       - name: Enforce per-package coverage ratchets
         run: yarn test-coverage-check
@@ -310,8 +306,6 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
 
       - name: Setup Node (with Corepack)
         uses: actions/setup-node@v7
