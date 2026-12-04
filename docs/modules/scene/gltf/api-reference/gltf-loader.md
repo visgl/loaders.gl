@@ -448,6 +448,8 @@ legacy fallback rules.
 | `buffers[\*].byteLength`  | `ArrayBuffer` | `null`  | length of buffer (embedded in larger binary block)               |
 | `_glb`?                   | `Object`      | N/A     | Container details if the parsed file was GLB formatted |
 
+When loading images, GLTFLoader starts referenced image URIs alongside geometry buffers. Images stored in buffer views are decoded once their bytes are available.
+
 ## Decode images during a GLB download
 
 Set `gltf.streamGLB: true` when loading a GLB v2 or draft GLB v3 response to start URI image requests when
