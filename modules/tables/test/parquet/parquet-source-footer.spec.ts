@@ -209,6 +209,26 @@ describe('ParquetSource supplied footer', () => {
     }
   });
 
+  test('keeps best-effort reads when the probe discovers Last-Modified', async () => {
+    const requests: RangeRequest[] = [];
+    const fetch = createRangeFetch({requests});
+    const source = await createRemoteSource(async (url, options) => {
+      const response = await fetch(url, options);
+      response.headers.delete('ETag');
+      response.headers.delete('Content-Range');
+      response.headers.set('Last-Modified', 'Thu, 03 Dec 2026 12:34:56 GMT');
+      return response;
+    }, {footer, fileByteLength: fixture.byteLength});
+    try {
+      await source.getMetadata();
+      expect(requests).toEqual([{start: 0, end: 0}]);
+      expect(getValues(await collect(source.read({rowGroups: [0], columns: ['x']})), 'x')).toEqual([0, 1]);
+      expect(requests).toHaveLength(2);
+    } finally {
+      await source.close();
+    }
+  });
+
   test('rejects a response missing the supplied footer ETag', async () => {
     const fetch = createRangeFetch();
     const source = await createRemoteSource(async (url, options) => {
