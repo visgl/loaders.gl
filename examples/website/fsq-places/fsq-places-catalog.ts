@@ -79,7 +79,7 @@ export class FsqPlacesCatalogProvider {
   private async loadCatalog(): Promise<FsqPlacesCatalog> {
     const source = new ParquetSource(`${FSQ_DATASET_URL}_metadata`, {
       core: {worker: false},
-      rangeRequests: {batchDelayMs: 0, maxGapBytes: 32_768, rangeExpansionBytes: 0}
+      rangeRequests: {scheduler: {coalesceMaxGapBytes: 0}}
     });
     try {
       const metadata = await source.getMetadata();

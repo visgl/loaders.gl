@@ -9,7 +9,8 @@ import type {
   Loader,
   LoaderOptions,
   LoaderWithParser,
-  ReadableFile
+  ReadableFile,
+  SourceRangeRequestOptions
 } from '@loaders.gl/core/loader-utils';
 import type {TilesetSourceResolver} from '@loaders.gl/tiles-3d/tileset';
 import {IndexedArchive} from '@loaders.gl/archives/api';
@@ -28,22 +29,11 @@ type ArchiveAccessor = {
  * @param data Archive URL or blob.
  * @returns Resolver and runtime loader for the standard 3D Tiles source.
  */
-export function createTiles3DArchiveResolver(data: ArchiveSourceData): {
-  loader: Loader;
-  resolver: TilesetSourceResolver;
-};
-export function createTiles3DArchiveResolver(
-  data: ArchiveSourceData,
-  parserLoader: Loader,
-  archiveOptions?: ZipArchiveOptions
-): {
-  loader: Loader;
-  resolver: TilesetSourceResolver;
-};
 export function createTiles3DArchiveResolver(
   data: ArchiveSourceData,
   parserLoader: Loader = TILES_3D_RUNTIME_LOADER,
-  archiveOptions: ZipArchiveOptions = {}
+  archiveOptions: ZipArchiveOptions = {},
+  rangeRequests?: SourceRangeRequestOptions
 ): {
   loader: Loader;
   resolver: TilesetSourceResolver;
@@ -54,7 +44,7 @@ export function createTiles3DArchiveResolver(
   const accessor: ArchiveAccessor = {
     sourceUrl,
     async loadFile(pathInArchive: string): Promise<ArrayBuffer> {
-      archivePromise ||= openArchiveReadableFile(data).then(file =>
+      archivePromise ||= openArchiveReadableFile(data, rangeRequests).then(file =>
         parse3DTilesArchive(file, archiveOptions)
       );
       const archive = await archivePromise;
@@ -73,22 +63,11 @@ export function createTiles3DArchiveResolver(
  * @param data Archive URL or blob.
  * @returns Resolver and runtime loader for the standard I3S source.
  */
-export function createSLPKArchiveResolver(data: ArchiveSourceData): {
-  loader: Loader;
-  resolver: TilesetSourceResolver;
-};
-export function createSLPKArchiveResolver(
-  data: ArchiveSourceData,
-  parserLoader: Loader,
-  archiveOptions?: ZipArchiveOptions
-): {
-  loader: Loader;
-  resolver: TilesetSourceResolver;
-};
 export function createSLPKArchiveResolver(
   data: ArchiveSourceData,
   parserLoader: Loader = I3S_RUNTIME_LOADER,
-  archiveOptions: ZipArchiveOptions = {}
+  archiveOptions: ZipArchiveOptions = {},
+  rangeRequests?: SourceRangeRequestOptions
 ): {
   loader: Loader;
   resolver: TilesetSourceResolver;
@@ -99,7 +78,7 @@ export function createSLPKArchiveResolver(
   const accessor: ArchiveAccessor = {
     sourceUrl,
     async loadFile(pathInArchive: string, mode: ArchiveFileMode = 'http'): Promise<ArrayBuffer> {
-      archivePromise ||= openArchiveReadableFile(data).then(file =>
+      archivePromise ||= openArchiveReadableFile(data, rangeRequests).then(file =>
         parseSLPKArchive(file, archiveOptions)
       );
       const archive = await archivePromise;
@@ -200,13 +179,19 @@ function createArchiveFetch(accessor: ArchiveAccessor, contextUrl: string): type
   };
 }
 
-async function openArchiveReadableFile(data: ArchiveSourceData): Promise<ReadableFile> {
+/** Opens local bytes or composes a scheduled reader for a remote archive. */
+async function openArchiveReadableFile(
+  data: ArchiveSourceData,
+  rangeRequests?: SourceRangeRequestOptions
+): Promise<ReadableFile> {
   if (typeof data !== 'string') {
     return new BlobFile(data);
   }
 
   if (/^https?:\/\//i.test(data)) {
-    return new ScheduledReadableFile(new HttpFile(data));
+    return new ScheduledReadableFile(new HttpFile(data), {
+      scheduler: rangeRequests?.scheduler
+    });
   }
 
   const response = await fetchFile(data);

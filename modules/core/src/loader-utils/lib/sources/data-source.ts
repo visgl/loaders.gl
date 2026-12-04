@@ -8,11 +8,22 @@ import type {ReadableFile} from '../files/file';
 import {mergeOptions} from '../option-utils/merge-options';
 import {resolvePath} from '../path-utils/file-aliases';
 import {getLoaderLog} from '../log-utils/log';
+import type {RangeRequestSchedulerOptions} from '../request-utils/range-request-scheduler';
 import {getAuthenticatedFetch} from '../request-utils/request-credentials';
 import {resolveAuthenticationOptions} from '../request-utils/authentication';
 
+/** Shared byte-range configuration for sources that schedule remote reads. */
+export type SourceRangeRequestOptions = {
+  /** Shared scheduler or props for a source-owned scheduler. */
+  scheduler?: RangeRequestSchedulerOptions;
+  /** Host supports suffix ranges. Relevant only to sources that opt into suffix reads. */
+  supportsSuffixRanges?: boolean;
+};
+
 /** Common properties for all data sources */
 export type DataSourceOptions = StrictLoaderOptions & {
+  /** Byte-range scheduling and host capabilities honored by range-based sources. */
+  rangeRequests?: SourceRangeRequestOptions;
   /** Removed in v5. Pass parser options directly in their loader namespaces. */
   loadOptions?: never;
   core?: StrictLoaderOptions['core'] & {
@@ -196,7 +207,7 @@ export function getSourceLoaderOptions(options: DataSourceOptions): StrictLoader
       'Source loadOptions and core.loadOptions were removed. Use core and root loader namespaces directly.'
     );
   }
-  const loadOptions: LoaderOptions = {...options};
+  const {rangeRequests: _rangeRequests, ...loadOptions} = options;
   if (options?.core) {
     loadOptions.core = {...options.core};
     const parserCore = loadOptions.core as Record<string, unknown>;
