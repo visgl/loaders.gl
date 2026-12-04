@@ -76,6 +76,7 @@ test('Coveralls runs after Required CI and cannot block it', () => {
   const coveralls = jobs.coveralls;
   expect(gate.needs).not.toContain('coveralls');
   expect(coveralls.needs).toBe('required-ci');
+  expect(coveralls.if).toBe("${{ !cancelled() && needs.required-ci.result == 'success' }}");
   expect(coveralls['continue-on-error']).toBe(true);
   expect(coveralls['timeout-minutes']).toBe(3);
 });

@@ -289,6 +289,7 @@ jobs:
   coveralls:
     name: Report coverage to Coveralls
     needs: required-ci
+    if: ${{ !cancelled() && needs.required-ci.result == 'success' }}
     runs-on: ubuntu-22.04
     # External reporting must not hold the required coverage gate open.
     continue-on-error: true
