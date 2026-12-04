@@ -133,6 +133,49 @@ export default class RequestScheduler {
     return promise;
   }
 
+  /**
+   * Runs an async task in a request slot and releases the slot when the task settles.
+   * An aborted queued task is removed immediately. An active task keeps its slot
+   * until it finishes and receives the signal so it can cancel its own work.
+   */
+  async scheduleTask<ResultT>(
+    task: (signal?: AbortSignal) => Promise<ResultT>,
+    signal?: AbortSignal
+  ): Promise<ResultT> {
+    signal?.throwIfAborted();
+    const handle = {};
+    const queued = this.scheduleRequest(handle);
+    /** Removes this task if it has not been issued. */
+    const cancelQueued = () => this.cancelQueuedTask(handle);
+    signal?.addEventListener('abort', cancelQueued, {once: true});
+    let slot: RequestResult;
+    try {
+      slot = await queued;
+    } finally {
+      signal?.removeEventListener('abort', cancelQueued);
+    }
+    if (!slot) {
+      throw signal?.reason ?? new DOMException('Request canceled', 'AbortError');
+    }
+    try {
+      signal?.throwIfAborted();
+      const result = await task(signal);
+      signal?.throwIfAborted();
+      return result;
+    } finally {
+      slot.done();
+    }
+  }
+
+  /** Removes an aborted task before it takes a slot and settles its queued grant. */
+  private cancelQueuedTask(handle: object): void {
+    const index = this.requestQueue.findIndex(request => request.handle === handle);
+    if (index < 0) return;
+    const [request] = this.requestQueue.splice(index, 1);
+    this.requestMap.delete(handle);
+    request.resolve?.(null);
+  }
+
   // PRIVATE
 
   _issueRequest(request: Request): Promise<any> {

@@ -5,6 +5,7 @@
 import {beforeAll, describe, expect, test} from 'vitest';
 
 import {createDataSource, encode, isBrowser} from '@loaders.gl/core';
+import {RequestScheduler} from '@loaders.gl/core/loader-utils';
 import type {ObjectRowTable} from '@loaders.gl/core/schema';
 import {ParquetLoader, type ParquetBatch, type ParquetSourceLoaderOptions} from '@loaders.gl/tables/parquet';
 import {ParquetSource, ParquetWriter} from '@loaders.gl/tables/parquet/bundled';
@@ -89,14 +90,20 @@ describe('ParquetSource supplied footer', () => {
     const requests: RangeRequest[] = [];
     let etag = ETAG;
     const scheduledLengths: number[] = [];
+    const requestScheduler = new RequestScheduler({maxConcurrency: 1});
+    const fetch = createRangeFetch({requests, getEtag: () => etag});
     const source = (await createDataSource(REMOTE_URL, ParquetLoader, {
       core: {
-        fetch: createRangeFetch({requests, getEtag: () => etag}),
+        fetch: (url: string, options?: RequestInit) => {
+          expect(requestScheduler.activeRequestCount).toBe(1);
+          return fetch(url, options);
+        },
         worker: false,
         supportsSuffixRangeRequests: true,
         rangeRequestScheduler: {
+          requestScheduler,
           onEvent(event) {
-            if (event.type === 'request') scheduledLengths.push(event.length);
+            if (event.type === 'request') scheduledLengths.push(event.length ?? 0);
           }
         }
       },

@@ -149,7 +149,8 @@ const batches = source.read({rowGroups: [12, 13], columns: ['geometry']});
 - A trimmed footer for unencrypted data may keep a subset of top-level fields. Preserve row-group order and include one chunk per retained schema leaf in every row group. Optional statistics may be omitted. For encrypted columns, supply the original signed plaintext footer and enable signature verification. Column ordinals are part of the encryption authentication data.
 - **Requests.** With `footer`, `fileByteLength` and `objectVersion`, opening issues no request.
   With only `footer` and `fileByteLength`, or `footer` alone, opening schedules a one-byte
-  probe through `core.rangeRequestScheduler` at the start of the file to pin the object's length and validators. The footer and tail
+  probe through `core.rangeRequestScheduler` at the start of the file to pin the object's length and validators.
+  Configure its `requestScheduler` to share network slots for this probe and subsequent column reads. The footer and tail
   are never read.
 - **Identity.** `fileByteLength` and `objectVersion` (`etag` and/or `lastModified`) are checked
   using Core’s identity checks. When an ETag is supplied, every data response must expose it to the
