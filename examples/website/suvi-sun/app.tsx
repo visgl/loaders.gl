@@ -27,7 +27,13 @@ import {
 import {FrameCache} from './src/frame-cache';
 import {useFramePlayer} from './src/frame-player';
 import {getGridLines, getLimb, getSolarGeometry, type SolarGeometry} from './src/solar-grid';
-import {listRecentFiles, SUVI_CHANNELS, type SUVIChannel, selectFrames} from './src/suvi-files';
+import {
+  listRecentFiles,
+  MAX_SEARCH_DAYS,
+  SUVI_CHANNELS,
+  type SUVIChannel,
+  selectFrames
+} from './src/suvi-files';
 
 /** NOAA SWPC list of the X-ray flares of the last 7 days. */
 const FLARES_URL = 'https://services.swpc.noaa.gov/json/goes/primary/xray-flares-7-day.json';
@@ -196,7 +202,7 @@ export default function App(props: AppProps = {}) {
       .then(files => {
         if (cancelled) return;
         if (files.length === 0) {
-          throw new Error('NOAA has no SUVI files for the last 3 days.');
+          throw new Error(`NOAA has no SUVI files for the last ${MAX_SEARCH_DAYS} days.`);
         }
         const nextSlots = selectFrames(files, files[files.length - 1].start);
         setSlots(nextSlots);
@@ -421,7 +427,7 @@ export default function App(props: AppProps = {}) {
 
           <p style={{margin: '12px 0 0', color: '#a39a90', fontSize: 11}}>
             The slider shows the newest 24 hours that NOAA has posted. NOAA NCEI posts each day
-            about one day later, so the data is often one or two days old. The browser reads the
+            about one day later, so the data is often one or more days old. The browser reads the
             FITS files directly from NOAA.
           </p>
           <p style={{margin: '6px 0 0', color: '#a39a90', fontSize: 11}}>
