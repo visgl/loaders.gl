@@ -211,3 +211,44 @@ test('GLTFSource#invalid resources and failed root response', async () => {
   await expect(source.resolveFile(2)).rejects.toThrow(/Invalid/);
   source.close();
 });
+
+test('GLTFSource resolves only requested URI and buffer-view images alongside geometry', async () => {
+  const urls: string[] = [];
+  const manifest = {
+    ...model,
+    images: [{uri: 'image.png'}, {bufferView: 0}, {uri: 'unused.png'}],
+    bufferViews: [{buffer: 0, byteOffset: 1, byteLength: 2}]
+  };
+  let finishBuffer!: (response: Response) => void;
+  const source = await GLTFSource.open('https://example.com/model.gltf', {
+    fetch: async input => {
+      const url = String(input);
+      urls.push(url);
+      if (url.endsWith('.gltf')) return new Response(JSON.stringify(manifest));
+      if (url.endsWith('.bin'))
+        return await new Promise<Response>(resolve => {
+          finishBuffer = resolve;
+        });
+      return new Response(new Uint8Array([7]));
+    }
+  });
+  try {
+    expect(urls).toHaveLength(1);
+    const geometry = source.resolveBuffer(0);
+    const embedded = source.resolveImage(1);
+    expect((await source.resolveImage(0)).byteLength).toBe(1);
+    finishBuffer(new Response(new Uint8Array([1, 2, 3, 4])));
+    expect(await embedded).toEqual({
+      arrayBuffer: (await geometry).arrayBuffer,
+      byteOffset: 1,
+      byteLength: 2
+    });
+    expect(urls.map(url => new URL(url).pathname)).toEqual([
+      '/model.gltf',
+      '/shared.bin',
+      '/image.png'
+    ]);
+  } finally {
+    source.close();
+  }
+});

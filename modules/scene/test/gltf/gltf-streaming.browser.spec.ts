@@ -202,3 +202,33 @@ test.each([
   await expect(pending).rejects.toBe(reason);
   expect(signal.reason).toBe(reason);
 });
+
+test('GLTFLoader starts referenced URI images before external buffers finish', async () => {
+  const manifest = {
+    asset: {version: '2.0'},
+    buffers: [{uri: 'mesh.bin', byteLength: 1}],
+    images: [{uri: 'texture.png'}, {uri: 'unused.png'}],
+    textures: [{source: 0}]
+  };
+  const canvas = new OffscreenCanvas(1, 1);
+  canvas.getContext('2d')!.fillRect(0, 0, 1, 1);
+  const png = await canvas.convertToBlob({type: 'image/png'});
+  let finishBuffer!: (response: Response) => void;
+  const buffer = new Promise<Response>(resolve => {
+    finishBuffer = resolve;
+  });
+  const fetch = vi.fn(async (url: string) => {
+    if (url.endsWith('.gltf')) return new Response(JSON.stringify(manifest));
+    if (url.endsWith('.bin')) return await buffer;
+    return new Response(png);
+  });
+  const loading = load('https://example.invalid/model.gltf', GLTFLoader, {core: {fetch}});
+  try {
+    await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(3));
+    expect(fetch.mock.calls.map(([url]) => url)).toContain('https://example.invalid/texture.png');
+  } finally {
+    finishBuffer(new Response(new Uint8Array(1)));
+    const result = await loading;
+    expect(result.images?.[0]).toBeTruthy();
+  }
+});
