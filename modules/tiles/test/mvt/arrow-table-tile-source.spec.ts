@@ -453,7 +453,10 @@ test('Arrow consumer clips the requested native level rather than the index zoom
     makeTable([POINT, {type: 'Point', coordinates: [90, -45]}]),
     {table: {maxZoom: 3, indexMaxZoom: 3, coordinates: 'wgs84'}}
   );
-  const northwest = await source.getTileData({index: {z: 0, x: 0, y: 0}, tileMatrix: '1'});
+  const {tileGrid} = await source.getMetadata();
+  const [, matrix] = tileGrid!.tileMatrixSet!.matrices;
+  expect(matrix).toMatchObject({id: '1', tileSize: [256, 256], matrixSize: [2, 2]});
+  const northwest = await source.getTileData({index: {z: 0, x: 0, y: 0}, tileMatrix: matrix.id});
   expect(northwest?.numRows).toBe(1);
   const geometry = readGeometries(northwest)[0] as {type: string; coordinates: number[]};
   expect(geometry.type).toBe('Point');
