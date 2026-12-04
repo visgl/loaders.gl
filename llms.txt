@@ -376,6 +376,7 @@ The public loaders.gl API, with common utilities available through dedicated sub
 - [Deduplicate work, then keep useful results nearby.](https://loaders.gl/docs/modules/core/loader-utils/api-reference/request-cache.md): Share concurrent requests and retain settled results within source-scoped entry and byte budgets.
 - [Attach credentials only where the request needs them.](https://loaders.gl/docs/modules/core/loader-utils/api-reference/request-credentials.md): Attach scoped query or header credentials to matching service requests without leaking tokens across origins.
 - [Control when outstanding work gets a network slot.](https://loaders.gl/docs/modules/core/loader-utils/api-reference/request-scheduler.md): Queue and reprioritize outstanding resource requests without flooding browser connections or service endpoints.
+- [ScheduledReadableFile](https://loaders.gl/docs/modules/core/loader-utils/api-reference/scheduled-readable-file.md): ScheduledReadableFile wraps a ReadableFile and schedules its byte-range
 - [Tile grid validation and addressing](https://loaders.gl/docs/modules/core/loader-utils/api-reference/tile-grid.md): These helpers are available from @loaders.gl/core/loader-utils and the focused
 - [Node platform adapters](https://loaders.gl/docs/modules/core/polyfills.md): Import @loaders.gl/core/polyfills to install loaders.gl's Node filesystem, image, and library-loading
 - [Give Node.js the platform APIs loaders expect.](https://loaders.gl/docs/modules/core/polyfills/api-reference.md): Add the small set of Node.js and browser-compatibility APIs needed by loaders.gl.
@@ -595,7 +596,7 @@ Point-cloud decoders and writers for LAS/LAZ, PCD and PLY. PLY keeps both point-
 - [Name the point fields before storing the points.](https://loaders.gl/docs/modules/pointclouds/pcd/formats/pcd.md): A point-cloud format with a schema header and ASCII, binary, or compressed binary records.
 - [Describe a mesh as elements and properties.](https://loaders.gl/docs/modules/pointclouds/ply.md): Load and write Polygon File Format meshes and point-cloud-style vertex data.
 - [Read a classic mesh file into the shape your renderer needs.](https://loaders.gl/docs/modules/pointclouds/ply/api-reference/ply-loader.md): Parse Polygon File Format meshes into Mesh Arrow tables or legacy Mesh objects.
-- [Write common mesh data into a portable text format.](https://loaders.gl/docs/modules/pointclouds/ply/api-reference/ply-writer.md): Encode Mesh or Mesh Arrow table data as PLY text.
+- [Write common mesh data into ASCII or binary PLY.](https://loaders.gl/docs/modules/pointclouds/ply/api-reference/ply-writer.md): Encode Mesh or Mesh Arrow table data as ASCII or binary PLY.
 - [See how PLY parsing behaves in this browser.](https://loaders.gl/docs/modules/pointclouds/ply/benchmarks.md): Compare browser PLY parsing behavior with the actual geometry workloads used by applications.
 - [A flexible interchange for polygon geometry.](https://loaders.gl/docs/modules/pointclouds/ply/format.md): Read and write polygon meshes with flexible ASCII or binary element properties through common mesh data shapes.
 - [Let the header describe the mesh you have.](https://loaders.gl/docs/modules/pointclouds/ply/formats/ply.md): A flexible element-and-property format for polygon meshes and vertex data.

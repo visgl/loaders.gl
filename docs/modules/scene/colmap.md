@@ -66,4 +66,4 @@ if (image) {
 }
 ```
 
-Use `getImageURL(id)` to resolve a photo path or `fetchImage(id, {signal})` to obtain its original bytes. In a browser or worker, `loadImage(id, {signal})` decodes a bitmap at the original resolution without applying EXIF orientation. Match the bitmap dimensions to the recorded camera dimensions before training. Set `imageFetch` for separate photograph credentials and `modelOptions` for the model requests.
+Use `getImageURL(id)` to resolve a photo path or `fetchImage(id, {signal})` to obtain its original bytes, including metadata. In a browser or worker, `loadImage(id, {signal})` decodes a bitmap at the original resolution. For PNG photographs, it suppresses EXIF orientation so the decoded pixels stay in the encoded camera coordinate frame. Check the bitmap against the recorded camera calibration before training. Set `imageFetch` for separate photograph credentials and `modelOptions` for the model requests.

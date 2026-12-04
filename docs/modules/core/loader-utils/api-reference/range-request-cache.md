@@ -64,7 +64,7 @@ import {RangeRequestCache, RangeRequestScheduler} from '@loaders.gl/core/loader-
 
 
 
-const scheduler = new RangeRequestScheduler({batchDelayMs: 0});
+const scheduler = new RangeRequestScheduler({coalesceDelayMs: 0});
 
 const cache = new RangeRequestCache({maxBytes: 8 * 1024 * 1024});
 

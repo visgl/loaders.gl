@@ -86,7 +86,26 @@ Streaming Arrow record batches
 
 ![From-v5.0](https://img.shields.io/badge/From-v5.0-blue.svg?style=flat-square)![Status: Experimental](https://img.shields.io/badge/Status-Experimental-orange.svg?style=flat-square)
 
-`createDataSource()` with `ParquetLoader` creates a reusable `ParquetSource` for metadata, schema, and selective Arrow batch access without downloading an entire remote Parquet object. The source uses bounded HTTP byte ranges, decodes the footer once, and shares the resulting metadata and schema cache across calls and reads.
+`createDataSource()` with `ParquetLoader` creates a reusable `ParquetSource` for metadata, schema, and selective Arrow batch access without downloading an entire remote Parquet object. The source uses bounded HTTP byte ranges, decodes the footer once, and shares the resulting metadata and schema cache across calls and reads. The four-byte header read discovers the remote file's size and validators. By default, the source then prefetches up to 32 KiB from the end of sufficiently large files. Cached trailer and footer bytes avoid further requests, and larger footers fetch only the missing portion. The header and prefetch share the range scheduler's concurrency and byte budget with later reads.
+
+Set `parquet.footerPrefetchBytes` to change the byte budget or set it to zero to disable prefetch. Set `core.supportsSuffixRangeRequests` to request the tail first:
+
+```
+const source = await createDataSource(url, ParquetLoader, {
+
+  core: {supportsSuffixRangeRequests: true},
+
+  parquet: {footerPrefetchBytes: 32 * 1024}
+
+});
+```
+
+The default is `false`. Enable the option only when both conditions hold.
+
+* The server honors suffix requests such as `Range: bytes=-32768`.
+* The client can read `Content-Range` from the response. Parquet uses it to learn the file length and locate the returned bytes.
+
+For cross-origin browser requests, the server must allow `Range` in the CORS preflight and expose `Content-Range` with `Access-Control-Expose-Headers`. With a zero prefetch budget Parquet starts with the header even when suffix requests are enabled.
 
 Detailed guide
 
@@ -177,6 +196,35 @@ import {ParquetLoader} from '@loaders.gl/tables/parquet/bundled';
 
 const source = createDataSourceSync(url, [ParquetLoader], {});
 ```
+
+## Opening with a supplied footer[​](#opening-with-a-supplied-footer "Direct link to Opening with a supplied footer")
+
+An application that already holds a copy of the Parquet footer, for example in a manifest written beside the file, can pass it with the object's length and version. The source then decodes the supplied footer and opens without reading the file's header, footer or tail:
+
+```
+const source = await createDataSource(url, ParquetLoader, {
+
+  parquet: {
+
+    footer, // serialized FileMetaData, ArrayBuffer or Uint8Array
+
+    fileByteLength: 497_604_312,
+
+    objectVersion: {etag: '"6f1c…"'}
+
+  }
+
+});
+
+const batches = source.read({rowGroups: [12, 13], columns: ['geometry']});
+```
+
+* **Format.** `footer` holds the Thrift-compact `FileMetaData` struct stored at the end of the file. The canonical form is the bare struct. A copy that still ends with the 4-byte little-endian metadata length and the `PAR1` magic is detected and accepted. Encrypted (`PARE`) footers are not supported; a byte-exact plaintext footer of a modular-encrypted file is decoded as usual.
+* A trimmed footer for unencrypted data may keep a subset of top-level fields. Preserve row-group order and include one chunk per retained schema leaf in every row group. Optional statistics may be omitted. For encrypted columns, supply the original signed plaintext footer and enable signature verification. Column ordinals are part of the encryption authentication data.
+* **Requests.** With `footer`, `fileByteLength` and `objectVersion`, opening issues no request. With only `footer` and `fileByteLength`, or `footer` alone, opening schedules a one-byte probe through `core.rangeRequestScheduler` at the start of the file to pin the object's length and validators. Configure its `requestScheduler` to share network slots for this probe and subsequent column reads. The footer and tail are never read.
+* **Identity.** `fileByteLength` and `objectVersion` (`etag` and/or `lastModified`) are checked using Core’s identity checks. When an ETag is supplied, every data response must expose it to the reader. When the caller supplies only Last-Modified as its validator, each range response must expose `Content-Range` so the client can verify the object length even if a replacement has the same timestamp. Cross-origin hosts can expose the header with `Access-Control-Expose-Headers: Content-Range`. A mismatch fails the read with `Parquet object does not match the supplied footer (stale footer?): …` instead of decoding with stale offsets. Nothing reads the real footer to compare.
+* **Blob input.** A footer may be supplied for a `Blob`; `fileByteLength`, when given, must equal the Blob's size.
+* `ParquetDatasetSource` does not forward these per-object options to its child sources.
 
 ## Multi-file datasets[​](#multi-file-datasets "Direct link to Multi-file datasets")
 
@@ -470,35 +518,33 @@ For shared loading controls and parser configuration, see [Source options](https
 
 Source defaults are configured under `parquet`; `read()` options override those defaults for an individual read.
 
-| Option                                           | Type                                             | Default                     | Description                                                                                                                           |
-| ------------------------------------------------ | ------------------------------------------------ | --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
-| `core.worker`                                    | `boolean`                                        | `true` in browsers          | Runs decompression, decoding, materialization, and Arrow conversion in a worker. Unsupported runtimes fall back to the caller thread. |
-| `core.reuseWorkers`                              | `boolean`                                        | `true` in browsers          | Reuses selective source workers between row-group jobs.                                                                               |
-| `parquet.headers`                                | `HeadersInit`                                    | `undefined`                 | Headers forwarded to all remote Parquet requests.                                                                                     |
-| `parquet.preserveBinary`                         | `boolean`                                        | `false`                     | Binary-value policy used by TypeScript-backed column reads.                                                                           |
-| `parquet.int96AsTimestamp`                       | `boolean`                                        | `false`                     | Decodes legacy INT96 physical values as epoch-nanosecond timestamps in the source schema and batches.                                 |
-| `parquet.verifyPageChecksums`                    | `boolean`                                        | `false`                     | Verifies CRC-32 page bodies when the file provides page checksums; checksum-enabled reads use the TypeScript path.                    |
-| `parquet.verifyFooterSignature`                  | `boolean`                                        | `true`                      | Verifies plaintext-footer signatures on modular-encrypted files when a `keyRetriever` is supplied.                                    |
-| `parquet.keyRetriever`                           | `ParquetKeyRetriever`                            | `undefined`                 | Resolves keys for modular-encrypted metadata, indexes, Bloom filters, and pages.                                                      |
-| `parquet.aadPrefix`                              | `Uint8Array`                                     | `undefined`                 | Supplies the AAD prefix for encrypted files that omit it from their crypto metadata.                                                  |
-| `parquet.onTelemetry`                            | `(event: ParquetTelemetryEvent) => void`         | `undefined`                 | Receives cumulative transport, pruning, decode, and batch telemetry events.                                                           |
-| `parquet.workerUrl`                              | `string`                                         | package-local worker        | Overrides the selective source worker URL for explicit asset hosting.                                                                 |
-| `parquet.rowGroups` / `read.rowGroups`           | `number[]`                                       | all row groups              | Row-group indexes to fetch, in output order.                                                                                          |
-| `parquet.columns` / `read.columns`               | `string[]`                                       | all columns                 | Top-level columns to fetch and decode.                                                                                                |
-| `parquet.rowGroupFilter` / `read.rowGroupFilter` | `(rowGroup: ParquetRowGroupMetadata) => boolean` | keep all                    | Retains candidate row groups before their column chunks are fetched.                                                                  |
-| `parquet.predicate` / `read.predicate`           | `ParquetPredicate`                               | `undefined`                 | Prunes impossible row groups using statistics, then exactly filters decoded rows.                                                     |
-| `parquet.bbox` / `read.bbox`                     | `ParquetBoundingBox`                             | `undefined`                 | Uses native geospatial statistics and/or a GeoParquet 1.1 covering for conservative spatial pruning.                                  |
-| `parquet.geometryColumn` / `read.geometryColumn` | `string`                                         | GeoParquet `primary_column` | Selects the geometry column whose native statistics or bbox covering serves `bbox`.                                                   |
-| `parquet.batchSize` / `read.batchSize`           | `number`                                         | one row group               | Maximum rows per emitted batch.                                                                                                       |
-| `parquet.concurrency` / `read.concurrency`       | `number`                                         | `1`                         | Maximum row groups decoded concurrently.                                                                                              |
-| `read.signal`                                    | `AbortSignal`                                    | `undefined`                 | Cancels this read and its outstanding ranges.                                                                                         |
-| `rangeRequests.scheduler`                        | `RangeRequestScheduler`                          | per-source scheduler        | Reuses a shared loaders.gl range scheduler.                                                                                           |
-| `rangeRequests.batchDelayMs`                     | `number`                                         | `0`                         | Delay before coalescing queued ranges.                                                                                                |
-| `rangeRequests.maxGapBytes`                      | `number`                                         | `0`                         | Maximum gap eligible for range coalescing.                                                                                            |
-| `rangeRequests.rangeExpansionBytes`              | `number`                                         | `0`                         | Maximum overfetch used to combine nearby ranges.                                                                                      |
-| `rangeRequests.maxMergedBytes`                   | `number`                                         | scheduler default           | Maximum size of one merged transport range.                                                                                           |
-| `rangeRequests.stats`                            | `Stats`                                          | scheduler default           | probe.gl range-request counters.                                                                                                      |
-| `rangeRequests.onEvent`                          | `(event) => void`                                | `undefined`                 | Range scheduling diagnostic callback.                                                                                                 |
+| Option                                           | Type                                                  | Default                     | Description                                                                                                                                                                                                      |
+| ------------------------------------------------ | ----------------------------------------------------- | --------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `core.worker`                                    | `boolean`                                             | `true` in browsers          | Runs decompression, decoding, materialization, and Arrow conversion in a worker. Unsupported runtimes fall back to the caller thread.                                                                            |
+| `core.reuseWorkers`                              | `boolean`                                             | `true` in browsers          | Reuses selective source workers between row-group jobs.                                                                                                                                                          |
+| `parquet.headers`                                | `HeadersInit`                                         | `undefined`                 | Headers forwarded to all remote Parquet requests.                                                                                                                                                                |
+| `parquet.footer`                                 | `ArrayBuffer \| Uint8Array`                           | `undefined`                 | Serialized `FileMetaData` decoded instead of reading the file's footer. See [Opening with a supplied footer](#opening-with-a-supplied-footer).                                                                   |
+| `parquet.fileByteLength`                         | `number`                                              | `undefined`                 | Expected object length, checked against every response. With `footer` and `objectVersion`, opening issues no request.                                                                                            |
+| `parquet.objectVersion`                          | `ParquetObjectVersion`                                | `undefined`                 | Expected `etag` and/or `lastModified`, checked against every response.                                                                                                                                           |
+| `parquet.preserveBinary`                         | `boolean`                                             | `false`                     | Binary-value policy used by TypeScript-backed column reads.                                                                                                                                                      |
+| `parquet.int96AsTimestamp`                       | `boolean`                                             | `false`                     | Decodes legacy INT96 physical values as epoch-nanosecond timestamps in the source schema and batches.                                                                                                            |
+| `parquet.verifyPageChecksums`                    | `boolean`                                             | `false`                     | Verifies CRC-32 page bodies when the file provides page checksums; checksum-enabled reads use the TypeScript path.                                                                                               |
+| `parquet.verifyFooterSignature`                  | `boolean`                                             | `true`                      | Verifies plaintext-footer signatures on modular-encrypted files when a `keyRetriever` is supplied.                                                                                                               |
+| `parquet.keyRetriever`                           | `ParquetKeyRetriever`                                 | `undefined`                 | Resolves keys for modular-encrypted metadata, indexes, Bloom filters, and pages.                                                                                                                                 |
+| `parquet.aadPrefix`                              | `Uint8Array`                                          | `undefined`                 | Supplies the AAD prefix for encrypted files that omit it from their crypto metadata.                                                                                                                             |
+| `parquet.onTelemetry`                            | `(event: ParquetTelemetryEvent) => void`              | `undefined`                 | Receives cumulative transport, pruning, decode, and batch telemetry events.                                                                                                                                      |
+| `parquet.workerUrl`                              | `string`                                              | package-local worker        | Overrides the selective source worker URL for explicit asset hosting.                                                                                                                                            |
+| `parquet.rowGroups` / `read.rowGroups`           | `number[]`                                            | all row groups              | Row-group indexes to fetch, in output order.                                                                                                                                                                     |
+| `parquet.columns` / `read.columns`               | `string[]`                                            | all columns                 | Top-level columns to fetch and decode.                                                                                                                                                                           |
+| `parquet.rowGroupFilter` / `read.rowGroupFilter` | `(rowGroup: ParquetRowGroupMetadata) => boolean`      | keep all                    | Retains candidate row groups before their column chunks are fetched.                                                                                                                                             |
+| `parquet.predicate` / `read.predicate`           | `ParquetPredicate`                                    | `undefined`                 | Prunes impossible row groups using statistics, then exactly filters decoded rows.                                                                                                                                |
+| `parquet.bbox` / `read.bbox`                     | `ParquetBoundingBox`                                  | `undefined`                 | Uses native geospatial statistics and/or a GeoParquet 1.1 covering for conservative spatial pruning.                                                                                                             |
+| `parquet.geometryColumn` / `read.geometryColumn` | `string`                                              | GeoParquet `primary_column` | Selects the geometry column whose native statistics or bbox covering serves `bbox`.                                                                                                                              |
+| `parquet.batchSize` / `read.batchSize`           | `number`                                              | one row group               | Maximum rows per emitted batch.                                                                                                                                                                                  |
+| `parquet.concurrency` / `read.concurrency`       | `number`                                              | `1`                         | Maximum row groups decoded concurrently.                                                                                                                                                                         |
+| `read.signal`                                    | `AbortSignal`                                         | `undefined`                 | Cancels this read and its outstanding ranges.                                                                                                                                                                    |
+| `core.rangeRequestScheduler`                     | `RangeRequestScheduler \| RangeRequestSchedulerProps` | per-source scheduler        | Pass a shared scheduler or [configure a private one](https://loaders.gl/docs/modules/core/loader-utils/api-reference/range-request-scheduler.md). Parquet defaults to a zero-byte gap for its private scheduler. |
+| `core.supportsSuffixRangeRequests`               | `boolean`                                             | `false`                     | Enables footer-first startup when the host supports suffix ranges and exposes `Content-Range`.                                                                                                                   |
 
 ## Package-local WASM[​](#package-local-wasm "Direct link to Package-local WASM")
 

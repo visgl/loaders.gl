@@ -62,6 +62,8 @@ The `@loaders.gl/core/loader-utils` contains utilities for creating loaders.
 
 * [`ArrayBufferFile`](https://loaders.gl/docs/modules/core/loader-utils/api-reference/readable-file.md#adapting-an-arraybuffer) provides direct random access to in-memory data.
 
+* [`ScheduledReadableFile`](https://loaders.gl/docs/modules/core/loader-utils/api-reference/scheduled-readable-file.md) adds range coalescing and concurrency limits to a readable file.
+
 * [`HttpFile`](https://loaders.gl/docs/modules/core/loader-utils/api-reference/http-file.md) validates random-access HTTP reads and remote object identity.
 
 * [`RequestScheduler`](https://loaders.gl/docs/modules/core/loader-utils/api-reference/request-scheduler.md) limits asynchronous request concurrency.

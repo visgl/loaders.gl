@@ -50,13 +50,13 @@ ArrayBuffer through the common ReadableFile contract
 
 ![From-v5.0](https://img.shields.io/badge/From-v5.0-blue.svg?style=flat-square)![experimental](https://img.shields.io/badge/experimental-yellow.svg?style=flat-square)
 
-`HttpFile` provides validated random access to a remote object in browsers and Node.js. It sends exact HTTP range requests, pins the object's length and available validators, and rejects responses that no longer describe the same object.
+`HttpFile` provides validated random access to a remote object in browsers and Node.js. It sends exact HTTP range requests and pins the object identity (its total byte length and any available `ETag` or `Last-Modified` validators). Later reads compare their response metadata with those pinned values to detect changes to the object.
 
 Detailed guide
 
 ## Remote file and consistency details
 
-The reference below covers opening, range reads, headers, validators, consistency modes, scheduling, telemetry, and failure behavior.
+The reference below covers opening, range reads, headers, validators, consistency modes, telemetry, and failure behavior.
 
 ```
 import {HttpFile} from '@loaders.gl/core/loader-utils';
@@ -110,22 +110,20 @@ const file = await HttpFile.open(url, {
 
 ### `new HttpFile(url, options?)`[​](#new-httpfileurl-options "Direct link to new-httpfileurl-options")
 
-Creates a lazy file. The first call to `open()`, `stat()`, or `read()` discovers and pins the identity. Concurrent callers share one discovery request, while each caller can independently cancel its own wait.
+Creates a lazy file. The first call to `open()`, `stat()`, or `read()` discovers and pins the object identity (total byte length and available HTTP validators). A first nonempty read learns those values from its own range response. Concurrent callers can wait for that discovery. Canceling the first read cancels its download. Other callers that are still waiting can discover the file length and validators with a shared one-byte probe.
 
 Prefer the static `HttpFile.open()` form when code needs to use `size` synchronously.
 
 ## Options[​](#options "Direct link to Options")
 
-| Option                | Type                                | Default             | Description                                                                                                                                 |
-| --------------------- | ----------------------------------- | ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| `fetch`               | `(url, init?) => Promise<Response>` | `globalThis.fetch`  | Custom fetch implementation.                                                                                                                |
-| `fetchOptions`        | `RequestInit`                       | none                | Headers, credentials, and other options copied to every request. `HttpFile` supplies the `GET` method, `Range` header, and combined signal. |
-| `byteLength`          | `number`                            | discovered          | Trusted non-negative object length.                                                                                                         |
-| `etag`                | `string`                            | discovered          | Trusted object ETag.                                                                                                                        |
-| `lastModified`        | `string`                            | discovered          | Trusted Last-Modified value.                                                                                                                |
-| `consistency`         | `'best-effort' \| 'strict'`         | `'best-effort'`     | Controls how missing validators are handled. Changed visible validators are always rejected.                                                |
-| `rangeScheduler`      | `RangeRequestScheduler`             | private scheduler   | Shared scheduler used to coalesce compatible reads. Each `HttpFile` remains an isolated request context.                                    |
-| `rangeSchedulerProps` | `RangeRequestSchedulerProps`        | `{batchDelayMs: 0}` | Configuration for the private scheduler. Ignored when `rangeScheduler` is supplied.                                                         |
+| Option         | Type                                | Default            | Description                                                                                                                                 |
+| -------------- | ----------------------------------- | ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| `fetch`        | `(url, init?) => Promise<Response>` | `globalThis.fetch` | Custom fetch implementation.                                                                                                                |
+| `fetchOptions` | `RequestInit`                       | none               | Headers, credentials, and other options copied to every request. `HttpFile` supplies the `GET` method, `Range` header, and combined signal. |
+| `byteLength`   | `number`                            | discovered         | Trusted non-negative object length.                                                                                                         |
+| `etag`         | `string`                            | discovered         | Trusted object ETag.                                                                                                                        |
+| `lastModified` | `string`                            | discovered         | Trusted Last-Modified value.                                                                                                                |
+| `consistency`  | `'best-effort' \| 'strict'`         | `'best-effort'`    | Controls how missing validators are handled. Changed visible validators are always rejected.                                                |
 
 `fetchOptions.headers` are preserved except for `Range`, which is set for each read. A signal in `fetchOptions` applies to every request; a signal passed to `open()` or `read()` applies only to that operation.
 
@@ -176,6 +174,10 @@ Each non-empty response is accepted only when all of the following are true:
 
 Returns the pinned `size`, `bigsize`, and `isDirectory: false`. It discovers identity first when the file is lazy.
 
+### `readSuffix(length, signal?): Promise<ArrayBuffer>`[​](#readsuffixlength-signal-promisearraybuffer "Direct link to readsuffixlength-signal-promisearraybuffer")
+
+Reads up to `length` bytes ending at the last byte. For a lazy file, this sends a suffix range and requires a visible `Content-Range` response header to pin the identity. Once the size is known, it uses an ordinary exact range. Cross-origin suffix requests can require a CORS preflight.
+
 ### `getIdentitySnapshot(): HttpFileIdentity | null`[​](#getidentitysnapshot-httpfileidentity--null "Direct link to getidentitysnapshot-httpfileidentity--null")
 
 Returns the frozen pinned `{byteLength, etag, lastModified}` object, or `null` before a lazy file has opened.
@@ -202,7 +204,7 @@ type HttpFileTelemetry = {
 };
 ```
 
-The counters belong to this `HttpFile`, even when its scheduler is shared with other files.
+The counters describe HTTP transfers made by this file, including merged ranges requested by a wrapper.
 
 ### `fetchRange(offset, length, signal?): Promise<Response>`[​](#fetchrangeoffset-length-signal-promiseresponse "Direct link to fetchrangeoffset-length-signal-promiseresponse")
 
@@ -212,9 +214,9 @@ Compatibility method for `ReadableFile` consumers that expect a `Response`. New 
 
 Prevents new operations. Active requests remain controlled by their per-operation or persistent abort signals.
 
-## Sharing a range scheduler[​](#sharing-a-range-scheduler "Direct link to Sharing a range scheduler")
+## Scheduling reads[​](#scheduling-reads "Direct link to Scheduling reads")
 
-Several files may share a [`RangeRequestScheduler`](https://loaders.gl/docs/modules/core/loader-utils/api-reference/range-request-scheduler.md) to centralize queue configuration and stats. `HttpFile` assigns every instance a private isolation key, so requests with different credentials, validators, or fetch implementations are never coalesced together.
+Wrap an HTTP file in [ScheduledReadableFile](https://loaders.gl/docs/modules/core/loader-utils/api-reference/scheduled-readable-file.md) when nearby reads benefit from coalescing or when several files should share a concurrency budget. Direct HTTP file reads issue their exact ranges.
 
 ### Transport telemetry callback[​](#transport-telemetry-callback "Direct link to Transport telemetry callback")
 
@@ -222,4 +224,10 @@ Several files may share a [`RangeRequestScheduler`](https://loaders.gl/docs/modu
 
 ## Exact ranges without size discovery[​](#exact-ranges-without-size-discovery "Direct link to Exact ranges without size discovery")
 
-`readRangeResponse(response, offset, length, signal?)` validates and consumes one exact range response for adapters that do not need total file size. It requires HTTP 206, checks visible Content-Range offsets and bounds, tolerates a CORS-hidden header, and rejects short or oversized bodies. It collects at most the requested number of bytes and cancels the reader on overflow, error or abort. Offsets may be bigint; lengths must be positive safe integers. It does not send requests, add headers or discover file size. HDF5 uses this primitive for chunk reads. Use HttpFile for file identity and scheduling.
+`readRangeResponse(response, offset, length, signal?)` validates and consumes one exact range response for adapters that do not need total file size. It requires HTTP 206, checks visible Content-Range offsets and bounds, tolerates a CORS-hidden header, and rejects short or oversized bodies. It collects at most the requested number of bytes and cancels the reader on overflow, error or abort. Offsets may be bigint; lengths must be positive safe integers. It does not send requests, add headers or discover file size. HDF5 uses this primitive for chunk reads. Use `HttpFile` for file identity and validated HTTP reads.
+
+### Strict response validation[​](#strict-response-validation "Direct link to Strict response validation")
+
+With `consistency: 'strict'` and an explicitly supplied `lastModified` as the sole validator, the server must expose `Content-Range` on range responses. This lets the file verify the object length even when a replacement shares the original timestamp. A hidden range total fails the read without an additional request. Best-effort reads retain their CORS fallback.
+
+Identity validation errors carry `code: 'HTTP_FILE_IDENTITY'`. Unexpected HTTP status errors carry the numeric `status`, including `416` for an unsatisfiable range.
