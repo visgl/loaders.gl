@@ -91,9 +91,10 @@ export class ArrowTableVectorTileSource
     this.ready = this.initializeTable(input);
   }
 
-  /** Returns the output schema and supported detail range. */
+  /** Returns the Arrow schema and the logical XYZ grid used by the underlying tiler. */
   async getMetadata(): Promise<TileSourceMetadata & {schema: Schema}> {
-    return {schema: await this.getSchema(), minZoom: 0, maxZoom: this.tiler.tableOptions.maxZoom};
+    const schema = await this.getSchema();
+    return {...(await this.tiler.getMetadata()), schema};
   }
 
   /** Returns the schema shared by output tiles. */

@@ -172,3 +172,7 @@ await tileSource.ready;
 ## Attribution
 
 Includes a fork of Mapbox / Vladimir Agafonkin's [geojson-vt](https://github.com/mapbox/geojson-vt) module which is under ISC License.
+
+## Tile grid metadata
+
+`getMetadata()` exposes the logical Web Mercator XYZ grid from level zero through `table.maxZoom`. The 256-pixel tiles describe the matrix resolution. `table.extent` controls the internal vector coordinate scale, and the grid may contain tiles with no features. Pass the published numeric matrix ID as `tileMatrix` to `getTileData()`.
