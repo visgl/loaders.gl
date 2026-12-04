@@ -501,6 +501,24 @@ export type ParquetSourceLoaderOptions = DataSourceOptions & {
     onTelemetry?: (event: ParquetTelemetryEvent) => void;
     /** Overrides the package-local worker used for selective source decoding. */
     workerUrl?: string;
+    /**
+     * Serialized Parquet footer: the Thrift-compact `FileMetaData` struct from the end of the file.
+     * When supplied, the source decodes it instead of reading the file's header, footer or tail.
+     *
+     * The canonical form is the bare struct. A copy followed by the 4-byte little-endian metadata
+     * length and `PAR1` magic is also accepted. Encrypted (`PARE`) footers are not supported.
+     */
+    footer?: ArrayBuffer | Uint8Array;
+    /**
+     * Total byte length of the Parquet object. With `footer` and `objectVersion`, it avoids the
+     * opening probe. Every range response's total length is checked against it.
+     */
+    fileByteLength?: number;
+    /**
+     * Expected object validators. Every range response is checked against them, so a changed
+     * object fails instead of being decoded with stale footer offsets.
+     */
+    objectVersion?: ParquetObjectVersion;
   };
 };
 

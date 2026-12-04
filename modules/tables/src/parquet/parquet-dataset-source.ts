@@ -502,7 +502,15 @@ export class ParquetDatasetSource implements ScanFragmentProvider<ParquetPredica
   /** Creates a child source while preserving caller fetch, worker, range, and decode options. */
   private createSource(file: ParquetDatasetFile): ParquetSource {
     const parquetOptions = this.options.parquet
-      ? {...this.options.parquet, limit: undefined, offset: undefined}
+      ? {
+          ...this.options.parquet,
+          limit: undefined,
+          offset: undefined,
+          // File identity options describe one object and never apply to every dataset file.
+          footer: undefined,
+          fileByteLength: undefined,
+          objectVersion: undefined
+        }
       : undefined;
     return new ParquetSource(file.data, {...this.options, parquet: parquetOptions}, this.coreApi);
   }
