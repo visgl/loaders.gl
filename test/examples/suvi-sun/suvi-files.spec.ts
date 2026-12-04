@@ -150,3 +150,66 @@ test('listRecentFiles throws when all days fail', async () => {
     })
   ).rejects.toThrow(/offline/);
 });
+
+/** A directory listing with one file every 4 minutes from `start` to `end` (inclusive). */
+function listing(start: string, end: string) {
+  const stamps: string[] = [];
+  for (let t = Date.parse(start); t <= Date.parse(end); t += 4 * 60_000) {
+    stamps.push(new Date(t).toISOString().replace(/[-:]/g, '').slice(0, 15));
+  }
+  return stamps.map(stamp => `<a href="${name(stamp)}">x</a>`).join('\n');
+}
+
+test('listRecentFiles lists one more day when the 24-hour window starts before the group', async () => {
+  // The newest group has 2026-11-28 only through 06:00 UTC. 2026-11-27 is complete.
+  const now = new Date('2026-11-30T05:00:00Z');
+  const requested: string[] = [];
+  const files = await listRecentFiles('195', now, async url => {
+    requested.push(url);
+    if (url.includes('/2026/11/28/'))
+      return listing('2026-11-28T00:00:00Z', '2026-11-28T06:00:00Z');
+    if (url.includes('/2026/11/27/'))
+      return listing('2026-11-27T00:00:00Z', '2026-11-27T23:56:00Z');
+    return null;
+  });
+  expect(requested).toHaveLength(4);
+  expect(requested[3]).toBe(`${SUVI_ROOT}/suvi-l2-ci195/2026/11/27/`);
+  expect(selectFrames(files, files[files.length - 1].start)).toHaveLength(96);
+});
+
+test('listRecentFiles keeps the group when the extra day fails', async () => {
+  const now = new Date('2026-11-30T05:00:00Z');
+  const errors: string[] = [];
+  const files = await listRecentFiles(
+    '195',
+    now,
+    async url => {
+      if (url.includes('/2026/11/27/')) throw new Error('offline');
+      return url.includes('/2026/11/28/')
+        ? listing('2026-11-28T00:00:00Z', '2026-11-28T06:00:00Z')
+        : null;
+    },
+    url => errors.push(url)
+  );
+  expect(files[0].start.toISOString()).toBe('2026-11-28T00:00:00.000Z');
+  expect(errors).toEqual([`${SUVI_ROOT}/suvi-l2-ci195/2026/11/27/`]);
+});
+
+test('listRecentFiles lists no extra day past maxDays', async () => {
+  const now = new Date('2026-11-30T05:00:00Z');
+  const requested: string[] = [];
+  await listRecentFiles(
+    '195',
+    now,
+    async url => {
+      requested.push(url);
+      return url.includes('/2026/11/28/')
+        ? listing('2026-11-28T00:00:00Z', '2026-11-28T06:00:00Z')
+        : null;
+    },
+    undefined,
+    3,
+    3
+  );
+  expect(requested).toHaveLength(3);
+});
