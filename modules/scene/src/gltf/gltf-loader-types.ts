@@ -51,6 +51,7 @@ export const GLTFLoader = {
       loadBuffers: true, // Fetch any linked .BIN buffers, decode base64
       loadFiles: false, // Resolve generic glTF 2.1 file references on demand
       loadExternalAssets: false, // Recursively parse glTF 2.1 external assets
+      requestScheduler: undefined, // Caller-owned scheduler for external resource transfers
       streamGLB: false, // Decode GLB v2 or v3 images during download when requested
       loadImages: true, // Create image objects
       maxTextureDimension: undefined,

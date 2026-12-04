@@ -4,7 +4,8 @@
 
 /* eslint-disable camelcase, max-statements, no-restricted-globals */
 import {getLoaderLog} from '@loaders.gl/core/loader-utils';
-import type {LoaderContext} from '@loaders.gl/core/loader-utils';
+import {scheduleGLTFRequest, type GLTFRequestContext} from '../gltf-utils/schedule-gltf-request';
+import type {RequestScheduler} from '@loaders.gl/core/loader-utils';
 import type {GLTFLoaderOptions} from '../../gltf-loader-types';
 import type {GLTF} from '../types/gltf-json-schema';
 import type {GLTFExternalFile, GLTFWithBuffers} from '../types/gltf-types';
@@ -29,6 +30,8 @@ import {normalizeGLTFV1WithDeferredBuffers} from '../api/normalize-gltf-v1';
 
 /**  */
 export type ParseGLTFOptions = ParseGLBOptions & {
+  /** Shared scheduler for linked network resources fetched by the parser. */
+  requestScheduler?: RequestScheduler;
   /** Best-effort glTF 1 conversion; strict rejects reported unsupported features. @default true */
   normalize?: boolean | 'best-effort' | 'strict';
   loadImages?: boolean;
@@ -90,7 +93,7 @@ export async function parseGLTF(
   arrayBufferOrString,
   byteOffset = 0,
   options: GLTFLoaderOptions,
-  context: LoaderContext
+  context: GLTFRequestContext
 ): Promise<GLTFWithBuffers> {
   return await parseGLTFWithExternalAssets(gltf, arrayBufferOrString, byteOffset, options, context);
 }
@@ -99,7 +102,7 @@ export async function parseGLTF(
 export async function parseGLTFResponse(
   body: ReadableStream<Uint8Array>,
   options: GLTFLoaderOptions,
-  context: LoaderContext
+  context: GLTFRequestContext
 ): Promise<GLTFWithBuffers> {
   const input = readResponseBytes(body, options.signal ?? context?.signal);
   const chunks: Uint8Array[] = [];
@@ -209,7 +212,7 @@ async function loadStreamingImages(
   gltf: GLTFWithBuffers,
   input: AsyncIterable<Uint8Array>,
   options: GLTFLoaderOptions,
-  context: LoaderContext
+  context: GLTFRequestContext
 ): Promise<Map<number, Promise<void>>> {
   const earlyImages = new Map<number, Promise<void>>();
   const imagesByView = new Map<number, number[]>();
@@ -275,7 +278,7 @@ async function parseGLTFWithExternalAssets(
   arrayBufferOrString,
   byteOffset: number,
   options: GLTFLoaderOptions,
-  context: LoaderContext,
+  context: GLTFRequestContext,
   externalAssetLoadState?: ExternalAssetLoadState,
   earlyImages?: Map<number, Promise<void>>
 ): Promise<GLTFWithBuffers> {
@@ -495,7 +498,7 @@ const PACKAGE_URL_PREFIX = 'gltf-package://';
 async function loadExternalAssets(
   gltf: GLTFWithBuffers,
   options: GLTFLoaderOptions,
-  context: LoaderContext,
+  context: GLTFRequestContext,
   inheritedState?: ExternalAssetLoadState
 ): Promise<void> {
   const externalAssets = gltf.json.externalAssets || [];
@@ -523,7 +526,7 @@ async function loadExternalAsset(
   gltf: GLTFWithBuffers,
   externalAssetIndex: number,
   options: GLTFLoaderOptions,
-  context: LoaderContext,
+  context: GLTFRequestContext,
   state: ExternalAssetLoadState
 ): Promise<void> {
   const externalAsset = gltf.json.externalAssets?.[externalAssetIndex];
@@ -584,9 +587,9 @@ function createExternalAssetContext(
   parent: GLTFWithBuffers,
   file: GLTFExternalFile,
   options: GLTFLoaderOptions,
-  context: LoaderContext,
+  context: GLTFRequestContext,
   state: ExternalAssetLoadState
-): LoaderContext {
+): GLTFRequestContext {
   if (file.url && !file.url.startsWith('data:')) {
     return {
       ...context,
@@ -603,6 +606,8 @@ function createExternalAssetContext(
     url: file.name,
     filename: file.name,
     baseUrl: packageBaseUrl,
+    // Package lookups schedule the underlying external file through the parent context.
+    requestScheduler: undefined,
     fetch: async (resource: string, init?: RequestInit) => {
       const url = resource;
       if (url.startsWith('data:')) {
@@ -638,7 +643,7 @@ function getUrlFilename(url: string): string {
 async function loadFiles(
   gltf: GLTFWithBuffers,
   options: GLTFLoaderOptions,
-  context: LoaderContext
+  context: GLTFRequestContext
 ): Promise<void> {
   (options.signal ?? context?.signal)?.throwIfAborted();
   const files = gltf.json.files || [];
@@ -653,7 +658,7 @@ async function loadFiles(
 async function loadBuffers(
   gltf: GLTFWithBuffers,
   options: GLTFLoaderOptions,
-  context: LoaderContext,
+  context: GLTFRequestContext,
   configuredBufferIndices?: number[] | ((json: GLTF) => number[])
 ) {
   const signal = options.signal ?? context?.signal;
@@ -676,8 +681,12 @@ async function loadBuffers(
       assert(fetch);
 
       const uri = resolveUrl(buffer.uri, options, context);
-      const response = await context?.fetch?.(uri);
-      const arrayBuffer = await response?.arrayBuffer?.();
+      const arrayBuffer = await scheduleGLTFRequest(
+        context.requestScheduler,
+        uri,
+        signal,
+        async () => (await fetch(uri)).arrayBuffer()
+      );
       signal?.throwIfAborted();
 
       gltf.buffers[i] = {
@@ -708,7 +717,7 @@ async function loadBuffers(
 async function loadImages(
   gltf: GLTFWithBuffers,
   options: GLTFLoaderOptions,
-  context: LoaderContext,
+  context: GLTFRequestContext,
   earlyImages?: Map<number, Promise<void>>
 ) {
   (options.signal ?? context?.signal)?.throwIfAborted();
@@ -751,7 +760,7 @@ async function loadImage(
   image,
   index: number,
   options,
-  context: LoaderContext,
+  context: GLTFRequestContext,
   embeddedImage?: Uint8Array
 ) {
   const signal = options.signal ?? context?.signal;
@@ -762,9 +771,9 @@ async function loadImage(
     const uri = resolveUrl(image.uri, options, context);
 
     const {fetch} = context;
-    const response = await fetch(uri);
-
-    arrayBuffer = await response.arrayBuffer();
+    arrayBuffer = await scheduleGLTFRequest(context.requestScheduler, uri, signal, async () =>
+      (await fetch(uri)).arrayBuffer()
+    );
     signal?.throwIfAborted();
     image.bufferView = {
       data: arrayBuffer

@@ -300,6 +300,29 @@ the asset's provenance. Inject an SPZ loader in the normal loader list to decode
 | `gltf.decompressMeshes`   | Boolean | `true`  | Decompress Draco and [KHR/EXT meshopt](/docs/modules/scene/gltf/formats/gltf#meshopt-compression) data. |
 | `gltf.normalize`          | Boolean or string | `true`  | Automatically attempt glTF 1 to 2 conversion. `true` / `'best-effort'` continue through reported gaps; `'strict'` rejects reported unsupported features; `false` rejects glTF 1 input. |
 
+### Sharing a request scheduler
+
+Pass a caller-owned `RequestScheduler` to limit simultaneous external transfers across models.
+`gltf.requestScheduler` covers the parser's linked resources. The initial document request made
+by `load()` uses the application's normal fetch configuration.
+
+```ts
+import {load} from '@loaders.gl/core';
+import {RequestScheduler} from '@loaders.gl/core/loader-utils';
+import {GLTFLoader} from '@loaders.gl/scene/gltf';
+import {GLTFSource} from '@loaders.gl/scene/gltf/bundled';
+
+const requestScheduler = new RequestScheduler({maxRequests: 6});
+const [model, source] = await Promise.all([
+  load(modelUrl, GLTFLoader, {gltf: {requestScheduler}}),
+  GLTFSource.open(otherModelUrl, {requestScheduler})
+]);
+```
+
+The source schedules its root document and subsequent cache misses. Opening a source leaves linked
+resources unloaded. Cached and embedded bytes consume no transfer slots. Call `source.close()`
+to release its cached bytes and cancel its outstanding reads.
+
 ### Smaller textures for mobile previews
 
 On mobile devices, an inline preview may display a model in only a few hundred pixels.

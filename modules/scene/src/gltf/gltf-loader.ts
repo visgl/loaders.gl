@@ -7,6 +7,7 @@ import type {
   LoaderWithParser,
   StrictLoaderOptions
 } from '@loaders.gl/core/loader-utils';
+import type {GLTFRequestContext} from './lib/gltf-utils/schedule-gltf-request';
 import type {DracoLoaderOptions} from '../draco-loader-types';
 import type {ImageLoaderOptions} from '@loaders.gl/images/image';
 import type {BasisLoaderOptions} from '@loaders.gl/images/basis';
@@ -80,10 +81,15 @@ async function parseResponse(
 /** Shares one abort signal between response reads, child parses, and resource fetches. */
 function prepareGLTFLoad(
   options: GLTFLoaderOptions,
-  context: LoaderContext
-): {options: GLTFLoaderOptions; context: LoaderContext} {
-  const mergedOptions = {...GLTFLoaderWithParser.options, ...options};
+  context: GLTFRequestContext
+): {options: GLTFLoaderOptions; context: GLTFRequestContext} {
+  const mergedOptions: GLTFLoaderOptions = {...GLTFLoaderWithParser.options, ...options};
   mergedOptions.gltf = {...GLTFLoaderWithParser.options.gltf, ...mergedOptions.gltf};
+  const requestScheduler = mergedOptions.gltf.requestScheduler;
+  if (requestScheduler) {
+    delete mergedOptions.gltf.requestScheduler;
+    context = {...context, requestScheduler};
+  }
   const fetchOptions = options.core?.fetch;
   const signal =
     options.signal ??
