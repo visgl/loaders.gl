@@ -44,7 +44,7 @@ test('GLTFSource#lazy resource fetching and cache', async () => {
 });
 
 test('a source and parser share a slot until the response body has finished', async () => {
-  const scheduler = new RequestScheduler({maxRequests: 1});
+  const scheduler = new RequestScheduler({maxConcurrency: 1});
   const manifest = {asset: {version: '2.0'}, buffers: [{uri: 'mesh.bin', byteLength: 1}]};
   let body!: ReadableStreamDefaultController<Uint8Array>;
   const source = await GLTFSource.open('https://example.com/source.gltf', {
@@ -84,7 +84,7 @@ test('a source and parser share a slot until the response body has finished', as
 });
 
 test('closing a source cancels a queued transfer without fetching', async () => {
-  const scheduler = new RequestScheduler({maxRequests: 1});
+  const scheduler = new RequestScheduler({maxConcurrency: 1});
   const fetch = vi.fn(async () => new Response(JSON.stringify(model)));
   const source = await GLTFSource.open('https://example.com/model.gltf', {
     fetch,

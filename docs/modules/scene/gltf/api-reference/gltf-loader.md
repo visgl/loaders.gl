@@ -312,7 +312,7 @@ import {RequestScheduler} from '@loaders.gl/core/loader-utils';
 import {GLTFLoader} from '@loaders.gl/scene/gltf';
 import {GLTFSource} from '@loaders.gl/scene/gltf/bundled';
 
-const requestScheduler = new RequestScheduler({maxRequests: 6});
+const requestScheduler = new RequestScheduler({maxConcurrency: 6});
 const [model, source] = await Promise.all([
   load(modelUrl, GLTFLoader, {core: {requestScheduler}}),
   GLTFSource.open(otherModelUrl, {requestScheduler})
