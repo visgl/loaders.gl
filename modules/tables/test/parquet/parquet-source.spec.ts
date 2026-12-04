@@ -26,6 +26,7 @@ import {getSchemaFromParquetReader} from '../../src/parquet/lib/parsers/get-parq
 import {decodeParquetSourceWorkerInput} from '../../src/parquet/lib/parquet-source-worker-decoder';
 import type {ParquetSourceWorkerInput} from '../../src/parquet/lib/parquet-source-worker-types';
 import {ParquetRangeFile} from '../../src/parquet/lib/sources/parquet-range-file';
+import {CompactInt64} from '../../src/parquet/parquetjs/utils/uint8-array-compact-protocol';
 import {decodeFileMetadata, serializeThrift} from '../../src/parquet/parquetjs/utils/read-utils';
 import {ParquetReader} from '../../src/parquet/parquetjs/parser/parquet-reader';
 
@@ -1235,12 +1236,21 @@ test('supplied full and projected footers open without requests and preserve phy
     );
     await source.close();
   }
+  const chunk = metadata.row_groups[1].columns[0].meta_data!;
+  const checkInvalidFooter = async (message: RegExp) => {
+    const source = createDataSourceSync(new Blob([file]), ParquetLoaderWithParser, {
+      parquet: {footer: serializeThrift(metadata)}
+    }) as ParquetSource;
+    await expect(source.getMetadata()).rejects.toThrow(message);
+    await source.close();
+  };
+  chunk.path_in_schema = ['y'];
+  await checkInvalidFooter(/chunk path/);
+  chunk.path_in_schema = ['x'];
+  chunk.total_compressed_size = new CompactInt64(file.byteLength);
+  await checkInvalidFooter(/beyond the file/);
   metadata.row_groups[1].columns = [];
-  const invalid = createRemoteSource(createRangeFetch(file), {
-    parquet: {footer: serializeThrift(metadata)}
-  });
-  await expect(invalid.getMetadata()).rejects.toThrow(/one chunk per schema leaf/);
-  await invalid.close();
+  await checkInvalidFooter(/one chunk per schema leaf/);
 });
 
 test('probes once and pins the ETag when only fileByteLength is supplied', async () => {

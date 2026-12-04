@@ -116,7 +116,7 @@ import {
   type RowGroup,
   type Statistics as ParquetThriftStatistics
 } from './parquetjs/parquet-thrift';
-import {ParquetReader} from './parquetjs/parser/parquet-reader';
+import {ParquetReader, getColumnChunkPath} from './parquetjs/parser/parquet-reader';
 import type {ParquetField} from './parquetjs/schema/declare';
 import type {ParquetSchema} from './parquetjs/schema/schema';
 import * as Types from './parquetjs/schema/types';
@@ -1431,14 +1431,7 @@ export class ParquetSource
       });
       const fileMetadata = await reader.getFileMetadata(signal, footer && toUint8Array(footer));
       const parquetSchema = await reader.getSchema();
-      if (footer) {
-        const leafCount = fileMetadata.schema.filter(field => field.type !== undefined).length;
-        if (fileMetadata.row_groups.some(group => group.columns.length !== leafCount)) {
-          throw new Error(
-            'Supplied Parquet footer must include one chunk per schema leaf in each row group'
-          );
-        }
-      }
+      if (footer) validateSuppliedChunks(fileMetadata, parquetSchema, file.size);
       const schema = deepFreeze(await getSchemaFromParquetReader(reader));
       const metadata = createParquetSourceMetadata(
         this.data,
@@ -1536,6 +1529,33 @@ function getParquetColumnRoles(columnNames: readonly string[]): Record<string, S
     }
   }
   return roles;
+}
+
+/** Checks catalog chunk paths and inline ranges using the decoded schema and range planner. */
+function validateSuppliedChunks(metadata: FileMetaData, schema: ParquetSchema, size: number): void {
+  const leaves = schema.fieldList.filter(field => !field.isNested);
+  for (const group of metadata.row_groups) {
+    const remaining = new Set(leaves);
+    if (group.columns.length !== leaves.length) {
+      throw new Error('Supplied Parquet footer must include one chunk per schema leaf');
+    }
+    for (const chunk of group.columns) {
+      const path = getColumnChunkPath(chunk);
+      // An authenticated footer-key encrypted chunk hides its path until decryption.
+      if (
+        path
+          ? !remaining.delete(schema.findField(path))
+          : !(chunk.crypto_metadata?.ENCRYPTION_WITH_FOOTER_KEY && chunk.encrypted_column_metadata)
+      ) {
+        throw new Error('Supplied Parquet footer has an unknown or duplicate chunk path');
+      }
+      if (chunk.meta_data && !chunk.file_path) {
+        const {offset, length} = getColumnChunkRange(chunk);
+        if (offset + length > size)
+          throw new Error('Supplied Parquet chunk extends beyond the file');
+      }
+    }
+  }
 }
 
 /** Normalizes a decoded Parquet footer into source metadata. */

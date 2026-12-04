@@ -1457,7 +1457,7 @@ function getSuppliedParquetFooterBytes(footer: Uint8Array): Uint8Array {
 }
 
 /** Returns a column path available without decrypting column metadata when possible. */
-function getColumnChunkPath(columnChunk: ColumnChunk): string[] | undefined {
+export function getColumnChunkPath(columnChunk: ColumnChunk): string[] | undefined {
   return (
     columnChunk.meta_data?.path_in_schema ??
     columnChunk.crypto_metadata?.ENCRYPTION_WITH_COLUMN_KEY?.path_in_schema
