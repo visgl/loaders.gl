@@ -565,7 +565,7 @@ test('COPCLoader#float16 converts 16-bit colors for Arrow output', async () => {
 });
 
 test('COPCLoader#uses the shared TypeScript LAS worker for atomic nodes', async () => {
-  const blob = await createEllipsoidBlob();
+  const blob = createWorkerCOPCBlob(7, 16);
   const workerSource = createDataSourceSync(blob, [COPCLoader], {
     copc: {decodeConcurrency: 2},
     core: {worker: true, reuseWorkers: false, _workerType: 'test', type: 'copc'}
@@ -709,7 +709,7 @@ test.each([0, 1.5])('COPCLoader#rejects invalid decode concurrency %s', decodeCo
 });
 
 test('COPCLoader#streams TypeScript tile content as Arrow batches', async () => {
-  const source = COPCLoader.createDataSourceSync(await createEllipsoidSourceData(), {});
+  const source = COPCLoader.createDataSourceSync(createWorkerCOPCBlob(7), {});
   await source.initialize();
 
   const rootTile = await source.getRootTile();
@@ -717,14 +717,16 @@ test('COPCLoader#streams TypeScript tile content as Arrow batches', async () => 
   const streamedPositions: number[] = [];
   const streamedColors: number[] = [];
   let streamedPointCount = 0;
+  let batchCount = 0;
 
   for await (const batch of source.loadTileContentInBatches(rootTile, {
-    batchSize: 127,
-    rangeChunkSize: 257,
+    batchSize: 13,
+    rangeChunkSize: 53,
     rangeConcurrency: 3
   })) {
     const positions = batch.data.getChild('POSITION');
     const colors = batch.data.getChild('COLOR_0');
+    batchCount++;
     streamedPointCount += batch.pointCount;
     for (let index = 0; index < batch.pointCount; index++) {
       streamedPositions.push(...(positions?.get(index)?.toArray() || []));
@@ -741,6 +743,7 @@ test('COPCLoader#streams TypeScript tile content as Arrow batches', async () => 
     expectedColors.push(...(atomicColors?.get(index)?.toArray() || []));
   }
 
+  expect(batchCount).toBe(4);
   expect(streamedPointCount).toBe(rootTile.pointCount);
   expect(streamedPositions).toEqual(expectedPositions);
   expect(streamedColors).toEqual(expectedColors);
@@ -803,7 +806,7 @@ test('COPCLoader#selects progressive point-data columns', async () => {
 });
 
 test('COPCLoader#streams position-only TypeScript tile batches', async () => {
-  const source = COPCLoader.createDataSourceSync(await createEllipsoidSourceData(), {});
+  const source = COPCLoader.createDataSourceSync(createWorkerCOPCBlob(7), {});
   await source.initialize();
 
   const rootTile = await source.getRootTile();
@@ -811,9 +814,9 @@ test('COPCLoader#streams position-only TypeScript tile batches', async () => {
   const atomicPositions = atomicContent?.data.getChild('POSITION');
   const streamedPositions: number[] = [];
   for await (const batch of source.loadTileContentInBatches(rootTile, {
-    batchSize: 127,
+    batchSize: 13,
     columns: ['POSITION'],
-    rangeChunkSize: 257
+    rangeChunkSize: 53
   })) {
     expect(batch.data.getChild('COLOR_0')).toBeFalsy();
     const positions = batch.data.getChild('POSITION');
@@ -1255,8 +1258,8 @@ function createCOPCWriterMesh() {
   };
 }
 
-/** Create one small single-node COPC fixture for a modern point format. */
-function createWorkerCOPCBlob(pointDataRecordFormat: 6 | 7 | 8): Blob {
+/** Create a small COPC fixture for a modern point format, using one node by default. */
+function createWorkerCOPCBlob(pointDataRecordFormat: 6 | 7 | 8, nodePointLimit = 64): Blob {
   const baseMesh = createCOPCWriterMesh();
   const attributes =
     pointDataRecordFormat === 6
@@ -1284,7 +1287,7 @@ function createWorkerCOPCBlob(pointDataRecordFormat: 6 | 7 | 8): Blob {
   return new Blob([
     encodeSync(mesh, COPCWriter, {
       copc: {
-        nodePointLimit: 64,
+        nodePointLimit,
         pointDataRecordFormat,
         scale: [0.01, 0.01, 0.01]
       }
