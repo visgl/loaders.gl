@@ -85,3 +85,24 @@ test('test matrix jobs finish independently while their aggregate result stays r
   expect(jobs.test.strategy['fail-fast']).toBe(false);
   expect(gate.needs).toContain('test');
 });
+
+test('stable workflow artifact names can be reused on job retries', () => {
+  const artifactNames = [
+    'coverage-blob-${{ matrix.coverage-flag }}',
+    'test-profile-${{ matrix.profile-name }}',
+    'merged-coverage',
+    'coverage-blob-slow',
+    'package-build'
+  ];
+  const artifacts = Object.values(jobs)
+    .flatMap(
+      (job: {steps: {uses?: string; with?: {name?: string; overwrite?: boolean}}[]}) => job.steps
+    )
+    .filter(step => step.uses?.startsWith('actions/upload-artifact@'))
+    .map(step => step.with);
+  for (const name of artifactNames) {
+    expect(artifacts.filter(artifact => artifact?.name === name)).toEqual([
+      expect.objectContaining({overwrite: true})
+    ]);
+  }
+});
