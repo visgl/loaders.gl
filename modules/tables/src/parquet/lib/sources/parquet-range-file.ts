@@ -42,6 +42,15 @@ type ParquetRangeFileOptions = {
   footerPrefetchBytes?: number;
   /** Receives source-local transport telemetry deltas. */
   onTelemetry?: (event: ParquetRangeTelemetryEvent) => void;
+  /** Known object length. With `objectVersion` it avoids the opening probe. */
+  byteLength?: number;
+  /** Known object validators; every response is checked against them. */
+  objectVersion?: ParquetObjectVersion;
+  /**
+   * Whether the caller supplied the footer that byte offsets were planned from. When set, the
+   * header is not prefetched and identity mismatches are reported as a stale footer.
+   */
+  suppliedFooter?: boolean;
 };
 
 type ParquetRangeTelemetryEvent = {
@@ -91,12 +100,15 @@ export class ParquetRangeFile implements ReadableFile {
   private reportedTelemetry: HttpFileTelemetry;
   /** Whether the adapter has been closed. */
   private closed = false;
+  /** Whether reads are planned from a caller-supplied footer. */
+  private readonly suppliedFooter: boolean;
 
   /** Creates a lazy file using Core's response-side consistency checks. */
   constructor(url: string, options: ParquetRangeFileOptions) {
     this.handle = url;
     this.url = url;
     this.onTelemetry = options.onTelemetry;
+    this.suppliedFooter = Boolean(options.suppliedFooter);
     this.supportsSuffixRangeRequests = options.supportsSuffixRangeRequests ?? false;
     this.footerPrefetchBytes = options.footerPrefetchBytes ?? PARQUET_TAIL_PREFETCH_BYTES;
     if (
@@ -108,9 +120,16 @@ export class ParquetRangeFile implements ReadableFile {
     }
     // Do not add format-specific conditional headers: they can force a failing
     // CORS preflight. HttpFile validates visible response validators and preserves
-    // explicit caller headers. Hidden range metadata is handled only in Core.
+    // explicit caller headers.
     this.file = new HttpFile(url, {
       fetch: options.fetch,
+      byteLength: options.byteLength,
+      etag: options.objectVersion?.etag,
+      lastModified: options.objectVersion?.lastModified,
+      consistency:
+        this.suppliedFooter && (options.objectVersion?.etag || options.objectVersion?.lastModified)
+          ? 'strict'
+          : undefined,
       onTelemetry: (counters, error) => this.reportTelemetry(counters, error),
       fetchOptions: {headers: options.headers, signal: this.closeController.signal}
     });
@@ -146,7 +165,12 @@ export class ParquetRangeFile implements ReadableFile {
   async open(signal?: AbortSignal): Promise<this> {
     this.assertOpen();
     try {
-      if (this.supportsSuffixRangeRequests && this.footerPrefetchBytes > 0) {
+      if (this.suppliedFooter) {
+        signal?.throwIfAborted();
+        if (!this.file.getIdentitySnapshot()) {
+          await this.scheduleOpeningRange(0, 1, signal);
+        }
+      } else if (this.supportsSuffixRangeRequests && this.footerPrefetchBytes > 0) {
         const tail = await this.scheduleOpeningRange(undefined, this.footerPrefetchBytes, signal);
         this.cacheTail(tail);
         const header =
@@ -168,6 +192,8 @@ export class ParquetRangeFile implements ReadableFile {
         }
       }
       return this;
+    } catch (error) {
+      throw this.getStaleFooterError(error);
     } finally {
       this.reportTelemetry();
     }
@@ -246,6 +272,8 @@ export class ParquetRangeFile implements ReadableFile {
         fetchRange: (rangeOffset, rangeLength, cacheSignal) =>
           this.scheduledFile.read(rangeOffset, rangeLength, cacheSignal)
       });
+    } catch (error) {
+      throw this.getStaleFooterError(error);
     } finally {
       this.reportTelemetry();
     }
@@ -288,6 +316,22 @@ export class ParquetRangeFile implements ReadableFile {
         current.errorCount + current.abortCount - previous.errorCount - previous.abortCount,
       abortedRangeRequestCount: current.abortCount - previous.abortCount
     });
+  }
+
+  /** Explains identity mismatches against a supplied footer as a stale footer. */
+  private getStaleFooterError(error: unknown): unknown {
+    if (
+      this.suppliedFooter &&
+      error instanceof Error &&
+      (('code' in error && error.code === 'HTTP_FILE_IDENTITY') ||
+        ('status' in error && error.status === 416))
+    ) {
+      return new Error(
+        `Parquet object does not match the supplied footer (stale footer?): ${error.message}`,
+        {cause: error}
+      );
+    }
+    return error;
   }
 
   /** Rejects operations after close, including cache hits. */
