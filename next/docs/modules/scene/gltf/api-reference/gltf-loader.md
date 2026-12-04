@@ -255,6 +255,34 @@ Some draft SPZ2-compressed Gaussian glTF files, including the Cesium Gaussian sp
 | `gltf.decompressMeshes`    | Boolean           | `true`  | Decompress Draco and [KHR/EXT meshopt](https://loaders.gl/next/docs/modules/scene/gltf/formats/gltf.md#meshopt-compression) data.                                                 |
 | `gltf.normalize`           | Boolean or string | `true`  | Automatically attempt glTF 1 to 2 conversion. `true` / `'best-effort'` continue through reported gaps; `'strict'` rejects reported unsupported features; `false` rejects glTF 1 input. |
 
+### Sharing a request scheduler[​](#sharing-a-request-scheduler "Direct link to Sharing a request scheduler")
+
+Pass a caller-owned `RequestScheduler` to limit simultaneous external transfers across models. `core.requestScheduler` covers the glTF parser's linked resources. The initial document request made by `load()` uses the application's normal fetch configuration.
+
+```
+import {load} from '@loaders.gl/core';
+
+import {RequestScheduler} from '@loaders.gl/core/loader-utils';
+
+import {GLTFLoader} from '@loaders.gl/scene/gltf';
+
+import {GLTFSource} from '@loaders.gl/scene/gltf/bundled';
+
+
+
+const requestScheduler = new RequestScheduler({maxConcurrency: 6});
+
+const [model, source] = await Promise.all([
+
+  load(modelUrl, GLTFLoader, {core: {requestScheduler}}),
+
+  GLTFSource.open(otherModelUrl, {requestScheduler})
+
+]);
+```
+
+The source schedules its root document and subsequent cache misses. Opening a source leaves linked resources unloaded. Cached and embedded bytes consume no transfer slots. Call `source.close()` to release its cached bytes and cancel its outstanding reads.
+
 ### Smaller textures for mobile previews[​](#smaller-textures-for-mobile-previews "Direct link to Smaller textures for mobile previews")
 
 On mobile devices, an inline preview may display a model in only a few hundred pixels. Set `gltf.maxTextureDimension` to reduce GPU texture memory and upload size while using the same asset as the full-resolution viewer.
