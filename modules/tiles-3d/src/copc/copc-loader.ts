@@ -29,6 +29,7 @@ import {
   BlobFile,
   DataSource,
   HttpFile,
+  ScheduledReadableFile,
   isBrowser,
   NodeFile,
   filterColumnarRowIndices,
@@ -1928,7 +1929,7 @@ function createCOPCReadableFile(
     return new BlobFile(data);
   }
   if (isBrowser || /^https?:\/\//i.test(url)) {
-    return new HttpFile(url, {fetch: fetchFunction});
+    return new ScheduledReadableFile(new HttpFile(url, {fetch: fetchFunction}));
   }
   return new NodeFile(url, 'r');
 }

@@ -3,7 +3,7 @@
 // Copyright (c) vis.gl contributors
 
 import type {ReadableFile, Stat, HttpFileTelemetry} from '@loaders.gl/core/loader-utils';
-import {HttpFile, RangeRequestCache} from '@loaders.gl/core/loader-utils';
+import {HttpFile, RangeRequestCache, ScheduledReadableFile} from '@loaders.gl/core/loader-utils';
 import type {ParquetObjectVersion, ParquetRangeRequestOptions} from '../../parquet-source-types';
 
 type FetchLike = (url: string, options?: RequestInit) => Promise<Response>;
@@ -48,6 +48,8 @@ export class ParquetRangeFile implements ReadableFile {
   readonly url: string;
   /** Core transport, including CORS-hidden Content-Range fallback. */
   private readonly file: HttpFile;
+  /** Scheduler-backed reader used for normal range access. */
+  private readonly scheduledFile: ScheduledReadableFile;
   /** Bounded cache for repeated metadata and small reads. */
   private readonly cache: RangeRequestCache;
   /** Persistent signal aborting both discovery and reads when closed. */
@@ -70,9 +72,11 @@ export class ParquetRangeFile implements ReadableFile {
     this.file = new HttpFile(url, {
       fetch: options.fetch,
       onTelemetry: (counters, error) => this.reportTelemetry(counters, error),
-      fetchOptions: {headers: options.headers, signal: this.closeController.signal},
-      rangeScheduler: options.rangeRequests?.scheduler,
-      rangeSchedulerProps: {
+      fetchOptions: {headers: options.headers, signal: this.closeController.signal}
+    });
+    this.scheduledFile = new ScheduledReadableFile(this.file, {
+      scheduler: options.rangeRequests?.scheduler,
+      schedulerProps: {
         batchDelayMs: options.rangeRequests?.batchDelayMs ?? 0,
         maxGapBytes: options.rangeRequests?.maxGapBytes,
         rangeExpansionBytes: options.rangeRequests?.rangeExpansionBytes,
@@ -110,7 +114,7 @@ export class ParquetRangeFile implements ReadableFile {
     try {
       await this.file.open(signal);
       // Keep the format header cached for footer/schema readers as before.
-      this.cache.set(this.url, 0, await this.file.read(0, 4, signal));
+      this.cache.set(this.url, 0, await this.scheduledFile.read(0, 4, signal));
       return this;
     } finally {
       this.reportTelemetry();
@@ -141,7 +145,7 @@ export class ParquetRangeFile implements ReadableFile {
         length,
         signal,
         fetchRange: (rangeOffset, rangeLength, cacheSignal) =>
-          this.file.read(rangeOffset, rangeLength, cacheSignal)
+          this.scheduledFile.read(rangeOffset, rangeLength, cacheSignal)
       });
     } finally {
       this.reportTelemetry();
@@ -160,7 +164,7 @@ export class ParquetRangeFile implements ReadableFile {
       this.closed = true;
       this.closeController.abort();
       this.cache.clear();
-      await this.file.close();
+      await this.scheduledFile.close();
     }
   }
 
