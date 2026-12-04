@@ -2,7 +2,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) vis.gl contributors
 
-import type {RangeRequestTransportResult} from '../request-utils/range-request-scheduler';
 import type {
   HttpFileConsistency,
   HttpFileFetch,
@@ -45,7 +44,9 @@ type ParsedContentRange = {
 };
 
 /** Result of one validated HTTP range request. */
-export type HttpFileRangeResult = RangeRequestTransportResult & {
+type HttpFileRangeResult = {
+  /** Bytes returned by the validated response. */
+  arrayBuffer: ArrayBuffer;
   /** Identity observed or confirmed by the response. */
   identity: HttpFileIdentity;
 };
@@ -145,7 +146,7 @@ export class HttpFileTransport {
         createFetchOptions(this.fetchOptions, offset, length, abortContext.signal)
       );
       if (isEmptyIdentityProbeResponse(response, offset, length, expectedIdentity)) {
-        return await this.readEmptyIdentityProbe(response, requestStartTime);
+        return await this.readEmptyIdentityProbe(response);
       }
       if (response.status !== 206) {
         await cancelResponse(response);
@@ -187,10 +188,7 @@ export class HttpFileTransport {
 
       return {
         arrayBuffer,
-        identity: resolveIdentity(expectedIdentity, responseIdentity, this.identityHints),
-        status: response.status,
-        transportBytes: arrayBuffer.byteLength,
-        networkTimeMs: getTimestamp() - requestStartTime
+        identity: resolveIdentity(expectedIdentity, responseIdentity, this.identityHints)
       };
     } catch (error) {
       if (expectedIdentity === null || !isAbortError(error)) {
@@ -253,10 +251,7 @@ export class HttpFileTransport {
   }
 
   /** Validates and consumes the special empty-object identity response. */
-  private async readEmptyIdentityProbe(
-    response: Response,
-    requestStartTime: number
-  ): Promise<HttpFileRangeResult> {
+  private async readEmptyIdentityProbe(response: Response): Promise<HttpFileRangeResult> {
     const responseIdentity = getResponseIdentity(response, 0);
     const identityError = getIdentityError(
       null,
@@ -270,10 +265,7 @@ export class HttpFileTransport {
     }
     return {
       arrayBuffer: new ArrayBuffer(0),
-      identity: resolveIdentity(null, responseIdentity, this.identityHints),
-      status: response.status,
-      transportBytes: 0,
-      networkTimeMs: getTimestamp() - requestStartTime
+      identity: resolveIdentity(null, responseIdentity, this.identityHints)
     };
   }
 }

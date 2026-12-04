@@ -230,6 +230,7 @@
               "modules/core/loader-utils/api-reference/data-source-manager",
               "modules/core/loader-utils/api-reference/readable-file",
               "modules/core/loader-utils/api-reference/http-file",
+              "modules/core/loader-utils/api-reference/scheduled-readable-file",
               "modules/core/loader-utils/api-reference/request-scheduler",
               "modules/core/loader-utils/api-reference/request-cache",
               "modules/core/loader-utils/api-reference/range-request-scheduler",
