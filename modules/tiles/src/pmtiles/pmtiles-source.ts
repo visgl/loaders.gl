@@ -10,8 +10,7 @@ import type {
   GetTileParameters,
   GetTileDataParameters,
   ImageTileSource,
-  ImageType,
-  SourceRangeRequestOptions
+  ImageType
 } from '@loaders.gl/core/loader-utils';
 import {
   DataSource,
@@ -33,9 +32,6 @@ import {parsePMTilesHeader} from './lib/parse-pmtiles';
 import {BlobSource} from './lib/blob-source';
 import {RangeRequestSource} from './lib/range-request-source';
 
-/** Range request options for PMTiles URL sources. */
-export type PMTilesRangeRequestOptions = SourceRangeRequestOptions;
-
 export type PMTilesSourceLoaderOptions = DataSourceOptions &
   TileJSONLoaderOptions &
   MLTLoaderOptions &
@@ -55,7 +51,6 @@ export type PMTilesSourceLoaderOptions = DataSourceOptions &
       /** Preferred encoding for Arrow geometry output. */
       geoarrow?: {encodingPreference?: GeoArrowEncodingPreference};
     };
-    rangeRequests?: PMTilesRangeRequestOptions;
   };
 
 /** Creates a reusable PMTiles source over a URL or Blob. */
@@ -86,7 +81,7 @@ export class PMTilesTileSource
     const urlOrBlob =
       typeof data === 'string'
         ? new RangeRequestSource(resolvePath(data), {
-            scheduler: this.options.rangeRequests?.scheduler,
+            scheduler: this.options.core?.rangeRequestScheduler,
             fetch: this.fetch
           })
         : new BlobSource(data, 'pmtiles');

@@ -98,10 +98,9 @@ export default function App(props: AppProps = {}) {
     await activeSource.current?.close();
     const bbox = getViewBoundingBox(viewState);
     const source = new ParquetDatasetSource(query => catalog.getFiles(query), {
-      core: {worker: true},
+      core: {worker: true, rangeRequestScheduler: FSQ_RANGE_SCHEDULER},
       parquet: {preserveBinary: true, workerUrl: PARQUET_SOURCE_WORKER_URL},
-      parquetDataset: {fileConcurrency: 2},
-      rangeRequests: {scheduler: FSQ_RANGE_SCHEDULER}
+      parquetDataset: {fileConcurrency: 2}
     });
     activeSource.current = source;
     setLoading(true);

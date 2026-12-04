@@ -49,18 +49,24 @@ footer bytes avoid further requests, and larger footers fetch only the missing p
 The header and prefetch share the range scheduler's concurrency and byte budget with later reads.
 
 Set `parquet.footerPrefetchBytes` to change the byte budget or set it to zero to disable
-prefetch. Set `rangeRequests.supportsSuffixRanges` to request the tail first:
+prefetch. Set `core.supportsSuffixRangeRequests` to request the tail first:
 
 ```typescript
 const source = await createDataSource(url, ParquetLoader, {
-  rangeRequests: {supportsSuffixRanges: true},
+  core: {supportsSuffixRangeRequests: true},
   parquet: {footerPrefetchBytes: 32 * 1024}
 });
 ```
 
-The default for `supportsSuffixRanges` is false. Enable it only when the host accepts HTTP suffix
-ranges and exposes `Content-Range`. Cross-origin servers must also allow the `Range` preflight.
-With a zero byte budget the header opens the file even when suffix support is enabled.
+The default is `false`. Enable the option only when both conditions hold.
+
+- The server honors suffix requests such as `Range: bytes=-32768`.
+- The client can read `Content-Range` from the response. Parquet uses it to learn the file length
+  and locate the returned bytes.
+
+For cross-origin browser requests, the server must allow `Range` in the CORS preflight and expose
+`Content-Range` with `Access-Control-Expose-Headers`. With a zero prefetch budget Parquet starts
+with the header even when suffix requests are enabled.
 
 <ReferenceBoundary
   title="Parquet source details"
@@ -140,10 +146,10 @@ const batches = source.read({rowGroups: [12, 13], columns: ['geometry']});
   The canonical form is the bare struct. A copy that still ends with the 4-byte little-endian
   metadata length and the `PAR1` magic is detected and accepted. Encrypted (`PARE`) footers are not
   supported; a byte-exact plaintext footer of a modular-encrypted file is decoded as usual.
-- A trimmed footer may keep a subset of top-level fields. Preserve row-group order and include one chunk per retained schema leaf in every row group. Optional statistics may be omitted.
+- A trimmed footer for unencrypted data may keep a subset of top-level fields. Preserve row-group order and include one chunk per retained schema leaf in every row group. Optional statistics may be omitted. For encrypted columns, supply the original signed plaintext footer and enable signature verification. Column ordinals are part of the encryption authentication data.
 - **Requests.** With `footer`, `fileByteLength` and `objectVersion`, opening issues no request.
-  With only `footer` and `fileByteLength`, or `footer` alone, opening makes Core's usual one-byte
-  probe at the start of the file to pin the object's length and validators. The footer and tail
+  With only `footer` and `fileByteLength`, or `footer` alone, opening schedules a one-byte
+  probe through `core.rangeRequestScheduler` at the start of the file to pin the object's length and validators. The footer and tail
   are never read.
 - **Identity.** `fileByteLength` and `objectVersion` (`etag` and/or `lastModified`) are checked
   using Core’s identity checks. When an ETag is supplied, every data response must expose it to the
@@ -504,8 +510,8 @@ individual read.
 | `parquet.batchSize` / `read.batchSize` | `number` | one row group | Maximum rows per emitted batch. |
 | `parquet.concurrency` / `read.concurrency` | `number` | `1` | Maximum row groups decoded concurrently. |
 | `read.signal` | `AbortSignal` | `undefined` | Cancels this read and its outstanding ranges. |
-| `rangeRequests.scheduler` | `RangeRequestScheduler \| RangeRequestSchedulerProps` | per-source scheduler | Pass a shared scheduler or [configure a private one](../../../core/loader-utils/api-reference/range-request-scheduler.md). Parquet defaults to a zero-byte gap for its private scheduler. |
-| `rangeRequests.supportsSuffixRanges` | `boolean` | `false` | Enables footer-first startup when the host supports suffix ranges and exposes `Content-Range`. |
+| `core.rangeRequestScheduler` | `RangeRequestScheduler \| RangeRequestSchedulerProps` | per-source scheduler | Pass a shared scheduler or [configure a private one](../../../core/loader-utils/api-reference/range-request-scheduler.md). Parquet defaults to a zero-byte gap for its private scheduler. |
+| `core.supportsSuffixRangeRequests` | `boolean` | `false` | Enables footer-first startup when the host supports suffix ranges and exposes `Content-Range`. |
 
 ## Package-local WASM
 

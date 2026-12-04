@@ -9,6 +9,7 @@ import type {ObjectRowTable} from '@loaders.gl/core/schema';
 import {ParquetLoader, type ParquetBatch, type ParquetSourceLoaderOptions} from '@loaders.gl/tables/parquet';
 import {ParquetSource, ParquetWriter} from '@loaders.gl/tables/parquet/bundled';
 
+import {createParquetFooterSignature} from '../../src/parquet/lib/parquet-encryption';
 import {decodeFileMetadata, serializeThrift} from '../../src/parquet/parquetjs/utils/read-utils';
 import {getParquetFooterBytes, trimParquetFooter} from './test-utils/trim-parquet-footer';
 
@@ -87,11 +88,22 @@ describe('ParquetSource supplied footer', () => {
   test('probes once and pins the ETag when only fileByteLength is supplied', async () => {
     const requests: RangeRequest[] = [];
     let etag = ETAG;
-    const source = await createRemoteSource(createRangeFetch({requests, getEtag: () => etag}), {
-      footer,
-      fileByteLength: fixture.byteLength
-    });
+    const scheduledLengths: number[] = [];
+    const source = (await createDataSource(REMOTE_URL, ParquetLoader, {
+      core: {
+        fetch: createRangeFetch({requests, getEtag: () => etag}),
+        worker: false,
+        supportsSuffixRangeRequests: true,
+        rangeRequestScheduler: {
+          onEvent(event) {
+            if (event.type === 'request') scheduledLengths.push(event.length);
+          }
+        }
+      },
+      parquet: {footer, fileByteLength: fixture.byteLength}
+    })) as ParquetSource;
     await source.getMetadata();
+    expect(scheduledLengths).toEqual([1]);
     expect(requests, 'one-byte identity probe at the start of the object').toEqual([
       {start: 0, end: 0}
     ]);
@@ -345,9 +357,14 @@ describe('ParquetSource supplied footer', () => {
     const {metadata} = decodeFileMetadata(suppliedFooter);
     metadata.schema[2].name = '1';
     metadata.row_groups[0].columns[1].meta_data!.path_in_schema = ['1'];
+    const renamedBytes = serializeThrift(metadata);
+    const signature = await createParquetFooterSignature(renamedBytes, {fileUnique, keyMetadata, keyRetriever});
+    const signedFooter = new Uint8Array(renamedBytes.length + signature.length);
+    signedFooter.set(renamedBytes);
+    signedFooter.set(signature, renamedBytes.length);
     const renamed = (await createDataSource(new Blob([bytes]), ParquetLoader, {
       core: {worker: false},
-      parquet: {footer: serializeThrift(metadata), keyRetriever, verifyFooterSignature: false}
+      parquet: {footer: signedFooter, keyRetriever}
     })) as ParquetSource;
     try {
       const batches = await collect(renamed.read({columns: ['value', '1']}));
@@ -355,6 +372,16 @@ describe('ParquetSource supplied footer', () => {
       expect(getValues(batches, '1')).toEqual([7]);
     } finally {
       await renamed.close();
+    }
+
+    // Re-encoded manifests cannot use an unsigned projection of encrypted chunks.
+    const unsigned = (await createDataSource(new Blob([bytes]), ParquetLoader, {
+      core: {worker: false}, parquet: {footer: renamedBytes, keyRetriever, verifyFooterSignature: false}
+    })) as ParquetSource;
+    try {
+      await expect(unsigned.getMetadata()).rejects.toThrow(/original signed footer/);
+    } finally {
+      await unsigned.close();
     }
 
   });
@@ -384,8 +411,7 @@ async function createRemoteSource(
   parquet: ParquetSourceLoaderOptions['parquet'] = {}
 ): Promise<ParquetSource> {
   return (await createDataSource(REMOTE_URL, [ParquetLoader], {
-    core: {fetch, worker: false},
-    rangeRequests: {supportsSuffixRanges: Boolean(parquet?.footer)},
+    core: {fetch, worker: false, supportsSuffixRangeRequests: Boolean(parquet?.footer)},
     parquet
   })) as ParquetSource;
 }

@@ -23,7 +23,7 @@ const scheduler = new RangeRequestScheduler({
   }
 });
 const source = new GeoTIFFRasterSource(url, {
-  rangeRequests: {scheduler},
+  core: {rangeRequestScheduler: scheduler},
   geotiff: { rangeCacheProps: {maxEntries: 0, maxBytes: 0}}
 });
 const metadata = await source.getMetadata();

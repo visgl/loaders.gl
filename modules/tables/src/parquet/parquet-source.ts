@@ -162,7 +162,6 @@ export type {
   ParquetPredicate,
   ParquetPredicateProperty,
   ParquetPredicateValue,
-  ParquetRangeRequestOptions,
   ParquetReadOptions,
   ParquetRowGroupMetadata,
   ParquetSortingColumn,
@@ -1467,7 +1466,8 @@ export class ParquetSource
       byteLength: this.options.parquet?.fileByteLength,
       objectVersion: this.options.parquet?.objectVersion,
       suppliedFooter,
-      rangeRequests: this.options.rangeRequests,
+      supportsSuffixRangeRequests: this.options.core?.supportsSuffixRangeRequests,
+      rangeRequestScheduler: this.options.core?.rangeRequestScheduler,
       footerPrefetchBytes: this.options.parquet?.footerPrefetchBytes,
       onTelemetry: event =>
         this.recordTelemetry(

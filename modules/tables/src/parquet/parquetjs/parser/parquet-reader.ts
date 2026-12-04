@@ -459,6 +459,19 @@ export class ParquetReader {
     const decoded = decodeFileMetadata(metadataBuf);
     const {metadata} = decoded;
     this.setEncryptionContext(metadata);
+    // Encrypted modules authenticate physical column ordinals. An unsigned projection
+    // can renumber those columns even when all of its byte ranges are in bounds.
+    if (
+      this.props.footer &&
+      metadata.row_groups.some(group =>
+        group.columns.some(chunk => chunk.crypto_metadata || chunk.encrypted_column_metadata)
+      ) &&
+      (!this.props.verifyFooterSignature || !this.encryptionContext?.footerSigningKeyMetadata)
+    ) {
+      throw new Error(
+        'Encrypted columns require the original signed footer with signature verification enabled'
+      );
+    }
     if (this.props.verifyFooterSignature && this.encryptionContext?.footerSigningKeyMetadata) {
       // The compact-protocol decoder may consume bytes from the signature that
       // happen to look like valid Thrift fields. The format defines the
