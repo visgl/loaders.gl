@@ -115,19 +115,7 @@ export class ParquetRangeFile implements ReadableFile {
     // CORS preflight. HttpFile validates visible response validators and preserves
     // explicit caller headers.
     this.file = new HttpFile(url, {
-      fetch:
-        this.suppliedFooter && options.objectVersion?.lastModified && !options.objectVersion.etag
-          ? async (url, init) => {
-              const response = await options.fetch(url, init);
-              if (response.status === 206 && !response.headers.has('Content-Range')) {
-                await response.body?.cancel().catch(() => {});
-                throw new Error(
-                  'Cannot verify supplied Parquet footer: Last-Modified alone requires a visible Content-Range to check object length'
-                );
-              }
-              return response;
-            }
-          : options.fetch,
+      fetch: options.fetch,
       byteLength: options.byteLength,
       etag: options.objectVersion?.etag,
       lastModified: options.objectVersion?.lastModified,
@@ -325,9 +313,8 @@ export class ParquetRangeFile implements ReadableFile {
     if (
       this.suppliedFooter &&
       error instanceof Error &&
-      /HTTP file (length|ETag|Last-Modified value) changed|HTTP byte-range response is missing the pinned|expected 206, received 416/.test(
-        error.message
-      )
+      (('code' in error && error.code === 'HTTP_FILE_IDENTITY') ||
+        ('status' in error && error.status === 416))
     ) {
       return new Error(
         `Parquet object does not match the supplied footer (stale footer?): ${error.message}`,

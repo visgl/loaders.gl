@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright vis.gl contributors
 
-import type {LoaderContext} from '@loaders.gl/core/loader-utils';
+import {scheduleGLTFRequest, type GLTFRequestContext} from '../gltf-utils/schedule-gltf-request';
 import type {GLTFLoaderOptions} from '../../gltf-loader-types';
 import type {GLTFWithBuffers} from '../types/gltf-types';
 import type {
@@ -20,7 +20,7 @@ export const name = 'KHR_audio_emitter';
 export async function decode(
   gltfData: GLTFWithBuffers,
   options: GLTFLoaderOptions,
-  context?: LoaderContext
+  context?: GLTFRequestContext
 ): Promise<void> {
   const extension = gltfData.json.extensions?.[name] as GLTF_KHR_audio_emitter | undefined;
   const clips: GLTFAudioClip[] = (extension?.audio || []).map(audio => ({audio}));
@@ -102,7 +102,7 @@ async function loadClip(
   gltfData: GLTFWithBuffers,
   clip: GLTFAudioClip,
   options: GLTFLoaderOptions,
-  context?: LoaderContext
+  context?: GLTFRequestContext
 ): Promise<void> {
   const {audio} = clip;
   if (audio.bufferView !== undefined) {
@@ -129,9 +129,17 @@ async function loadClip(
   }
   if (!context?.fetch) throw new Error(`${name}: a loader context is required to load audio.`);
   const url = resolveUrl(audio.uri!, options, context);
-  const response = await context.fetch(url);
-  if (!response.ok) throw new Error(`${name}: failed to load audio ${url} (${response.status}).`);
-  const bytes = await response.arrayBuffer();
+  const bytes = await scheduleGLTFRequest(
+    context.requestScheduler,
+    url,
+    options.signal ?? context.signal,
+    async () => {
+      const response = await context.fetch(url);
+      if (!response.ok)
+        throw new Error(`${name}: failed to load audio ${url} (${response.status}).`);
+      return await response.arrayBuffer();
+    }
+  );
   (options.signal ?? context?.signal)?.throwIfAborted();
   clip.url = url;
   clip.data = new Uint8Array(bytes);

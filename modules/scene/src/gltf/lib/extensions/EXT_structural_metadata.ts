@@ -5,6 +5,7 @@
 // GLTF EXTENSION: EXT_structural_metadata
 // https://github.com/CesiumGS/glTF/blob/3d-tiles-next/extensions/2.0/Vendor/EXT_structural_metadata
 /* eslint-disable camelcase */
+import {scheduleGLTFRequest, type GLTFRequestContext} from '../gltf-utils/schedule-gltf-request';
 import type {BigTypedArray, TypedArray} from '@loaders.gl/core/schema';
 import type {GLTF, GLTFTextureInfoMetadata, GLTFMeshPrimitive} from '../types/gltf-json-schema';
 import type {GLTFWithBuffers} from '../types/gltf-types';
@@ -36,7 +37,6 @@ import {
   parseFixedLengthArrayNumeric,
   getPropertyDataString
 } from './utils/3d-tiles-utils';
-import type {LoaderContext} from '@loaders.gl/core/loader-utils';
 import {resolveUrl} from '../gltf-utils/resolve-url';
 
 const EXT_STRUCTURAL_METADATA_NAME = 'EXT_structural_metadata';
@@ -45,7 +45,7 @@ export const name = EXT_STRUCTURAL_METADATA_NAME;
 export async function decode(
   gltfData: GLTFWithBuffers,
   options: GLTFLoaderOptions,
-  context?: LoaderContext
+  context?: GLTFRequestContext
 ): Promise<void> {
   const iterator = new GLTFIterator(gltfData);
   const extension: GLTF_EXT_structural_metadata_GLTF | undefined = iterator.getExtension(
@@ -56,13 +56,20 @@ export async function decode(
       throw new Error('EXT_structural_metadata: a loader context is required to load schemaUri');
     }
     const schemaUrl = resolveUrl(extension.schemaUri, options, context);
-    const response = await context.fetch(schemaUrl);
-    if (!response.ok) {
-      throw new Error(
-        `EXT_structural_metadata: failed to load schemaUri ${schemaUrl} (${response.status})`
-      );
-    }
-    const schema = (await response.json()) as GLTF_EXT_structural_metadata_Schema;
+    const schema = await scheduleGLTFRequest(
+      context.requestScheduler,
+      schemaUrl,
+      options.signal ?? context.signal,
+      async () => {
+        const response = await context.fetch(schemaUrl);
+        if (!response.ok) {
+          throw new Error(
+            `EXT_structural_metadata: failed to load schemaUri ${schemaUrl} (${response.status})`
+          );
+        }
+        return (await response.json()) as GLTF_EXT_structural_metadata_Schema;
+      }
+    );
     (options.signal ?? context?.signal)?.throwIfAborted();
     extension.schema = schema;
   }

@@ -2,11 +2,15 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) vis.gl contributors
 
+import type {RequestScheduler} from '@loaders.gl/core/loader-utils';
+import {scheduleGLTFRequest} from './lib/gltf-utils/schedule-gltf-request';
 import type {GLTF, GLTFNode, GLTFScene} from './lib/types/gltf-json-schema';
 import type {GLTFExternalBuffer, GLTFExternalFile, GLTFWithBuffers} from './lib/types/gltf-types';
 
 /** Options for a persistent, CPU-only glTF source. */
 export type GLTFSourceOptions = {
+  /** Share network transfer slots with other sources and loaders. */
+  requestScheduler?: RequestScheduler;
   /** Override the platform fetch implementation. */
   fetch?: typeof fetch;
   /** Maximum number of nested node references traversed. */
@@ -26,6 +30,7 @@ export class GLTFSource {
   readonly gltf: GLTFWithBuffers;
   /** Original glTF JSON without extension decoding. */
   readonly json: GLTF;
+  private readonly requestScheduler?: RequestScheduler;
   /** Fetch implementation used for lazy requests. */
   private readonly fetcher: typeof fetch;
   /** Maximum traversal depth relative to each scene root. */
@@ -44,6 +49,7 @@ export class GLTFSource {
     this.url = url;
     this.gltf = gltf;
     this.json = gltf.json;
+    this.requestScheduler = options.requestScheduler;
     this.fetcher = options.fetch || globalThis.fetch.bind(globalThis);
     this.maxDepth = options.maxDepth ?? 256;
   }
@@ -57,12 +63,14 @@ export class GLTFSource {
       throw new Error('maxDepth must be a nonnegative safe integer');
     }
     const fetcher = options.fetch || globalThis.fetch.bind(globalThis);
-    const response = await fetcher(url);
-    if (!response.ok) {
-      throw new Error(`Failed to fetch glTF ${url}: HTTP ${response.status}`);
-    }
-    const bytes = await response.arrayBuffer();
-    url = response.url || url;
+    const bytes = await scheduleGLTFRequest(options.requestScheduler, url, undefined, async () => {
+      const response = await fetcher(url);
+      if (!response.ok) {
+        throw new Error(`Failed to fetch glTF ${url}: HTTP ${response.status}`);
+      }
+      url = response.url || url;
+      return await response.arrayBuffer();
+    });
     const baseUrl = new URL('.', url).href;
     const {parse: parseGLTF} = await import('./gltf-loader');
     const {EXTENSIONS} = await import('./lib/api/gltf-extensions');
@@ -241,15 +249,20 @@ export class GLTFSource {
     if (cached) return cached;
     const inFlight = this.pending.get(key);
     if (inFlight) return inFlight;
-    const promise = (async () => {
-      const response = await this.fetcher(key, {signal: this.controller.signal});
-      if (!response.ok)
-        throw new Error(`Failed to fetch glTF resource ${key}: HTTP ${response.status}`);
-      const data = await response.arrayBuffer();
-      this.assertOpen();
-      this.cache.set(key, data);
-      return data;
-    })();
+    const promise = scheduleGLTFRequest(
+      this.requestScheduler,
+      key,
+      this.controller.signal,
+      async () => {
+        const response = await this.fetcher(key, {signal: this.controller.signal});
+        if (!response.ok)
+          throw new Error(`Failed to fetch glTF resource ${key}: HTTP ${response.status}`);
+        const data = await response.arrayBuffer();
+        this.assertOpen();
+        this.cache.set(key, data);
+        return data;
+      }
+    );
     this.pending.set(key, promise);
     try {
       return await promise;
