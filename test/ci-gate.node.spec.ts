@@ -51,7 +51,7 @@ test('merge groups run the same workflow and required gate without PR-only guard
   expect(gate.if).toBe('always()');
   expect([...gate.needs].sort()).toEqual(
     Object.keys(jobs)
-      .filter(name => name !== 'required-ci')
+      .filter(name => name !== 'required-ci' && name !== 'coveralls')
       .sort()
   );
   const commands = gate.steps.map((step: {run?: string}) => step.run);
@@ -70,4 +70,12 @@ test('merge groups run the same workflow and required gate without PR-only guard
   expect(workflow).toMatch(
     /LOADERS_GL_TEST_BASE_REF:.*github.base_ref \|\| github.event.merge_group.base_ref/
   );
+});
+
+test('Coveralls runs after Required CI and cannot block it', () => {
+  const coveralls = jobs.coveralls;
+  expect(gate.needs).not.toContain('coveralls');
+  expect(coveralls.needs).toBe('required-ci');
+  expect(coveralls['continue-on-error']).toBe(true);
+  expect(coveralls['timeout-minutes']).toBe(3);
 });
