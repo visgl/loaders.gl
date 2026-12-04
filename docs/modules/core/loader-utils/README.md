@@ -46,6 +46,7 @@ The `@loaders.gl/core/loader-utils` contains utilities for creating loaders.
 
 - [`ReadableFile`](/docs/modules/core/loader-utils/api-reference/readable-file) provides the common random-access file contract.
 - [`ArrayBufferFile`](/docs/modules/core/loader-utils/api-reference/readable-file#adapting-an-arraybuffer) provides direct random access to in-memory data.
+- [`ScheduledReadableFile`](./api-reference/scheduled-readable-file.md) adds range coalescing and concurrency limits to a readable file.
 - [`HttpFile`](/docs/modules/core/loader-utils/api-reference/http-file) validates random-access HTTP reads and remote object identity.
 - [`RequestScheduler`](/docs/modules/core/loader-utils/api-reference/request-scheduler) limits asynchronous request concurrency.
 - [Numeric raster data](/docs/modules/core/loader-utils/api-reference/raster-data) defines region, affine, validity and CPU sampling contracts.

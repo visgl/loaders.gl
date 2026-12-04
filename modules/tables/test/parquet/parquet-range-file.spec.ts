@@ -20,9 +20,13 @@ test('Parquet reads hidden ranges with a single HEAD size probe', async () => {
   });
   await file.open();
   expect(file.size).toBe(32);
+  expect(file.bigsize).toBe(32n);
+  expect(await file.stat()).toEqual({size: 32, bigsize: 32n, isDirectory: false});
+  await expect(file.read(31, 2)).rejects.toThrow(/exceeds the object length/);
   expect(new Uint8Array(await file.read(8, 4))).toEqual(bytes.slice(8, 12));
   expect(headRequests).toBe(1);
   await file.close();
+  await expect(file.stat()).rejects.toThrow(/closed/);
 });
 
 test.each([2, 5])('Parquet hidden ranges reject an opening body of %s bytes', async length => {

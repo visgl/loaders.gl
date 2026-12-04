@@ -5,8 +5,6 @@
 import {waitForPromiseWithSignal} from '../request-utils/abort-utils';
 
 import type {ReadableFile, Stat} from './file';
-import type {RangeRequestTransportResult} from '../request-utils/range-request-scheduler';
-import {RangeRequestScheduler} from '../request-utils/range-request-scheduler';
 import type {HttpFileIdentity, HttpFileOptions, HttpFileTelemetry} from './http-file-types';
 import {HttpFileTransport} from './http-file-transport';
 
@@ -27,10 +25,6 @@ export class HttpFile implements ReadableFile {
 
   /** HTTP transport and response validator for this file. */
   private readonly transport: HttpFileTransport;
-  /** Scheduler used to coalesce compatible range reads. */
-  private readonly rangeScheduler: RangeRequestScheduler;
-  /** Unique key that prevents coalescing across transport or credential contexts. */
-  private readonly schedulerIsolationKey = {};
   /** Caller-supplied length available before identity discovery. */
   private readonly suppliedByteLength?: number;
 
@@ -46,9 +40,6 @@ export class HttpFile implements ReadableFile {
     this.handle = url;
     this.url = url;
     this.transport = new HttpFileTransport(url, options);
-    this.rangeScheduler =
-      options.rangeScheduler ||
-      new RangeRequestScheduler({batchDelayMs: 0, ...options.rangeSchedulerProps});
     this.suppliedByteLength = options.byteLength;
     this.identity = this.transport.getInitialIdentity();
   }
@@ -112,15 +103,11 @@ export class HttpFile implements ReadableFile {
     };
   }
 
-  /**
-   * Reads exactly one byte range, with optional cancellation.
-   * @param options.coalesce Set to `false` to keep this read out of the scheduler's range merging.
-   */
+  /** Reads exactly one byte range, with optional cancellation. */
   async read(
     offset: number | bigint = 0,
     length: number = 0,
-    signal?: AbortSignal,
-    options?: {coalesce?: boolean}
+    signal?: AbortSignal
   ): Promise<ArrayBuffer> {
     this.assertOpen();
     if (signal?.aborted) {
@@ -137,15 +124,8 @@ export class HttpFile implements ReadableFile {
     }
 
     try {
-      return await this.rangeScheduler.scheduleRequest({
-        sourceId: this.url,
-        isolationKey: this.schedulerIsolationKey,
-        offset: numericOffset,
-        length,
-        signal,
-        coalesce: options?.coalesce,
-        fetchRange: this.fetchScheduledRange
-      });
+      return (await this.transport.requestRange(numericOffset, length, signal, identity))
+        .arrayBuffer;
     } catch (error) {
       this.transport.trackFailure(error);
       throw error;
@@ -163,22 +143,6 @@ export class HttpFile implements ReadableFile {
     const headers = createIdentityHeaders(this.identity, numericOffset, length);
     return new Response(arrayBuffer, {status: 206, headers});
   }
-
-  /** Stable scheduler callback used by every read from this file. */
-  private readonly fetchScheduledRange = async (
-    offset: number,
-    length: number,
-    signal?: AbortSignal
-  ): Promise<RangeRequestTransportResult> => {
-    const identity = await this.getIdentity(signal);
-    const result = await this.transport.requestRange(offset, length, signal, identity);
-    return {
-      arrayBuffer: result.arrayBuffer,
-      status: result.status,
-      transportBytes: result.transportBytes,
-      networkTimeMs: result.networkTimeMs
-    };
-  };
 
   /** Returns the shared lazy identity promise, retrying after a failed probe. */
   private getIdentity(signal?: AbortSignal): Promise<HttpFileIdentity> {

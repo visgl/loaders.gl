@@ -3,7 +3,7 @@
 // Copyright (c) vis.gl contributors
 
 import type {ReadableFile, Stat, HttpFileTelemetry} from '@loaders.gl/core/loader-utils';
-import {HttpFile, RangeRequestCache} from '@loaders.gl/core/loader-utils';
+import {HttpFile, RangeRequestCache, ScheduledReadableFile} from '@loaders.gl/core/loader-utils';
 import type {ParquetObjectVersion, ParquetRangeRequestOptions} from '../../parquet-source-types';
 
 /** Length of the Parquet magic header read when a file opens. */
@@ -59,6 +59,8 @@ export class ParquetRangeFile implements ReadableFile {
   readonly url: string;
   /** Core transport, including CORS-hidden Content-Range fallback. */
   private readonly file: HttpFile;
+  /** Scheduler-backed reader used for normal range access. */
+  private readonly scheduledFile: ScheduledReadableFile;
   /** Bounded cache for repeated metadata and small reads. */
   private readonly cache: RangeRequestCache;
   /** Persistent signal aborting both discovery and reads when closed. */
@@ -81,9 +83,11 @@ export class ParquetRangeFile implements ReadableFile {
     this.file = new HttpFile(url, {
       fetch: options.fetch,
       onTelemetry: (counters, error) => this.reportTelemetry(counters, error),
-      fetchOptions: {headers: options.headers, signal: this.closeController.signal},
-      rangeScheduler: options.rangeRequests?.scheduler,
-      rangeSchedulerProps: {
+      fetchOptions: {headers: options.headers, signal: this.closeController.signal}
+    });
+    this.scheduledFile = new ScheduledReadableFile(this.file, {
+      scheduler: options.rangeRequests?.scheduler,
+      schedulerProps: {
         batchDelayMs: options.rangeRequests?.batchDelayMs ?? 0,
         maxGapBytes: options.rangeRequests?.maxGapBytes,
         rangeExpansionBytes: options.rangeRequests?.rangeExpansionBytes,
@@ -132,12 +136,10 @@ export class ParquetRangeFile implements ReadableFile {
       const tailLength =
         this.size >= 2 * PARQUET_TAIL_PREFETCH_BYTES ? PARQUET_TAIL_PREFETCH_BYTES : 0;
       const tailOffset = this.size - tailLength;
-      // The two reads start together but must not merge: with a large range expansion, the
-      // scheduler would otherwise fetch the whole object between them.
-      const exact = {coalesce: false};
+      // Opening reads use the exact transport. Data reads use the scheduled wrapper.
       const [header, tail] = await Promise.all([
-        this.file.read(0, PARQUET_HEADER_BYTES, signal, exact),
-        tailLength > 0 ? this.file.read(tailOffset, tailLength, signal, exact) : null
+        this.file.read(0, PARQUET_HEADER_BYTES, signal),
+        tailLength > 0 ? this.file.read(tailOffset, tailLength, signal) : null
       ]);
       this.cache.set(this.url, 0, header);
       if (tail) {
@@ -173,7 +175,7 @@ export class ParquetRangeFile implements ReadableFile {
         length,
         signal,
         fetchRange: (rangeOffset, rangeLength, cacheSignal) =>
-          this.file.read(rangeOffset, rangeLength, cacheSignal)
+          this.scheduledFile.read(rangeOffset, rangeLength, cacheSignal)
       });
     } finally {
       this.reportTelemetry();
@@ -192,7 +194,7 @@ export class ParquetRangeFile implements ReadableFile {
       this.closed = true;
       this.closeController.abort();
       this.cache.clear();
-      await this.file.close();
+      await this.scheduledFile.close();
     }
   }
 

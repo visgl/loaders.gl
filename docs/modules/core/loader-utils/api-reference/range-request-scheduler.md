@@ -140,11 +140,6 @@ are rejected.
 validator contexts. Conversely, pass the same stable key to state explicitly that those contexts
 are compatible.
 
-Pass `coalesce: false` to fetch exactly the requested range, never merged with another request.
-Use it for reads that start together but are far apart in the file, where gap-based merging would
-also fetch the bytes between them. `HttpFile.read(offset, length, signal, {coalesce: false})`
-passes the same option.
-
 Use `scheduleRequest` for non-HTTP transports or sources that need custom response handling.
 
 ### `flush(): void`

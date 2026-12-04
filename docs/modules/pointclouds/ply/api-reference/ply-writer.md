@@ -1,6 +1,6 @@
 ---
 title: PLYWriter
-description: Encode Mesh or Mesh Arrow table data as PLY text.
+description: Encode Mesh or Mesh Arrow table data as ASCII or binary PLY.
 hide_title: true
 page_style: designed
 ---
@@ -12,10 +12,10 @@ import {PlyDocsTabs} from '@site/src/components/docs/ply-docs-tabs';
 <DocPageHeader
   format="ply"
   eyebrow="PLY writer"
-  title="Write common mesh data into a portable text format."
-  description="`PLYWriter` accepts legacy Mesh objects and Mesh Arrow tables, normalizes their common attributes, and writes ASCII Polygon File Format output for tools and pipelines that speak PLY."
+  title="Write common mesh data into ASCII or binary PLY."
+  description="`PLYWriter` accepts legacy Mesh objects and Mesh Arrow tables, normalizes their common attributes, and writes ASCII or binary little-endian PLY output for tools and pipelines that speak PLY."
   tone="mint"
-  meta={['PLY text', 'Mesh and Arrow table', 'Vertices and faces']}
+  meta={['PLY', 'Mesh and Arrow table', 'Vertices and faces']}
   links={[
     {label: 'PLY module', to: '/docs/modules/pointclouds/ply'},
     {label: 'PLY format', to: '/docs/modules/pointclouds/ply/formats/ply'},
@@ -32,7 +32,7 @@ import {PlyDocsTabs} from '@site/src/components/docs/ply-docs-tabs';
     {label: 'Input', value: 'Mesh or Mesh Arrow table'},
     {label: 'Attributes', value: 'Position, normal, UV, color, and custom scalars'},
     {label: 'Topology', value: 'Indexed or sequential triangle faces'},
-    {label: 'Output', value: 'ASCII PLY text or encoded bytes'}
+    {label: 'Output', value: 'ASCII or binary little-endian PLY'}
   ]}
 />
 
@@ -49,27 +49,28 @@ import {PlyDocsTabs} from '@site/src/components/docs/ply-docs-tabs';
   <img src="https://img.shields.io/badge/Status-Experimental-orange.svg?style=flat-square" alt="Status: Experimental" />
 </p>
 
-The `PLYWriter` writes [Mesh](/docs/specifications/category-mesh) or [Mesh Arrow table](/docs/specifications/category-mesh#mesh-arrow-tables) data as ASCII Polygon File Format (PLY) text.
+The `PLYWriter` writes [Mesh](/docs/specifications/category-mesh) or [Mesh Arrow table](/docs/specifications/category-mesh#mesh-arrow-tables) data as ASCII or binary little-endian PLY.
 
 ## Usage
 
 ```typescript
 import {encode} from '@loaders.gl/core';
-import type {Mesh, MeshArrowTable} from '@loaders.gl/core/schema';
+import type {Table} from 'apache-arrow';
+import type {Mesh} from '@loaders.gl/core/schema';
 import {PLYWriter} from '@loaders.gl/pointclouds/ply/bundled';
 
-declare const mesh: Mesh | MeshArrowTable;
+declare const mesh: Mesh | Table;
 
-const arrayBuffer = await encode(mesh, PLYWriter);
+const arrayBuffer = await encode(mesh, PLYWriter, {ply: {format: 'binary_little_endian'}});
 const text = PLYWriter.encodeTextSync(mesh);
 ```
 
 ## Data Format
 
-`PLYWriter` accepts Mesh Arrow tables and legacy Mesh objects. Legacy Mesh input is normalized through the Mesh Arrow table conversion path before PLY text is encoded.
+`PLYWriter` accepts Mesh Arrow tables and legacy Mesh objects. Legacy Mesh input is normalized through the Mesh Arrow table conversion path before encoding.
 
 The writer requires a `POSITION` attribute. It writes `NORMAL`, `TEXCOORD_0`, and `COLOR_0` attributes when present. One-component custom attributes are written as scalar vertex properties. Indexed meshes are written as PLY faces; non-indexed triangle-list meshes are written as sequential triangle faces.
 
 ## Options
 
-`PLYWriter` does not currently define format-specific options.
+Set `ply.format` to `'ascii'` (default) or `'binary_little_endian'` for byte output. `encodeTextSync` always returns ASCII PLY.

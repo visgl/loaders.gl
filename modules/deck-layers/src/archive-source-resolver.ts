@@ -4,7 +4,7 @@
 
 import {fetchFile, parse} from '@loaders.gl/core';
 import {GZipDecompressor} from '@loaders.gl/compression/gzip';
-import {BlobFile, HttpFile, path} from '@loaders.gl/core/loader-utils';
+import {BlobFile, HttpFile, ScheduledReadableFile, path} from '@loaders.gl/core/loader-utils';
 import type {
   Loader,
   LoaderOptions,
@@ -206,7 +206,7 @@ async function openArchiveReadableFile(data: ArchiveSourceData): Promise<Readabl
   }
 
   if (/^https?:\/\//i.test(data)) {
-    return new HttpFile(data);
+    return new ScheduledReadableFile(new HttpFile(data));
   }
 
   const response = await fetchFile(data);

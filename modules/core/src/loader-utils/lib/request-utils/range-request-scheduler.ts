@@ -70,12 +70,6 @@ export type RangeRequest = {
   signal?: AbortSignal;
   /** Requests only coalesce when this key is identical. Defaults to the shared source identifier. */
   isolationKey?: unknown;
-  /**
-   * Set to `false` to fetch exactly this range, never merged with another request. Use it for
-   * reads that are far apart in the same batch, where gap-based merging would fetch the bytes
-   * between them. Defaults to `true`.
-   */
-  coalesce?: boolean;
   /** Fetches bytes for this source. */
   fetchRange: (
     offset: number,
@@ -165,8 +159,6 @@ type MergedRequest = {
   isolationKey: unknown;
   offset: number;
   endOffset: number;
-  /** False when the first request of this range must not be merged with another request. */
-  coalesce: boolean;
   fetchRange: RangeRequest['fetchRange'];
   requests: PendingRequest[];
 };
@@ -431,7 +423,6 @@ export class RangeRequestScheduler {
           isolationKey: request.isolationKey ?? request.sourceId,
           offset: request.offset,
           endOffset: requestEndOffset,
-          coalesce: request.coalesce !== false,
           fetchRange: request.fetchRange,
           requests: [request]
         });
@@ -762,9 +753,6 @@ function canMergeRequests(
   request: RangeRequest,
   props: Required<Omit<RangeRequestSchedulerProps, 'stats' | 'onEvent'>>
 ): boolean {
-  if (!mergedRequest.coalesce || request.coalesce === false) {
-    return false;
-  }
   if (mergedRequest.sourceId !== request.sourceId) {
     return false;
   }

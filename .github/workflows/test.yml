@@ -57,7 +57,7 @@ jobs:
           path: ${{ runner.temp }}/package-build
 
       - name: Restore package and worker build
-        run: tar -xf "$RUNNER_TEMP/package-build/package-build.tar"
+        run: node scripts/restore-ci-build.mjs "$RUNNER_TEMP/package-build/package-build.tar.zst"
 
       - name: Run tile-converter tests
         run: yarn test-tile-converter
@@ -178,7 +178,7 @@ jobs:
           path: ${{ runner.temp }}/package-build
 
       - name: Restore package and worker build
-        run: tar -xf "$RUNNER_TEMP/package-build/package-build.tar"
+        run: node scripts/restore-ci-build.mjs "$RUNNER_TEMP/package-build/package-build.tar.zst"
 
       - name: Run tests
         env:
@@ -249,15 +249,8 @@ jobs:
       - name: Install dependencies
         run: yarn install --immutable
 
-      - name: Download browser coverage blobs
-        uses: actions/download-artifact@v4
-        with:
-          pattern: coverage-blob-headless-*
-          path: .vitest-reports/browser
-          merge-multiple: true
-
       - name: Download all coverage blobs
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           pattern: coverage-blob-*
           path: .vitest-reports/all
@@ -267,7 +260,10 @@ jobs:
         run: yarn vitest --config vitest.config.ts --merge-reports=.vitest-reports/all --coverage --coverage.reportsDirectory=coverage
 
       - name: Merge browser coverage
-        run: yarn vitest --config vitest.config.ts --merge-reports=.vitest-reports/browser --coverage --coverage.reportsDirectory=coverage/browser
+        run: |
+          mkdir -p .vitest-reports/browser
+          ln .vitest-reports/all/blob-headless-*.json .vitest-reports/browser/
+          yarn vitest --config vitest.config.ts --merge-reports=.vitest-reports/browser --coverage --coverage.reportsDirectory=coverage/browser
 
       - name: Enforce per-package coverage ratchets
         run: yarn test-coverage-check
@@ -310,8 +306,6 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
 
       - name: Setup Node (with Corepack)
         uses: actions/setup-node@v7
@@ -342,7 +336,7 @@ jobs:
           path: ${{ runner.temp }}/package-build
 
       - name: Restore package and worker build
-        run: tar -xf "$RUNNER_TEMP/package-build/package-build.tar"
+        run: node scripts/restore-ci-build.mjs "$RUNNER_TEMP/package-build/package-build.tar.zst"
 
       - name: Run full slow suite for comparable coverage
         env:
@@ -406,7 +400,7 @@ jobs:
           path: ${{ runner.temp }}/package-build
 
       - name: Restore package and worker build
-        run: tar -xf "$RUNNER_TEMP/package-build/package-build.tar"
+        run: node scripts/restore-ci-build.mjs "$RUNNER_TEMP/package-build/package-build.tar.zst"
 
       - name: Run external smoke suite
         env:
@@ -479,15 +473,18 @@ jobs:
 
       # A tar preserves paths and permissions across jobs, including copied runtime libraries.
       - name: Archive package and worker build
+        shell: bash
         run: |
           find modules apps -mindepth 2 -maxdepth 2 -type d -name dist -print0 |
-            tar --null -T - -cf "$RUNNER_TEMP/package-build.tar"
+            tar --exclude='*.map' --null -T - -cf - |
+            zstd -T2 -6 --long=27 -o "$RUNNER_TEMP/package-build.tar.zst"
 
       - name: Upload package and worker build
         uses: actions/upload-artifact@v7
         with:
           name: package-build
-          path: ${{ runner.temp }}/package-build.tar
+          path: ${{ runner.temp }}/package-build.tar.zst
+          compression-level: 0
           retention-days: 7
           overwrite: true
           if-no-files-found: error
