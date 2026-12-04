@@ -102,6 +102,39 @@ import {ParquetLoader} from '@loaders.gl/tables/parquet/bundled';
 const source = createDataSourceSync(url, [ParquetLoader], {});
 ```
 
+## Opening with a supplied footer
+
+An application that already holds a copy of the Parquet footer, for example in a manifest written
+beside the file, can pass it with the object's length and version. The source then decodes the
+supplied footer and opens without reading the file's header, footer or tail:
+
+```ts
+const source = await createDataSource(url, ParquetLoader, {
+  parquet: {
+    footer, // serialized FileMetaData, ArrayBuffer or Uint8Array
+    fileByteLength: 497_604_312,
+    objectVersion: {etag: '"6f1c…"'}
+  }
+});
+const batches = source.read({rowGroups: [12, 13], columns: ['geometry']});
+```
+
+- **Format.** `footer` holds the Thrift-compact `FileMetaData` struct stored at the end of the file.
+  The canonical form is the bare struct. A copy that still ends with the 4-byte little-endian
+  metadata length and the `PAR1` magic is detected and accepted. Encrypted (`PARE`) footers are not
+  supported; a byte-exact plaintext footer of a modular-encrypted file is decoded as usual.
+- **Requests.** With `footer`, `fileByteLength` and `objectVersion`, opening issues no request.
+  With only `footer` and `fileByteLength`, or `footer` alone, opening makes Core's usual one-byte
+  probe at the start of the file to pin the object's length and validators. The footer and tail
+  are never read.
+- **Identity.** `fileByteLength` and `objectVersion` (`etag` and/or `lastModified`) are checked
+  against every range response, using Core's HttpFile validator checks. A mismatch fails the read
+  with `Parquet object does not match the supplied footer (stale footer?): …` instead of decoding
+  with stale offsets. Nothing reads the real footer to compare.
+- **Blob input.** A footer may be supplied for a `Blob`; `fileByteLength`, when given, must equal
+  the Blob's size.
+- `ParquetDatasetSource` does not forward these per-object options to its child sources.
+
 ## Multi-file datasets
 
 The [Overture GeoParquet browser example](/examples/geospatial/overture-parquet) demonstrates this
@@ -430,6 +463,9 @@ individual read.
 | `core.worker` | `boolean` | `true` in browsers | Runs decompression, decoding, materialization, and Arrow conversion in a worker. Unsupported runtimes fall back to the caller thread. |
 | `core.reuseWorkers` | `boolean` | `true` in browsers | Reuses selective source workers between row-group jobs. |
 | `parquet.headers` | `HeadersInit` | `undefined` | Headers forwarded to all remote Parquet requests. |
+| `parquet.footer` | `ArrayBuffer \| Uint8Array` | `undefined` | Serialized `FileMetaData` decoded instead of reading the file's footer. See [Opening with a supplied footer](#opening-with-a-supplied-footer). |
+| `parquet.fileByteLength` | `number` | `undefined` | Expected object length, checked against every response. With `footer` and `objectVersion`, opening issues no request. |
+| `parquet.objectVersion` | `ParquetObjectVersion` | `undefined` | Expected `etag` and/or `lastModified`, checked against every response. |
 | `parquet.preserveBinary` | `boolean` | `false` | Binary-value policy used by TypeScript-backed column reads. |
 | `parquet.int96AsTimestamp` | `boolean` | `false` | Decodes legacy INT96 physical values as epoch-nanosecond timestamps in the source schema and batches. |
 | `parquet.verifyPageChecksums` | `boolean` | `false` | Verifies CRC-32 page bodies when the file provides page checksums; checksum-enabled reads use the TypeScript path. |

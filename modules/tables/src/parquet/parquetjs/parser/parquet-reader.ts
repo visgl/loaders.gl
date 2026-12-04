@@ -129,6 +129,11 @@ export type ParquetReaderProps = {
   aadPrefix?: Uint8Array;
   /** Pre-resolved encryption context used by worker-local readers. */
   encryptionContext?: ParquetReaderEncryptionContext;
+  /**
+   * Caller-supplied serialized `FileMetaData` (see {@link getSuppliedParquetFooterBytes}). When
+   * present, the reader decodes it instead of reading the file header and footer.
+   */
+  footer?: Uint8Array;
 };
 
 /** Properties for initializing a ParquetRowGroupReader */
@@ -142,9 +147,12 @@ export type ParquetIterationProps = {
 };
 
 type NormalizedParquetReaderProps = Required<
-  Omit<ParquetReaderProps, 'signal' | 'keyRetriever' | 'aadPrefix' | 'encryptionContext'>
+  Omit<ParquetReaderProps, 'signal' | 'keyRetriever' | 'aadPrefix' | 'encryptionContext' | 'footer'>
 > &
-  Pick<ParquetReaderProps, 'signal' | 'keyRetriever' | 'aadPrefix' | 'encryptionContext'>;
+  Pick<
+    ParquetReaderProps,
+    'signal' | 'keyRetriever' | 'aadPrefix' | 'encryptionContext' | 'footer'
+  >;
 
 /** File-level parameters needed to authenticate modular-encrypted modules. */
 type ParquetEncryptionContext = {
@@ -182,7 +190,8 @@ export class ParquetReader {
     signal: undefined,
     keyRetriever: undefined,
     aadPrefix: undefined,
-    encryptionContext: undefined
+    encryptionContext: undefined,
+    footer: undefined
   };
 
   props: NormalizedParquetReaderProps;
@@ -394,8 +403,15 @@ export class ParquetReader {
 
   async getFileMetadata(signal?: AbortSignal): Promise<FileMetaData> {
     if (!this.metadata) {
-      await this.readHeader(signal);
-      this.metadata = this.readFooter(signal);
+      if (this.props.footer) {
+        // A supplied footer replaces both the header check and the footer read.
+        this.metadata = this.decodePlaintextFooter(
+          getSuppliedParquetFooterBytes(this.props.footer)
+        );
+      } else {
+        await this.readHeader(signal);
+        this.metadata = this.readFooter(signal);
+      }
     }
     return this.metadata;
   }
@@ -435,9 +451,11 @@ export class ParquetReader {
     }
 
     const metadataBuf = await this.readBytes(metadataOffset, metadataSize, signal);
-    // let metadata = new parquet_thrift.FileMetaData();
-    // parquet_util.decodeThrift(metadata, metadataBuf);
+    return await this.decodePlaintextFooter(metadataBuf);
+  }
 
+  /** Decodes plaintext `FileMetaData` bytes and verifies a footer signature when present. */
+  private async decodePlaintextFooter(metadataBuf: Uint8Array): Promise<FileMetaData> {
     const decoded = decodeFileMetadata(metadataBuf);
     const {metadata} = decoded;
     this.setEncryptionContext(metadata);
@@ -1420,6 +1438,33 @@ export class ParquetReader {
     const pagesBuf = await this.readBytes(dictionaryPageOffset, dictionarySize, signal);
     return await decodeDictionaryBuffer(pagesBuf, context);
   }
+}
+
+/**
+ * Returns the `FileMetaData` bytes of a caller-supplied footer.
+ *
+ * The canonical form is the bare Thrift-compact `FileMetaData` struct (plus the 28-byte signature
+ * for signed plaintext footers). A copy that also includes the 4-byte little-endian metadata length
+ * and the `PAR1` magic is accepted; the trailer is detected and stripped.
+ */
+export function getSuppliedParquetFooterBytes(footer: Uint8Array): Uint8Array {
+  const trailerLength = PARQUET_MAGIC.length + 4;
+  if (footer.byteLength >= trailerLength) {
+    const magic = decodeString(footer.subarray(footer.byteLength - PARQUET_MAGIC.length));
+    if (magic === PARQUET_MAGIC_ENCRYPTED) {
+      throw new Error(
+        'Supplied Parquet footer is an encrypted (PARE) footer, which is not supported'
+      );
+    }
+    const metadataSize = readUInt32LE(footer, footer.byteLength - trailerLength);
+    if (magic === PARQUET_MAGIC && metadataSize === footer.byteLength - trailerLength) {
+      return footer.subarray(0, metadataSize);
+    }
+  }
+  if (footer.byteLength === 0) {
+    throw new Error('Supplied Parquet footer is empty');
+  }
+  return footer;
 }
 
 /** Returns a column path available without decrypting column metadata when possible. */
