@@ -9,6 +9,9 @@ import type {ObjectRowTable} from '@loaders.gl/core/schema';
 import {ParquetLoader, type ParquetBatch, type ParquetSourceLoaderOptions} from '@loaders.gl/tables/parquet';
 import {ParquetSource, ParquetWriter} from '@loaders.gl/tables/parquet/bundled';
 
+import {decodeFileMetadata, serializeThrift} from '../../src/parquet/parquetjs/utils/read-utils';
+import {getParquetFooterBytes, trimParquetFooter} from './test-utils/trim-parquet-footer';
+
 const REMOTE_URL = 'https://example.com/data/footer.parquet';
 const ETAG = '"fixture-v1"';
 
@@ -115,6 +118,74 @@ describe('ParquetSource supplied footer', () => {
     await source.close();
   });
 
+  test('reads selected row groups through a trimmed footer without statistics', async () => {
+    const trimmedFooter = trimParquetFooter(footer, {
+      columns: ['x', 'source_id'],
+      stripStatistics: true
+    });
+    const {metadata: decodedFooter} = decodeFileMetadata(trimmedFooter);
+    expect(trimmedFooter.byteLength).toBeLessThan(footer.byteLength);
+    expect(
+      decodedFooter.row_groups.every(rowGroup =>
+        rowGroup.columns.every(columnChunk => !columnChunk.meta_data?.statistics)
+      )
+    ).toBe(true);
+
+    const reference = await createRemoteSource(createRangeFetch());
+    const readOptions = {rowGroups: [2, 0], columns: ['x', 'source_id']};
+    const expected = await collect(reference.read(readOptions));
+    await reference.close();
+
+    const requests: RangeRequest[] = [];
+    const source = await createRemoteSource(createRangeFetch({requests}), {
+      footer: trimmedFooter,
+      fileByteLength: fixture.byteLength,
+      objectVersion: {etag: ETAG}
+    });
+    const metadata = await source.getMetadata();
+    expect(requests).toEqual([]);
+    expect(metadata.schema.fields.map(field => field.name)).toEqual(['x', 'source_id']);
+    expect(metadata.rowCount).toBe(6);
+
+    const batches = await collect(source.read(readOptions));
+    expect(getValues(batches, 'x')).toEqual(getValues(expected, 'x'));
+    expect(getValues(batches, 'source_id')).toEqual(getValues(expected, 'source_id'));
+    expect(getValues(batches, 'x')).toEqual([4, 5, 0, 1]);
+
+    await expect(collect(source.read({rowGroups: [0], columns: ['y']}))).rejects.toThrow(
+      'Parquet column not found: y'
+    );
+    await source.close();
+  });
+
+  test('rejects a trimmed footer whose row groups omit a schema column', async () => {
+    const {metadata: decodedFooter} = decodeFileMetadata(
+      trimParquetFooter(footer, {columns: ['x', 'y']})
+    );
+    decodedFooter.row_groups[1].columns = decodedFooter.row_groups[1].columns.filter(
+      columnChunk => columnChunk.meta_data?.path_in_schema[0] !== 'y'
+    );
+    const source = await createRemoteSource(createRangeFetch(), {
+      footer: serializeThrift(decodedFooter),
+      fileByteLength: fixture.byteLength
+    });
+    await expect(source.getMetadata()).rejects.toThrow(
+      'Invalid supplied Parquet footer: row group 1 is missing column chunks for y'
+    );
+    await source.close();
+  });
+
+  test('rejects a response missing the supplied footer ETag', async () => {
+    const fetch = createRangeFetch();
+    const source = await createRemoteSource(async (url, options) => {
+      const response = await fetch(url, options);
+      response.headers.delete('ETag');
+      return response;
+    }, {footer, fileByteLength: fixture.byteLength, objectVersion: {etag: ETAG}});
+    await expect(collect(source.read({columns: ['x']}))).rejects.toThrow(/missing the pinned ETag/);
+    await source.close();
+  });
+
   test('decodes a supplied footer on the worker', async () => {
     if (!isBrowser) {
       return;
@@ -198,6 +269,7 @@ async function createRemoteSource(
 ): Promise<ParquetSource> {
   return (await createDataSource(REMOTE_URL, [ParquetLoader], {
     core: {fetch, worker: false},
+    rangeRequests: {supportsSuffixRanges: Boolean(parquet?.footer)},
     parquet
   })) as ParquetSource;
 }
@@ -223,12 +295,6 @@ function createRangeFetch(
       }
     });
   };
-}
-
-/** Returns the bare serialized `FileMetaData` stored before a file's trailer. */
-function getParquetFooterBytes(file: ArrayBuffer): Uint8Array {
-  const metadataSize = new DataView(file).getUint32(file.byteLength - 8, true);
-  return new Uint8Array(file.slice(file.byteLength - 8 - metadataSize, file.byteLength - 8));
 }
 
 /** Appends the 4-byte little-endian length and `PAR1` magic to a bare footer. */

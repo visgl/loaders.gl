@@ -71,6 +71,8 @@ jobs:
     container: ${{ matrix.coverage && fromJSON('{"image":"mcr.microsoft.com/playwright:v1.59.1-jammy","options":"--ipc=host"}') || '' }}
     timeout-minutes: 15
     strategy:
+      # Let healthy jobs finish so failed-only reruns can reuse their results.
+      fail-fast: false
       matrix:
         include:
           - node-version: 26
@@ -275,14 +277,6 @@ jobs:
       - name: Sanitize lcov for Coveralls
         run: node ./scripts/sanitize-lcov.mjs coverage/lcov.info
 
-      - name: Upload coverage to Coveralls
-        uses: coverallsapp/github-action@648a8eb78e6d50909eff900e4ec85cab4524a45b # v2.3.6
-        with:
-          github-token: ${{ secrets.GITHUB_TOKEN }}
-          file: coverage/lcov.info
-          format: lcov
-          fail-on-error: false
-
       - name: Upload merged coverage
         if: always() && steps.upstream.outcome == 'success'
         uses: actions/upload-artifact@v7
@@ -293,6 +287,32 @@ jobs:
             test-results/coverage-check.json
             test-results/coverage-summary.md
           if-no-files-found: warn
+
+  coveralls:
+    name: Report coverage to Coveralls
+    needs: required-ci
+    if: ${{ !cancelled() && needs.required-ci.result == 'success' }}
+    runs-on: ubuntu-22.04
+    # External reporting must not hold the required coverage gate open.
+    continue-on-error: true
+    timeout-minutes: 3
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Download merged coverage
+        uses: actions/download-artifact@v8
+        with:
+          name: merged-coverage
+          path: ${{ runner.temp }}/merged-coverage
+
+      - name: Upload coverage to Coveralls
+        uses: coverallsapp/github-action@648a8eb78e6d50909eff900e4ec85cab4524a45b # v2.3.6
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          file: ${{ runner.temp }}/merged-coverage/coverage/lcov.info
+          format: lcov
+          fail-on-error: false
 
   slow-tests:
     name: Affected hermetic slow tests

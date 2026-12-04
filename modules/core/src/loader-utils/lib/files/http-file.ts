@@ -16,7 +16,11 @@ export type {
   HttpFileTelemetry
 } from './http-file-types';
 
-/** A reusable, validator-aware, byte-range-addressable HTTP file. */
+/**
+ * A reusable, validator-aware, byte-range-addressable HTTP file.
+ * Pins the object identity (total byte length and any available ETag or Last-Modified
+ * validators) and checks later range responses against it to detect object changes.
+ */
 export class HttpFile implements ReadableFile {
   /** URL used as the ReadableFile handle. */
   readonly handle: string;
@@ -32,6 +36,8 @@ export class HttpFile implements ReadableFile {
   private identity: HttpFileIdentity | null;
   /** Shared opening probe, while identity discovery is in progress. */
   private openPromise: Promise<HttpFileIdentity> | null = null;
+  /** Caller signal for a pending discovery that is also a data read. */
+  private openingReadSignal?: AbortSignal;
   /** Whether the file has stopped accepting operations. */
   private closed = false;
 
@@ -116,8 +122,12 @@ export class HttpFile implements ReadableFile {
       throw error;
     }
 
-    const identity = await this.getIdentity(signal);
     const numericOffset = normalizeOffset(offset);
+    if (!this.identity && !this.openPromise && length > 0) {
+      validateRange(numericOffset, length, this.suppliedByteLength ?? Number.MAX_SAFE_INTEGER);
+      return this.readOpeningRange(numericOffset, length, signal);
+    }
+    const identity = await this.getIdentity(signal);
     validateRange(numericOffset, length, identity.byteLength);
     if (length === 0) {
       return new ArrayBuffer(0);
@@ -130,6 +140,41 @@ export class HttpFile implements ReadableFile {
       this.transport.trackFailure(error);
       throw error;
     }
+  }
+
+  /** Reads up to length bytes from the end of the object, pinning identity if needed. */
+  async readSuffix(length: number, signal?: AbortSignal): Promise<ArrayBuffer> {
+    this.assertOpen();
+    signal?.throwIfAborted();
+    validateRange(0, length, Number.MAX_SAFE_INTEGER);
+    if (length === 0) return new ArrayBuffer(0);
+    if (!this.identity && !this.openPromise) {
+      return this.readOpeningRange(undefined, length, signal);
+    }
+    const identity = await this.getIdentity(signal);
+    const count = Math.min(length, identity.byteLength);
+    return this.read(identity.byteLength - count, count, signal);
+  }
+
+  /** Learns identity from the first requested range and shares discovery with other readers. */
+  private async readOpeningRange(
+    offset: number | undefined,
+    length: number,
+    signal?: AbortSignal
+  ): Promise<ArrayBuffer> {
+    const response = this.transport.requestRange(offset, length, signal, null);
+    this.setOpeningPromise(
+      response.then(result => {
+        this.identity = result.identity;
+        return result.identity;
+      }),
+      signal
+    );
+    const {arrayBuffer, identity} = await response;
+    if (offset !== undefined) {
+      validateRange(offset, length, identity.byteLength);
+    }
+    return arrayBuffer;
   }
 
   /** Reads a range and returns a Response for legacy ReadableFile consumers. */
@@ -152,19 +197,31 @@ export class HttpFile implements ReadableFile {
     if (!this.openPromise) {
       // The shared probe must not be owned by the first caller's cancellation signal.
       // Each caller can independently stop waiting while the probe populates the cache.
-      const nextOpenPromise = this.probeIdentity();
-      const cachedOpenPromise = nextOpenPromise.catch(error => {
-        if (this.openPromise === cachedOpenPromise) {
-          this.openPromise = null;
-        }
-        throw error;
-      });
-      this.openPromise = cachedOpenPromise;
+      this.setOpeningPromise(this.probeIdentity());
     }
-    return waitForPromiseWithSignal(this.openPromise, signal).catch(error => {
+    const openingReadSignal = this.openingReadSignal;
+    return waitForPromiseWithSignal(this.openPromise!, signal).catch(error => {
+      if (openingReadSignal?.aborted && !signal?.aborted) {
+        this.assertOpen();
+        return this.getIdentity(signal);
+      }
       this.transport.trackFailure(error);
       throw error;
     });
+  }
+
+  /** Shares pending discovery without leaving an unobserved failure. */
+  private setOpeningPromise(promise: Promise<HttpFileIdentity>, readSignal?: AbortSignal): void {
+    const shared = promise.catch(error => {
+      if (this.openPromise === shared) {
+        this.openPromise = null;
+        this.openingReadSignal = undefined;
+      }
+      throw error;
+    });
+    this.openPromise = shared;
+    this.openingReadSignal = readSignal;
+    void shared.catch(() => {});
   }
 
   /** Uses a one-byte GET range to discover object length and validators. */

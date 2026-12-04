@@ -257,11 +257,6 @@ const PARQUET_SOURCE_DEFAULT_OPTIONS = {
     verifyFooterSignature: true,
     onTelemetry: undefined!,
     workerUrl: undefined!
-  },
-  rangeRequests: {
-    batchDelayMs: 0,
-    maxGapBytes: 0,
-    rangeExpansionBytes: 0
   }
 };
 
@@ -1438,6 +1433,7 @@ export class ParquetSource
         ? await getSuppliedFileMetadata(reader)
         : await reader.getFileMetadata();
       const parquetSchema = await reader.getSchema();
+      if (footer) validateSuppliedFooter(fileMetadata, parquetSchema, file.size);
       const schema = deepFreeze(await getSchemaFromParquetReader(reader));
       const metadata = createParquetSourceMetadata(
         this.data,
@@ -1472,6 +1468,7 @@ export class ParquetSource
       objectVersion: this.options.parquet?.objectVersion,
       suppliedFooter,
       rangeRequests: this.options.rangeRequests,
+      footerPrefetchBytes: this.options.parquet?.footerPrefetchBytes,
       onTelemetry: event =>
         this.recordTelemetry(
           event.type,
@@ -1565,6 +1562,54 @@ function validateSuppliedFileByteLength(file: ReadableFile, fileByteLength?: num
     throw new Error(
       `Parquet object does not match the supplied footer (stale footer?): length ${file.size} differs from fileByteLength ${fileByteLength}`
     );
+  }
+}
+
+/**
+ * Checks that a supplied, possibly trimmed footer is self-consistent: every row group describes
+ * exactly the schema's leaf columns, and every column chunk lies inside the object. This catches
+ * trimming mistakes before they could silently drop a column, without reading the real footer.
+ */
+function validateSuppliedFooter(
+  fileMetadata: FileMetaData,
+  parquetSchema: ParquetSchema,
+  fileByteLength: number
+): void {
+  const leafPaths = parquetSchema.fieldList
+    .filter(field => !field.isNested)
+    .map(field => field.path.join('\u0000'));
+  const expectedPaths = new Set(leafPaths);
+  for (const [rowGroupIndex, rowGroup] of fileMetadata.row_groups.entries()) {
+    const chunkPaths = new Set<string>();
+    for (const columnChunk of rowGroup.columns) {
+      const path =
+        columnChunk.meta_data?.path_in_schema ??
+        columnChunk.crypto_metadata?.ENCRYPTION_WITH_COLUMN_KEY?.path_in_schema;
+      const key = path?.join('\u0000');
+      if (key === undefined || !expectedPaths.has(key) || chunkPaths.has(key)) {
+        throw new Error(
+          `Invalid supplied Parquet footer: row group ${rowGroupIndex} has a column chunk (${path?.join('.') ?? 'unknown'}) the footer schema does not describe exactly once`
+        );
+      }
+      chunkPaths.add(key);
+      const columnMetadata = columnChunk.meta_data;
+      if (columnMetadata && !columnChunk.file_path) {
+        const {offset, length} = getColumnChunkRange(columnChunk);
+        if (offset + length > fileByteLength) {
+          throw new Error(
+            `Invalid supplied Parquet footer: row group ${rowGroupIndex} column ${columnMetadata.path_in_schema.join('.')} extends beyond the ${fileByteLength}-byte object`
+          );
+        }
+      }
+    }
+    if (chunkPaths.size !== expectedPaths.size) {
+      const missing = leafPaths
+        .filter(key => !chunkPaths.has(key))
+        .map(key => key.split('\u0000').join('.'));
+      throw new Error(
+        `Invalid supplied Parquet footer: row group ${rowGroupIndex} is missing column chunks for ${missing.join(', ')}`
+      );
+    }
   }
 }
 

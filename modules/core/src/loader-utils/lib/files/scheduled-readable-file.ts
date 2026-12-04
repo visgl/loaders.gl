@@ -4,17 +4,15 @@
 
 import {
   RangeRequestScheduler,
-  type RangeRequestSchedulerProps
+  type RangeRequestSchedulerOptions
 } from '../request-utils/range-request-scheduler';
 import {waitForPromiseWithSignal} from '../request-utils/abort-utils';
 import type {ReadableFile, Stat} from './file';
 
 /** Options for scheduling reads against one underlying file. */
 export type ScheduledReadableFileOptions = {
-  /** Shared scheduler. Closing the wrapper does not finalize it. */
-  scheduler?: RangeRequestScheduler;
-  /** Options for a private scheduler when no shared scheduler is supplied. */
-  schedulerProps?: RangeRequestSchedulerProps;
+  /** Shared scheduler or props for a private scheduler. */
+  scheduler?: RangeRequestSchedulerOptions;
 };
 
 /** Adds range coalescing and concurrency limits to a random-access file. Owns the file. */
@@ -33,12 +31,7 @@ export class ScheduledReadableFile implements ReadableFile {
   /** Wraps a file and creates a private scheduler unless a shared one is supplied. */
   constructor(file: ReadableFile, options: ScheduledReadableFileOptions = {}) {
     this.file = file;
-    this.scheduler =
-      options.scheduler ??
-      new RangeRequestScheduler({
-        batchDelayMs: 0,
-        ...options.schedulerProps
-      });
+    this.scheduler = RangeRequestScheduler.from(options.scheduler);
   }
 
   /** Underlying file handle. */

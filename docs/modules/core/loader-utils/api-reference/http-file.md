@@ -40,8 +40,9 @@ import {DocOrientation, ReferenceBoundary} from '@site/src/components/docs/desig
 </p>
 
 `HttpFile` provides validated random access to a remote object in browsers and Node.js. It sends
-exact HTTP range requests, pins the object's length and available validators, and rejects responses
-that no longer describe the same object.
+exact HTTP range requests and pins the object identity (its total byte length and any available
+`ETag` or `Last-Modified` validators). Later reads compare their response metadata with those pinned
+values to detect changes to the object.
 
 <ReferenceBoundary
   title="Remote file and consistency details"
@@ -110,8 +111,10 @@ const file = await HttpFile.open(url, {
 ### `new HttpFile(url, options?)`
 
 Creates a lazy file. The first call to `open()`, `stat()`, or `read()` discovers and pins the
-identity. Concurrent callers share one discovery request, while each caller can independently
-cancel its own wait.
+object identity (total byte length and available HTTP validators). A first nonempty read learns
+those values from its own range response. Concurrent callers
+can wait for that discovery. Canceling the first read cancels its download. Other callers
+that are still waiting can discover the file length and validators with a shared one-byte probe.
 
 Prefer the static `HttpFile.open()` form when code needs to use `size` synchronously.
 
@@ -185,6 +188,12 @@ Each non-empty response is accepted only when all of the following are true:
 
 Returns the pinned `size`, `bigsize`, and `isDirectory: false`. It discovers identity first when the
 file is lazy.
+
+### `readSuffix(length, signal?): Promise<ArrayBuffer>`
+
+Reads up to `length` bytes ending at the last byte. For a lazy file, this sends a suffix range
+and requires a visible `Content-Range` response header to pin the identity. Once the size is
+known, it uses an ordinary exact range. Cross-origin suffix requests can require a CORS preflight.
 
 ### `getIdentitySnapshot(): HttpFileIdentity | null`
 

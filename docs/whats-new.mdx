@@ -30,6 +30,8 @@ for stable v4 migrations.
   row selection across Parquet, Arrow, and lakehouse formats. [Core queries](./modules/core/query/README.md)
   push supported filters and projections to the source. [SQL](./modules/sql/README.md)
   provides an opt-in DuckDB integration.
+  A remote `ParquetSource` discovers object identity with the four-byte header and can prefetch
+  a configurable footer range. Sources on compatible hosts can opt into suffix ranges.
 - **Parquet footers from a manifest.** [ParquetSource](./modules/tables/parquet/api-reference/parquet-source.md#opening-with-a-supplied-footer) accepts a serialized footer with the file length and version, opens without reading the file's footer or tail, and rejects a stale footer.
 - **Raster and scientific data.** [Raster](./modules/raster/README.md) supports range reads
   and terrain meshes. [Scientific](./modules/scientific/README.md) groups multidimensional
