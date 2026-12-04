@@ -302,7 +302,9 @@ the asset's provenance. Inject an SPZ loader in the normal loader list to decode
 
 ### Sharing a request scheduler
 
-Pass a caller-owned `RequestScheduler` to limit simultaneous external transfers across models.
+Pass a caller-owned `RequestScheduler` or `RangeRequestScheduler` to limit simultaneous external
+transfers across models. If the same range scheduler also serves a source such as Parquet, glTF
+transfers share its concurrency limit with those merged range reads.
 `core.requestScheduler` covers the glTF parser's linked resources. The initial document request made
 by `load()` uses the application's normal fetch configuration.
 

@@ -3,7 +3,7 @@
 // Copyright (c) vis.gl contributors
 
 import {load} from '@loaders.gl/core';
-import {RequestScheduler} from '@loaders.gl/core/loader-utils';
+import {RangeRequestScheduler, RequestScheduler} from '@loaders.gl/core/loader-utils';
 import {GLTFLoader} from '@loaders.gl/scene/gltf';
 import {expect, test, vi} from 'vitest';
 import {GLTFSource} from '@loaders.gl/scene/gltf/bundled';
@@ -43,45 +43,53 @@ test('GLTFSource#lazy resource fetching and cache', async () => {
   expect(() => source.getScene()).toThrow(/closed/);
 });
 
-test('a source and parser share a slot until the response body has finished', async () => {
-  const scheduler = new RequestScheduler({maxConcurrency: 1});
-  const manifest = {asset: {version: '2.0'}, buffers: [{uri: 'mesh.bin', byteLength: 1}]};
-  let body!: ReadableStreamDefaultController<Uint8Array>;
-  const source = await GLTFSource.open('https://example.com/source.gltf', {
-    requestScheduler: scheduler,
-    fetch: async input =>
-      String(input).endsWith('.gltf')
-        ? new Response(JSON.stringify(manifest))
-        : new Response(
-            new ReadableStream<Uint8Array>({
-              start(controller) {
-                body = controller;
-              }
-            })
-          )
-  });
-  const fetch = vi.fn(async (url: string) =>
-    url.endsWith('.gltf') ? new Response(JSON.stringify(manifest)) : new Response(new Uint8Array(1))
-  );
-  try {
-    const first = source.resolveBuffer(0);
-    await vi.waitFor(() => expect(body).toBeDefined());
-    const queued = vi.spyOn(scheduler, 'scheduleTask');
-    const second = load('https://example.com/second.gltf', GLTFLoader, {
-      core: {fetch, requestScheduler: scheduler}
+test.each([
+  {name: 'RequestScheduler', SchedulerClass: RequestScheduler},
+  {name: 'RangeRequestScheduler', SchedulerClass: RangeRequestScheduler}
+])(
+  'a source and parser share a $name slot until the response body has finished',
+  async ({SchedulerClass}) => {
+    const scheduler = new SchedulerClass({maxConcurrency: 1});
+    const manifest = {asset: {version: '2.0'}, buffers: [{uri: 'mesh.bin', byteLength: 1}]};
+    let body!: ReadableStreamDefaultController<Uint8Array>;
+    const source = await GLTFSource.open('https://example.com/source.gltf', {
+      requestScheduler: scheduler,
+      fetch: async input =>
+        String(input).endsWith('.gltf')
+          ? new Response(JSON.stringify(manifest))
+          : new Response(
+              new ReadableStream<Uint8Array>({
+                start(controller) {
+                  body = controller;
+                }
+              })
+            )
     });
-    await vi.waitFor(() => expect(queued).toHaveBeenCalled());
-    expect(fetch).toHaveBeenCalledTimes(1);
-    body.enqueue(new Uint8Array(1));
-    body.close();
-    await Promise.all([first, second]);
-    expect(fetch).toHaveBeenCalledTimes(2);
-    expect(await source.resolveBuffer(0)).toBe(await first);
-    expect(queued).toHaveBeenCalledTimes(1);
-  } finally {
-    source.close();
+    const fetch = vi.fn(async (url: string) =>
+      url.endsWith('.gltf')
+        ? new Response(JSON.stringify(manifest))
+        : new Response(new Uint8Array(1))
+    );
+    try {
+      const first = source.resolveBuffer(0);
+      await vi.waitFor(() => expect(body).toBeDefined());
+      const queued = vi.spyOn(scheduler, 'scheduleTask');
+      const second = load('https://example.com/second.gltf', GLTFLoader, {
+        core: {fetch, requestScheduler: scheduler}
+      });
+      await vi.waitFor(() => expect(queued).toHaveBeenCalled());
+      expect(fetch).toHaveBeenCalledTimes(1);
+      body.enqueue(new Uint8Array(1));
+      body.close();
+      await Promise.all([first, second]);
+      expect(fetch).toHaveBeenCalledTimes(2);
+      expect(await source.resolveBuffer(0)).toBe(await first);
+      expect(queued).toHaveBeenCalledTimes(1);
+    } finally {
+      source.close();
+    }
   }
-});
+);
 
 test('closing a source cancels a queued transfer without fetching', async () => {
   const scheduler = new RequestScheduler({maxConcurrency: 1});
@@ -315,3 +323,51 @@ test('GLTFSource resolves only requested URI and buffer-view images alongside ge
     source.close();
   }
 });
+
+test.each(['root', 'lazy buffer', 'parser buffer'] as const)(
+  'finalizing the shared scheduler cancels a glTF %s body',
+  async kind => {
+    const scheduler = new RangeRequestScheduler({maxConcurrency: 1});
+    const url = 'https://example.com/model.gltf';
+    let body: ReadableStreamDefaultController<Uint8Array> | undefined;
+    let bodySignal: AbortSignal | null | undefined;
+    const fetcher: typeof fetch = async (input, init) => {
+      if (kind !== 'root' && String(input).endsWith('.gltf')) {
+        return new Response(JSON.stringify(model));
+      }
+      bodySignal = init?.signal;
+      return new Response(
+        new ReadableStream<Uint8Array>({
+          start(controller) {
+            body = controller;
+            bodySignal?.addEventListener('abort', () => controller.error(bodySignal?.reason), {
+              once: true
+            });
+          }
+        })
+      );
+    };
+    const options = {fetch: fetcher, requestScheduler: scheduler};
+    const source = kind === 'lazy buffer' ? await GLTFSource.open(url, options) : undefined;
+    const pending =
+      kind === 'parser buffer'
+        ? load(url, GLTFLoader, {core: options})
+        : source
+          ? source.resolveBuffer(0)
+          : GLTFSource.open(url, options);
+    const result = pending.catch((error: unknown) => error);
+    try {
+      await vi.waitFor(() => expect(body).toBeDefined());
+      expect(scheduler.activeRequestCount).toBe(1);
+      scheduler.finalize();
+      expect(bodySignal?.aborted).toBe(true);
+      expect(await result).toMatchObject({name: 'AbortError'});
+      expect(scheduler.activeRequestCount).toBe(0);
+    } finally {
+      if (!bodySignal?.aborted) body?.close();
+      scheduler.finalize();
+      source?.close();
+      await result;
+    }
+  }
+);

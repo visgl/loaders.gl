@@ -62,6 +62,7 @@ Options interpreted by the core API and shared across loaders live under `option
 
 | Option                               | Type                   | Default    | Description                                                                                                                                                                                                       |
 | ------------------------------------ | ---------------------- | ---------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `options.core.requestScheduler` | `Scheduler` | - | Shares request slots for supported loaders. Accepts a general or range scheduler. |
 | `options.core.rangeRequestScheduler` | `RangeRequestScheduler \| RangeRequestSchedulerProps` | - | Shares a byte-range scheduler across sources or configures a private scheduler for a range-based source. |
 | `options.core.supportsSuffixRangeRequests` | `boolean` | `false` | Opts into suffix reads for sources that support them. The server must honor suffix ranges and the client must be able to read `Content-Range`. |
 | `options.core.fetch`                 | `object` or `function` | -          | Specifies either a `RequestInit` object containing options to pass to `fetchFile`, or a function that is called in place of `fetchFile` to fetch data in any subloaders.                                          |
