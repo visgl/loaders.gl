@@ -1433,7 +1433,7 @@ export class ParquetSource
         ? await getSuppliedFileMetadata(reader)
         : await reader.getFileMetadata();
       const parquetSchema = await reader.getSchema();
-      if (footer) validateSuppliedFooter(fileMetadata, parquetSchema, file.size);
+      if (footer) validateSuppliedFooter(fileMetadata, file.size);
       const schema = deepFreeze(await getSchemaFromParquetReader(reader));
       const metadata = createParquetSourceMetadata(
         this.data,
@@ -1570,14 +1570,8 @@ function validateSuppliedFileByteLength(file: ReadableFile, fileByteLength?: num
  * exactly the schema's leaf columns, and every column chunk lies inside the object. This catches
  * trimming mistakes before they could silently drop a column, without reading the real footer.
  */
-function validateSuppliedFooter(
-  fileMetadata: FileMetaData,
-  parquetSchema: ParquetSchema,
-  fileByteLength: number
-): void {
-  const leafPaths = parquetSchema.fieldList
-    .filter(field => !field.isNested)
-    .map(field => field.path.join('\u0000'));
+function validateSuppliedFooter(fileMetadata: FileMetaData, fileByteLength: number): void {
+  const leafPaths = getFooterLeafPaths(fileMetadata.schema);
   const expectedPaths = new Set(leafPaths);
   for (const [rowGroupIndex, rowGroup] of fileMetadata.row_groups.entries()) {
     const chunkPaths = new Set<string>();
@@ -1588,7 +1582,7 @@ function validateSuppliedFooter(
       // Footer-key encryption hides the path until the chunk metadata is decrypted.
       // Its position in the original row group still identifies the schema leaf.
       const key =
-        path?.join('\u0000') ??
+        (path && JSON.stringify(path)) ??
         (columnChunk.encrypted_column_metadata &&
         columnChunk.crypto_metadata?.ENCRYPTION_WITH_FOOTER_KEY
           ? leafPaths[columnOrdinal]
@@ -1612,12 +1606,33 @@ function validateSuppliedFooter(
     if (chunkPaths.size !== expectedPaths.size) {
       const missing = leafPaths
         .filter(key => !chunkPaths.has(key))
-        .map(key => key.split('\u0000').join('.'));
+        .map(key => (JSON.parse(key) as string[]).join('.'));
       throw new Error(
         `Invalid supplied Parquet footer: row group ${rowGroupIndex} is missing column chunks for ${missing.join(', ')}`
       );
     }
   }
+}
+
+/** Reads leaf paths in physical column order from the depth-first Thrift schema. */
+function getFooterLeafPaths(schema: FileMetaData['schema']): string[] {
+  const leafPaths: string[] = [];
+  let nextIndex = 1;
+
+  /** Visits the next serialized child and its descendants. */
+  function visitChild(parentPath: string[]): void {
+    const field = schema[nextIndex++];
+    if (!field) throw new Error('Invalid supplied Parquet footer: incomplete schema');
+    const path = [...parentPath, field.name];
+    if (field.type !== undefined) {
+      leafPaths.push(JSON.stringify(path));
+      return;
+    }
+    for (let index = 0; index < (field.num_children ?? 0); index++) visitChild(path);
+  }
+
+  for (let index = 0; index < (schema[0].num_children ?? 0); index++) visitChild([]);
+  return leafPaths;
 }
 
 /** Normalizes a decoded Parquet footer into source metadata. */

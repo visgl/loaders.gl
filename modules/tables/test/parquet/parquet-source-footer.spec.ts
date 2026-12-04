@@ -263,8 +263,11 @@ describe('ParquetSource supplied footer', () => {
     const keyRetriever = () => key;
     const bytes = await encode({
       shape: 'object-row-table',
-      schema: {fields: [{name: 'value', type: 'int32', nullable: false}], metadata: {}},
-      data: [{value: 42}]
+      schema: {fields: [
+        {name: 'value', type: 'int32', nullable: false},
+        {name: 'label', type: 'int32', nullable: false}
+      ], metadata: {}},
+      data: [{value: 42, label: 7}]
     } satisfies ObjectRowTable, ParquetWriter, {
       core: {worker: false},
       parquet: {
@@ -284,6 +287,22 @@ describe('ParquetSource supplied footer', () => {
     } finally {
       await source.close();
     }
+    // Keep the physical order [value, 1], which differs from JavaScript object key order.
+    const {metadata} = decodeFileMetadata(suppliedFooter);
+    metadata.schema[2].name = '1';
+    metadata.row_groups[0].columns[1].meta_data!.path_in_schema = ['1'];
+    const renamed = (await createDataSource(new Blob([bytes]), ParquetLoader, {
+      core: {worker: false},
+      parquet: {footer: serializeThrift(metadata), keyRetriever, verifyFooterSignature: false}
+    })) as ParquetSource;
+    try {
+      const batches = await collect(renamed.read({columns: ['value', '1']}));
+      expect(getValues(batches, 'value')).toEqual([42]);
+      expect(getValues(batches, '1')).toEqual([7]);
+    } finally {
+      await renamed.close();
+    }
+
   });
 
   test('rejects malformed and encrypted footers', async () => {
