@@ -472,6 +472,10 @@ export type ParquetSourceBatch = ParquetBatch;
 
 /** Range transport options for `ParquetSourceLoader`. */
 export type ParquetRangeRequestOptions = RangeRequestSchedulerProps & {
+  /** Allow suffix requests for opening remote Parquet files. Defaults to false. */
+  supportsSuffixRanges?: boolean;
+  /** Tail bytes to prefetch when opening a remote file. Defaults to 32 KiB. Zero disables prefetch. */
+  footerPrefetchBytes?: number;
   /** Reusable scheduler shared with other range-addressable sources. */
   scheduler?: RangeRequestScheduler;
 };

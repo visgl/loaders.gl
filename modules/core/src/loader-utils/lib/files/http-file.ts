@@ -116,8 +116,12 @@ export class HttpFile implements ReadableFile {
       throw error;
     }
 
-    const identity = await this.getIdentity(signal);
     const numericOffset = normalizeOffset(offset);
+    if (!this.identity && !this.openPromise && length > 0) {
+      validateRange(numericOffset, length, this.suppliedByteLength ?? Number.MAX_SAFE_INTEGER);
+      return this.readOpeningRange(numericOffset, length, signal);
+    }
+    const identity = await this.getIdentity(signal);
     validateRange(numericOffset, length, identity.byteLength);
     if (length === 0) {
       return new ArrayBuffer(0);
@@ -126,6 +130,41 @@ export class HttpFile implements ReadableFile {
     try {
       return (await this.transport.requestRange(numericOffset, length, signal, identity))
         .arrayBuffer;
+    } catch (error) {
+      this.transport.trackFailure(error);
+      throw error;
+    }
+  }
+
+  /** Reads up to length bytes from the end of the object, pinning identity if needed. */
+  async readSuffix(length: number, signal?: AbortSignal): Promise<ArrayBuffer> {
+    this.assertOpen();
+    signal?.throwIfAborted();
+    validateRange(0, length, Number.MAX_SAFE_INTEGER);
+    if (length === 0) return new ArrayBuffer(0);
+    if (!this.identity && !this.openPromise) {
+      return this.readOpeningRange(undefined, length, signal);
+    }
+    const identity = await this.getIdentity(signal);
+    const count = Math.min(length, identity.byteLength);
+    return this.read(identity.byteLength - count, count, signal);
+  }
+
+  /** Learns identity from the first requested range and shares discovery with other readers. */
+  private async readOpeningRange(
+    offset: number | undefined,
+    length: number,
+    signal?: AbortSignal
+  ): Promise<ArrayBuffer> {
+    const response = this.transport.requestRange(offset, length, undefined, null);
+    this.setOpeningPromise(
+      response.then(result => {
+        this.identity = result.identity;
+        return result.identity;
+      })
+    );
+    try {
+      return (await waitForPromiseWithSignal(response, signal)).arrayBuffer;
     } catch (error) {
       this.transport.trackFailure(error);
       throw error;
@@ -152,19 +191,22 @@ export class HttpFile implements ReadableFile {
     if (!this.openPromise) {
       // The shared probe must not be owned by the first caller's cancellation signal.
       // Each caller can independently stop waiting while the probe populates the cache.
-      const nextOpenPromise = this.probeIdentity();
-      const cachedOpenPromise = nextOpenPromise.catch(error => {
-        if (this.openPromise === cachedOpenPromise) {
-          this.openPromise = null;
-        }
-        throw error;
-      });
-      this.openPromise = cachedOpenPromise;
+      this.setOpeningPromise(this.probeIdentity());
     }
-    return waitForPromiseWithSignal(this.openPromise, signal).catch(error => {
+    return waitForPromiseWithSignal(this.openPromise!, signal).catch(error => {
       this.transport.trackFailure(error);
       throw error;
     });
+  }
+
+  /** Shares pending discovery without leaving an unobserved failure. */
+  private setOpeningPromise(promise: Promise<HttpFileIdentity>): void {
+    const shared = promise.catch(error => {
+      if (this.openPromise === shared) this.openPromise = null;
+      throw error;
+    });
+    this.openPromise = shared;
+    void shared.catch(() => {});
   }
 
   /** Uses a one-byte GET range to discover object length and validators. */

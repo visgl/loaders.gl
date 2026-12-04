@@ -35,7 +35,7 @@ test.each([2, 5])('Parquet hidden ranges reject an opening body of %s bytes', as
       ? new Response(null, {headers: {'Content-Length': '32'}})
       : new Response(new Uint8Array(length), {status: 206})
   });
-  await expect(file.open()).rejects.toThrow(/expected 1/);
+  await expect(file.open()).rejects.toThrow(/expected 4/);
 });
 
 test.each(['', 'invalid', 'bytes 1-4/32'])('Parquet still rejects visible invalid range %s', async range => {

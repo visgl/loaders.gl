@@ -43,10 +43,22 @@ import {ParquetLayoutGraphic} from '@site/src/components/docs/parquet-layout-gra
 `createDataSource()` with `ParquetLoader` creates a reusable `ParquetSource` for metadata, schema, and selective Arrow
 batch access without downloading an entire remote Parquet object. The source uses bounded HTTP byte
 ranges, decodes the footer once, and shares the resulting metadata and schema cache across calls and
-reads. After the one-byte opening probe, the source reads the 4-byte header and, for files of at
-least 64 KiB, the last 32 KiB in parallel. These two reads are never merged, so a large
-`rangeExpansionBytes` does not turn them into a full-file request. The footer trailer, and a footer
-that fits in that tail, then need no further round trip.
+reads. The four-byte header read discovers the remote file's size and validators. By default, the
+source then prefetches up to 32 KiB from the end of sufficiently large files. Cached trailer and
+footer bytes avoid further requests, and larger footers fetch only the missing portion.
+
+Set `rangeRequests.footerPrefetchBytes` to change the byte budget or set it to zero to disable
+prefetch. Set `rangeRequests.supportsSuffixRanges` to request the tail first:
+
+```typescript
+const source = await createDataSource(url, ParquetLoader, {
+  rangeRequests: {supportsSuffixRanges: true, footerPrefetchBytes: 32 * 1024}
+});
+```
+
+The default for `supportsSuffixRanges` is false. Enable it only when the host accepts HTTP suffix
+ranges and exposes `Content-Range`. Cross-origin servers must also allow the `Range` preflight.
+With a zero byte budget the header opens the file even when suffix support is enabled.
 
 <ReferenceBoundary
   title="Parquet source details"

@@ -130,7 +130,7 @@ export class HttpFileTransport {
 
   /** Performs and validates one exact HTTP range request. */
   async requestRange(
-    offset: number,
+    offset: number | undefined,
     length: number,
     signal: AbortSignal | undefined,
     expectedIdentity: HttpFileIdentity | null
@@ -156,15 +156,19 @@ export class HttpFileTransport {
       // CORS can hide Content-Range from JS even when the server honored Range.
       // Only an absent header uses inference; malformed visible headers still fail.
       // The 206 status and exact body length are checked independently below/above.
-      const contentRange = response.headers.has('Content-Range')
-        ? await readContentRange(response)
-        : await this.inferContentRange(
-            response,
-            offset,
-            length,
-            expectedIdentity,
-            abortContext.signal
-          );
+      const contentRange =
+        offset !== undefined && !response.headers.has('Content-Range')
+          ? await this.inferContentRange(
+              response,
+              offset,
+              length,
+              expectedIdentity,
+              abortContext.signal
+            )
+          : await readContentRange(response);
+      const returnedLength =
+        offset === undefined ? Math.min(length, contentRange.byteLength) : length;
+      const returnedOffset = offset ?? contentRange.byteLength - returnedLength;
       const responseIdentity = getResponseIdentity(response, contentRange.byteLength);
       const responseError =
         getIdentityError(
@@ -172,7 +176,7 @@ export class HttpFileTransport {
           responseIdentity,
           this.identityHints,
           this.consistency
-        ) || getRangeError(contentRange, offset, length);
+        ) || getRangeError(contentRange, returnedOffset, returnedLength);
       if (responseError) {
         await cancelResponse(response);
         throw new Error(responseError);
@@ -180,9 +184,9 @@ export class HttpFileTransport {
 
       const arrayBuffer = await response.arrayBuffer();
       this.telemetry.downloadedBytes += arrayBuffer.byteLength;
-      if (arrayBuffer.byteLength !== length) {
+      if (arrayBuffer.byteLength !== returnedLength) {
         throw new Error(
-          `HTTP byte-range response contained ${arrayBuffer.byteLength} bytes; expected ${length}`
+          `HTTP byte-range response contained ${arrayBuffer.byteLength} bytes; expected ${returnedLength}`
         );
       }
 
@@ -273,12 +277,15 @@ export class HttpFileTransport {
 /** Creates fetch options while preserving caller headers and forcing an exact GET range. */
 function createFetchOptions(
   fetchOptions: RequestInit | undefined,
-  offset: number,
+  offset: number | undefined,
   length: number,
   signal?: AbortSignal
 ): RequestInit {
   const headers = new Headers(fetchOptions?.headers);
-  headers.set('Range', `bytes=${offset}-${offset + length - 1}`);
+  headers.set(
+    'Range',
+    offset === undefined ? `bytes=-${length}` : `bytes=${offset}-${offset + length - 1}`
+  );
   return {
     ...fetchOptions,
     method: 'GET',
@@ -291,7 +298,7 @@ function createFetchOptions(
 /** Returns whether a response is the valid empty-object form of an opening probe. */
 function isEmptyIdentityProbeResponse(
   response: Response,
-  offset: number,
+  offset: number | undefined,
   length: number,
   expectedIdentity: HttpFileIdentity | null
 ): boolean {
