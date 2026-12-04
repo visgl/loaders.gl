@@ -6,11 +6,13 @@ permissions survive artifact transfer. Every test job installs its own dependenc
 on its selected Node version, then restores the build from the same workflow run.
 Runtime dependencies and native dependency installation remain specific to each job.
 
-Node 22, 24, and 26 tests, both Chromium coverage shards, tile-converter tests, and
+Node 22, 24, and 26 tests, all four Chromium coverage shards, tile-converter tests, and
 the full hermetic slow coverage suite continue to run. Coverage reports are merged
 before checking the existing package thresholds and browser coverage ratchet.
 Chromium still uses one worker per shard. External tests run on schedules and manual
-invocations.
+invocations. The combined coverage artifact includes detailed reports on every run.
+The browser-only merge writes the summary used by the ratchet on routine runs.
+Scheduled and manual runs also include the detailed browser-only reports.
 
 New commits cancel older runs for the same pull request. Master pushes, schedules,
 and manual invocations use separate concurrency groups. Build artifacts are retained
