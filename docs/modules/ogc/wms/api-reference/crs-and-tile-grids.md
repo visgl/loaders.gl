@@ -108,3 +108,14 @@ order. For feature queries, pass `requestCrs` when the input bounding box uses a
 the output `crs`; WFS and OGC API adapters translate the canonical values to their wire-axis rules.
 
 For a cross-format explanation of geometry, addressing, and availability, see [Tile matrices and tile matrix sets](/docs/developer-guide/tile-matrices).
+
+### Embedded TileMatrixSet CRS definitions
+
+OGC API Tiles retains embedded WKT or PROJJSON in `tileGrid.crsDefinition`. The
+[TileMatrixSet CRS schema](https://schemas.opengis.net/tms/2.0/json/crs.json) places PROJJSON
+under `crs.wkt`. The loader also accepts a WKT string in that field and recognizes PROJJSON
+in `crs.referenceSystem`. A co-declared URI
+remains the grid identifier in `tileGrid.crs`. If the document omits `orderedAxes`, the embedded
+definition can supply the authority axis order. The source still needs a URI for complete
+TileMatrix geometry and either `cellSize` or a known unit conversion for scale denominators.
+For an unfamiliar CRS reported only with scale denominators, supply `metersPerUnit` explicitly.
