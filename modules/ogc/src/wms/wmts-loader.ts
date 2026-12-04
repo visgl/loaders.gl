@@ -29,6 +29,7 @@ import {parseWMTSCapabilities} from './lib/parsers/wmts/parse-wmts-capabilities'
 import {
   areServiceCRSEquivalent,
   getServiceCRSAxisOrder,
+  hasWestingAndSouthingAxes,
   type ServiceCRS,
   type ServiceCRSAxisOrder
 } from './crs-utils';
@@ -77,7 +78,7 @@ export type WMTSLoaderOptions = DataSourceOptions &
       metersPerUnit?: number | null;
       /**
        * Axis order of `TopLeftCorner` for every CRS. Overrides the built-in table of
-       * latitude-first and northing-first EPSG CRSs (see `getServiceCRSAxisOrder`).
+       * latitude-first, northing-first and southing-first EPSG CRSs (see `getServiceCRSAxisOrder`).
        */
       axisOrder?: ServiceCRSAxisOrder;
     };
@@ -510,16 +511,22 @@ function toTileGrid(
   const crs = tileMatrixSet.supportedCRS;
   const unitMeters = getMetersPerUnit(crs, metersPerUnit);
   const swapAxes = getServiceCRSAxisOrder(crs, {axisOrder}) === 'yx';
-  return createTileGrid(
+  const reverseAxes = hasWestingAndSouthingAxes(crs);
+  const grid = createTileGrid(
     crs,
-    tileMatrixSet.matrices.map(matrix => toTileGridMatrix(matrix, swapAxes, unitMeters))
+    tileMatrixSet.matrices.map(matrix =>
+      toTileGridMatrix(matrix, swapAxes, reverseAxes, unitMeters)
+    )
   );
+  if (reverseAxes) grid.nativeAxesWestingSouthing = true;
+  return grid;
 }
 
 /** Converts one WMTS matrix, keeping only the fields the service advertises. */
 function toTileGridMatrix(
   matrix: WMTSTileMatrix,
   swapAxes: boolean,
+  reverseAxes: boolean,
   metersPerUnit: number | undefined
 ): TileGridMatrix {
   return createTileGridMatrix({
@@ -527,6 +534,7 @@ function toTileGridMatrix(
     resolution: getScaleDenominatorResolution(matrix.scaleDenominator, metersPerUnit),
     point: matrix.topLeftCorner,
     swapAxes,
+    reverseAxes,
     tileWidth: matrix.tileWidth,
     tileHeight: matrix.tileHeight,
     matrixWidth: matrix.matrixWidth,

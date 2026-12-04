@@ -4,6 +4,7 @@
 
 import {beforeAll, describe, expect, test} from 'vitest';
 import {load} from '@loaders.gl/core';
+import {getTileBounds} from '@math.gl/geospatial/tiles';
 import {WMTSCapabilitiesLoader, type WMTSCapabilities} from '@loaders.gl/ogc/wms';
 import {WMTSImageTileSource} from '@loaders.gl/ogc/wms/bundled';
 
@@ -77,5 +78,24 @@ describe('WMTS northing-first CRS (EPSG:3035 LAEA Europe)', () => {
     const source = new WMTSImageTileSource(WMTS_URL, {wmts: {capabilities, axisOrder: 'xy'}});
     const {tileGrid} = await source.getMetadata();
     expect(tileGrid?.origin).toEqual([5500000, 2000000]);
+  });
+});
+
+test('WMTS normalizes native southing and westing before computing tile bounds', async () => {
+  const capabilities = (await load(
+    LAEA_CAPABILITIES_URL,
+    WMTSCapabilitiesLoader
+  )) as WMTSCapabilities;
+  const matrixSet = capabilities.contents.tileMatrixSets[0];
+  matrixSet.supportedCRS = 'urn:ogc:def:crs:EPSG::5513';
+  matrixSet.matrices[0].topLeftCorner = [920000, 925000];
+  const source = new WMTSImageTileSource(WMTS_URL, {wmts: {capabilities, metersPerUnit: 1}});
+  const {tileGrid} = await source.getMetadata();
+  expect(tileGrid?.nativeAxesWestingSouthing).toBe(true);
+  const matrix = tileGrid!.tileMatrixSet!.matrices[0];
+  expect(matrix.origin).toEqual([-925000, -920000]);
+  const bounds = getTileBounds(matrix, 1, 1);
+  [99000, -2968000, 1123000, -1944000].forEach((value, index) => {
+    expect(bounds[index]).toBeCloseTo(value, 6);
   });
 });

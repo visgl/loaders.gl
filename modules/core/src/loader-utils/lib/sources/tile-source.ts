@@ -78,6 +78,8 @@ export type TileSourceMetadata = {
  * compatibility; when `tileMatrixSet` is set they are derived from it and describe its first level.
  */
 export type TileGrid = {
+  /** Geometry is east/north XY but the native CRS uses westing/southing, also in XY order. */
+  nativeAxesWestingSouthing?: true;
   /** Coordinate reference system used by the grid. */
   crs?: CRSIdentifier;
   /** Original CRS definition, such as WKT or PROJJSON, when supplied by the source. */
