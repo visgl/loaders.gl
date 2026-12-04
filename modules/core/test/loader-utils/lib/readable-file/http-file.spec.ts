@@ -689,6 +689,52 @@ test.each([
   ).rejects.toThrow(/HEAD did not provide a valid file length/);
 });
 
+test.each([
+  'strict',
+  'best-effort'
+] as const)('HttpFile#hidden size with explicit Last-Modified and %s consistency', async consistency => {
+  const lastModified = 'Tue, 02 Jan 2024 00:00:00 GMT';
+  let cancelled = false;
+  const file = await HttpFile.open(URL, {
+    consistency,
+    byteLength: DATA.length,
+    lastModified,
+    fetch: async (_url, options) => {
+      const response =
+        consistency === 'strict'
+          ? createCancelableResponse(options, {lastModified}, () => {
+              cancelled = true;
+            })
+          : createRangeResponse(options, {lastModified});
+      response.headers.delete('Content-Range');
+      return response;
+    }
+  });
+  expect(file.getTelemetry().requestCount).toBe(0);
+  const read = file.read(4, 3);
+  if (consistency === 'strict') {
+    await expect(read).rejects.toMatchObject({
+      code: 'HTTP_FILE_IDENTITY',
+      message: expect.stringContaining('Content-Range')
+    });
+    expect(cancelled).toBe(true);
+  } else {
+    await expect(read).resolves.toHaveProperty('byteLength', 3);
+  }
+  expect(file.getTelemetry().requestCount).toBe(1);
+  await file.close();
+});
+
+test('HttpFile#unsatisfiable data read reports its HTTP status', async () => {
+  const file = new HttpFile(URL, {
+    byteLength: DATA.length,
+    etag: '"old"',
+    fetch: async () => new Response(null, {status: 416})
+  });
+  await expect(file.read(4, 3)).rejects.toMatchObject({status: 416});
+  await file.close();
+});
+
 test('HttpFile#hidden ranges retain strict validator checks', async () => {
   const file = new HttpFile(URL, {
     byteLength: DATA.length,
