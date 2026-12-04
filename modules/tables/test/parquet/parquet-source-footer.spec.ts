@@ -256,6 +256,36 @@ describe('ParquetSource supplied footer', () => {
     await staleSource.close();
   });
 
+  test('reads footer-key encrypted columns from a supplied signed plaintext footer', async () => {
+    const key = new TextEncoder().encode('0123456789abcdef');
+    const keyMetadata = new TextEncoder().encode('test-footer-key');
+    const fileUnique = Uint8Array.of(1, 2, 3, 4, 5, 6, 7, 8);
+    const keyRetriever = () => key;
+    const bytes = await encode({
+      shape: 'object-row-table',
+      schema: {fields: [{name: 'value', type: 'int32', nullable: false}], metadata: {}},
+      data: [{value: 42}]
+    } satisfies ObjectRowTable, ParquetWriter, {
+      core: {worker: false},
+      parquet: {
+        encryption: {fileUnique, keyMetadata, keyRetriever, encryptColumns: {value: true}},
+        footerSignature: {fileUnique, keyMetadata, keyRetriever}
+      }
+    });
+    const suppliedFooter = getParquetFooterBytes(bytes);
+    const chunk = decodeFileMetadata(suppliedFooter).metadata.row_groups[0].columns[0];
+    expect(chunk.meta_data).toBeUndefined();
+    expect(chunk.crypto_metadata?.ENCRYPTION_WITH_FOOTER_KEY).toBeDefined();
+    const source = (await createDataSource(new Blob([bytes]), ParquetLoader, {
+      core: {worker: false}, parquet: {footer: suppliedFooter, keyRetriever}
+    })) as ParquetSource;
+    try {
+      expect(getValues(await collect(source.read({columns: ['value']})), 'value')).toEqual([42]);
+    } finally {
+      await source.close();
+    }
+  });
+
   test('rejects malformed and encrypted footers', async () => {
     const truncated = await createRemoteSource(createRangeFetch(), {
       footer: footer.subarray(0, 16),

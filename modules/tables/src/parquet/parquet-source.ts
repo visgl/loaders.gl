@@ -1581,11 +1581,18 @@ function validateSuppliedFooter(
   const expectedPaths = new Set(leafPaths);
   for (const [rowGroupIndex, rowGroup] of fileMetadata.row_groups.entries()) {
     const chunkPaths = new Set<string>();
-    for (const columnChunk of rowGroup.columns) {
+    for (const [columnOrdinal, columnChunk] of rowGroup.columns.entries()) {
       const path =
         columnChunk.meta_data?.path_in_schema ??
         columnChunk.crypto_metadata?.ENCRYPTION_WITH_COLUMN_KEY?.path_in_schema;
-      const key = path?.join('\u0000');
+      // Footer-key encryption hides the path until the chunk metadata is decrypted.
+      // Its position in the original row group still identifies the schema leaf.
+      const key =
+        path?.join('\u0000') ??
+        (columnChunk.encrypted_column_metadata &&
+        columnChunk.crypto_metadata?.ENCRYPTION_WITH_FOOTER_KEY
+          ? leafPaths[columnOrdinal]
+          : undefined);
       if (key === undefined || !expectedPaths.has(key) || chunkPaths.has(key)) {
         throw new Error(
           `Invalid supplied Parquet footer: row group ${rowGroupIndex} has a column chunk (${path?.join('.') ?? 'unknown'}) the footer schema does not describe exactly once`
