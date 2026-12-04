@@ -18,6 +18,11 @@ import {DocPageHeader} from '@site/src/components/docs/doc-page-header';
 
 ## Updating from 5.0.0
 
+To retain HTTP range coalescing, wrap `HttpFile` in `ScheduledReadableFile`. Move
+`rangeScheduler` to the wrapper’s `scheduler` option and `rangeSchedulerProps` to
+`schedulerProps`. Direct `HttpFile.read()` calls issue their exact ranges. See
+[ScheduledReadableFile](./modules/core/loader-utils/api-reference/scheduled-readable-file.md).
+
 `GLBLoader` returns native Arrow tables and record batches. Replace reads of the former
 `glb.json` property with `getGLBJSONBytes(table)` from `@loaders.gl/scene/glb` followed by
 UTF-8 decoding and JSON parsing. Read raw BIN bytes from the table's `chunkData` column, using
