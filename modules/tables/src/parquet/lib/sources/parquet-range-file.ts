@@ -313,7 +313,7 @@ export class ParquetRangeFile implements ReadableFile {
     if (
       this.suppliedFooter &&
       error instanceof Error &&
-      /HTTP file (length|ETag|Last-Modified value) changed|HTTP byte-range response is missing the pinned/.test(
+      /HTTP file (length|ETag|Last-Modified value) changed|HTTP byte-range response is missing the pinned|expected 206, received 416/.test(
         error.message
       )
     ) {

@@ -220,6 +220,19 @@ describe('ParquetSource supplied footer', () => {
     await source.close();
   });
 
+  test('reports a 416 from a shorter object as a stale footer', async () => {
+    const source = await createRemoteSource(createRangeFetch({object: fixture.slice(0, 64)}), {
+      footer,
+      fileByteLength: fixture.byteLength,
+      objectVersion: {etag: ETAG}
+    });
+    await source.getMetadata();
+    await expect(collect(source.read({rowGroups: [2], columns: ['x']}))).rejects.toThrow(
+      /stale footer.*received 416/
+    );
+    await source.close();
+  });
+
   test('accepts a footer for Blob input and checks its length', async () => {
     const blob = new Blob([fixture]);
     const source = (await createDataSource(blob, [ParquetLoader], {
@@ -276,23 +289,28 @@ async function createRemoteSource(
 
 /** Creates a byte-range fetch over the fixture that records every request. */
 function createRangeFetch(
-  options: {requests?: RangeRequest[]; getEtag?: () => string} = {}
+  options: {requests?: RangeRequest[]; getEtag?: () => string; object?: ArrayBuffer} = {}
 ): (url: string, requestOptions?: RequestInit) => Promise<Response> {
   return async (_url: string, requestOptions: RequestInit = {}) => {
+    const object = options.object ?? fixture;
     const range = new Headers(requestOptions.headers).get('Range');
     const match = range?.match(/^bytes=(\d+)-(\d+)$/);
     if (!match) {
       throw new Error(`Unexpected Range header: ${range}`);
     }
     const start = Number(match[1]);
-    const end = Number(match[2]);
-    options.requests?.push({start, end});
-    return new Response(fixture.slice(start, end + 1), {
+    const end = Math.min(Number(match[2]), object.byteLength - 1);
+    options.requests?.push({start, end: Number(match[2])});
+    const etag = options.getEtag?.() ?? ETAG;
+    if (start >= object.byteLength) {
+      return new Response(null, {
+        status: 416,
+        headers: {'Content-Range': `bytes */${object.byteLength}`, ETag: etag}
+      });
+    }
+    return new Response(object.slice(start, end + 1), {
       status: 206,
-      headers: {
-        'Content-Range': `bytes ${start}-${end}/${fixture.byteLength}`,
-        ETag: options.getEtag?.() ?? ETAG
-      }
+      headers: {'Content-Range': `bytes ${start}-${end}/${object.byteLength}`, ETag: etag}
     });
   };
 }
