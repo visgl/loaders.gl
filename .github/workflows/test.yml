@@ -197,6 +197,7 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: coverage-blob-${{ matrix.coverage-flag }}
+          overwrite: true
           path: .vitest-reports/
           include-hidden-files: true
           if-no-files-found: error
@@ -206,6 +207,7 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: test-profile-${{ matrix.profile-name }}
+          overwrite: true
           path: test-results/${{ matrix.profile-name }}.json
           if-no-files-found: warn
 
@@ -282,6 +284,7 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: merged-coverage
+          overwrite: true
           path: |
             coverage/
             test-results/coverage-check.json
@@ -373,6 +376,7 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: coverage-blob-slow
+          overwrite: true
           path: .vitest-reports/
           include-hidden-files: true
           if-no-files-found: warn
