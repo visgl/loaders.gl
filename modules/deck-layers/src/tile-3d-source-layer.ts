@@ -15,7 +15,6 @@ import {
 import {coreApi, preload, selectLoader} from '@loaders.gl/core';
 import {
   resolveLoaderAuthenticationOptions,
-  type DataSourceOptions,
   type LoaderOptions,
   type LoaderWithParser,
   type RequestCredential
@@ -244,7 +243,7 @@ export function createSource(
   injectedCoreApi = coreApi
 ): Tiles3DSource | I3SSource {
   const sourceLoader = getSourceLoader(loader);
-  const {rangeRequests} = loadOptions as DataSourceOptions;
+  const rangeRequestScheduler = loadOptions.core?.rangeRequestScheduler;
   const lowerCaseUrl = typeof url === 'string' ? url.toLowerCase() : '';
 
   if (url instanceof Blob && sourceLoader.id !== 'slpk' && sourceLoader.id !== '3tz') {
@@ -258,7 +257,7 @@ export function createSource(
       url,
       sourceLoader.id === 'slpk' ? undefined : sourceLoader,
       undefined,
-      rangeRequests
+      rangeRequestScheduler
     );
     return new I3SSource(
       {
@@ -277,7 +276,7 @@ export function createSource(
       url,
       sourceLoader.id === '3tz' ? undefined : sourceLoader,
       undefined,
-      rangeRequests
+      rangeRequestScheduler
     );
     return new Tiles3DSource(
       {

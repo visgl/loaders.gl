@@ -758,8 +758,16 @@ test('ParquetSource#getMetadata discovers size from the header and prefetches th
 test('ParquetSource#getMetadata opens with a configured suffix and checks the same object', async () => {
   const fixture = await createLargeFixture();
   const requests: RangeRequestRecord[] = [];
+  const responseSizes: number[] = [];
   const source = createRemoteSource(createRangeFetch(fixture, {requests}), {
-    rangeRequests: {supportsSuffixRanges: true},
+    core: {
+      supportsSuffixRangeRequests: true,
+      rangeRequestScheduler: {
+        onEvent(event) {
+          if (event.type === 'response') responseSizes.push(event.responseBytes ?? 0);
+        }
+      }
+    },
     parquet: {footerPrefetchBytes: 16_384}
   });
   try {
@@ -767,13 +775,14 @@ test('ParquetSource#getMetadata opens with a configured suffix and checks the sa
     expect(requests.map(request => request.headers.get('Range'))).toEqual([
       'bytes=-16384', 'bytes=0-3'
     ]);
+    expect(responseSizes).toEqual([16_384, 4]);
   } finally {
     await source.close();
   }
 
   const changed = createRemoteSource(createRangeFetch(fixture, {
     getEtag: requestIndex => requestIndex === 0 ? '"first"' : '"second"'
-  }), {rangeRequests: {supportsSuffixRanges: true}});
+  }), {core: {supportsSuffixRangeRequests: true}});
   try {
     await expect(changed.getMetadata()).rejects.toThrow(/ETag changed/);
   } finally {
@@ -834,7 +843,7 @@ test('ParquetRangeFile#open keeps the opening reads exact with the FSQ range opt
   const requests: RangeRequestRecord[] = [];
   const file = new ParquetRangeFile(REMOTE_URL, {
     fetch: createRangeFetch(fixture, {requests}),
-    rangeRequests: {scheduler: {coalesceMaxGapBytes: 1_048_576}}
+    rangeRequestScheduler: {coalesceMaxGapBytes: 1_048_576}
   });
 
   try {
