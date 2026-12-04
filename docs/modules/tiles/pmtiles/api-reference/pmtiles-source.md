@@ -96,7 +96,7 @@ configuration. PMTiles can delegate to MVT, MLT, or image parsers. `pmtiles.shap
 | Option                                | Type      | Default | Description                                                                 |
 | ------------------------------------- | --------- | ------- | --------------------------------------------------------------------------- |
 | `pmtiles.tileBatchDelayMs` | `number` | `50` | Wait before starting a group of URL tile lookups. |
-| `rangeRequests.scheduler` | `RangeRequestScheduler \| RangeRequestSchedulerProps` | per-source scheduler | Pass a shared scheduler or configure a private one. |
+| `core.rangeRequestScheduler` | `RangeRequestScheduler \| RangeRequestSchedulerProps` | per-source scheduler | Pass a shared scheduler or configure a private one. |
 | `pmtiles.shape`                    | `string`  | `'arrow'` | Output shape for vector tiles: `'arrow'`, `'geojson-table'`, `'binary-geometry'`, or `'columnar-table'` (MVT only). |
 
 ## Notes

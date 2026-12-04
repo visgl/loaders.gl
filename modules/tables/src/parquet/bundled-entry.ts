@@ -56,7 +56,6 @@ export type {
   ParquetPredicate,
   ParquetPredicateProperty,
   ParquetPredicateValue,
-  ParquetRangeRequestOptions,
   ParquetReadOptions,
   ParquetRowGroupMetadata,
   ParquetSortingColumn,

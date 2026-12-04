@@ -2,14 +2,19 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) vis.gl contributors
 
-import type {ReadableFile, Stat, HttpFileTelemetry} from '@loaders.gl/core/loader-utils';
+import type {
+  ReadableFile,
+  Stat,
+  HttpFileTelemetry,
+  RangeRequestSchedulerOptions
+} from '@loaders.gl/core/loader-utils';
 import {
   HttpFile,
   RangeRequestCache,
   RangeRequestScheduler,
   ScheduledReadableFile
 } from '@loaders.gl/core/loader-utils';
-import type {ParquetObjectVersion, ParquetRangeRequestOptions} from '../../parquet-source-types';
+import type {ParquetObjectVersion} from '../../parquet-source-types';
 
 /** Length of the Parquet magic header read when a file opens. */
 const PARQUET_HEADER_BYTES = 4;
@@ -29,8 +34,10 @@ type ParquetRangeFileOptions = {
   fetch: FetchLike;
   /** Headers forwarded to every HTTP range. */
   headers?: HeadersInit;
-  /** Range coalescing and diagnostics configuration. */
-  rangeRequests?: ParquetRangeRequestOptions;
+  /** The host accepts suffix ranges and Content-Range is visible to the client. */
+  supportsSuffixRangeRequests?: boolean;
+  /** Shared scheduler or props for a source-owned scheduler. */
+  rangeRequestScheduler?: RangeRequestSchedulerOptions;
   /** Tail bytes prefetched at open. */
   footerPrefetchBytes?: number;
   /** Receives source-local transport telemetry deltas. */
@@ -67,7 +74,7 @@ export class ParquetRangeFile implements ReadableFile {
   /** Core transport, including CORS-hidden Content-Range fallback. */
   private readonly file: HttpFile;
   /** Whether the remote host supports suffix ranges. */
-  private readonly supportsSuffixRanges: boolean;
+  private readonly supportsSuffixRangeRequests: boolean;
   /** Tail prefetch byte budget. */
   private readonly footerPrefetchBytes: number;
   /** Start of prefetched tail bytes, when available. */
@@ -90,7 +97,7 @@ export class ParquetRangeFile implements ReadableFile {
     this.handle = url;
     this.url = url;
     this.onTelemetry = options.onTelemetry;
-    this.supportsSuffixRanges = options.rangeRequests?.supportsSuffixRanges ?? false;
+    this.supportsSuffixRangeRequests = options.supportsSuffixRangeRequests ?? false;
     this.footerPrefetchBytes = options.footerPrefetchBytes ?? PARQUET_TAIL_PREFETCH_BYTES;
     if (
       !Number.isSafeInteger(this.footerPrefetchBytes) ||
@@ -108,7 +115,7 @@ export class ParquetRangeFile implements ReadableFile {
       fetchOptions: {headers: options.headers, signal: this.closeController.signal}
     });
     this.scheduledFile = new ScheduledReadableFile(this.file, {
-      scheduler: RangeRequestScheduler.from(options.rangeRequests?.scheduler, {
+      scheduler: RangeRequestScheduler.from(options.rangeRequestScheduler, {
         coalesceMaxGapBytes: 0
       })
     });
@@ -139,7 +146,7 @@ export class ParquetRangeFile implements ReadableFile {
   async open(signal?: AbortSignal): Promise<this> {
     this.assertOpen();
     try {
-      if (this.supportsSuffixRanges && this.footerPrefetchBytes > 0) {
+      if (this.supportsSuffixRangeRequests && this.footerPrefetchBytes > 0) {
         const tail = await this.scheduleOpeningRange(undefined, this.footerPrefetchBytes, signal);
         this.cacheTail(tail);
         const header =

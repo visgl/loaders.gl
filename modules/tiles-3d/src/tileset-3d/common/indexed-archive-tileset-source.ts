@@ -8,7 +8,7 @@ import type {
   Loader,
   LoaderOptions,
   ReadableFile,
-  SourceRangeRequestOptions
+  RangeRequestSchedulerOptions
 } from '@loaders.gl/core/loader-utils';
 import type {TilesetSourceResolver} from './tileset-source';
 
@@ -17,7 +17,7 @@ export type IndexedArchiveTilesetSourceOptions<ArchiveT> = {
   /** Archive URL or Blob. */
   data: string | Blob;
   /** Scheduling options for remote archive reads. */
-  rangeRequests?: SourceRangeRequestOptions;
+  rangeRequestScheduler?: RangeRequestSchedulerOptions;
   /** Filename to expose for Blob inputs that do not provide a name. */
   fallbackFilename: string;
   /** Archive file extension used as the URL path marker. */
@@ -154,7 +154,7 @@ export class IndexedArchiveTilesetSource<ArchiveT> implements TilesetSourceResol
 
     if (/^https?:\/\//i.test(data)) {
       return new ScheduledReadableFile(new HttpFile(data), {
-        scheduler: this.options.rangeRequests?.scheduler
+        scheduler: this.options.rangeRequestScheduler
       });
     }
 

@@ -321,8 +321,7 @@ export {isSourceLoader, supportsSourceCreation} from './source-types';
 
 export type {
   CoreAPI,
-  DataSourceOptions,
-  SourceRangeRequestOptions
+  DataSourceOptions
 } from './lib/sources/data-source';
 export {getSourceLoaderOptions} from './lib/sources/data-source';
 export {DataSource} from './lib/sources/data-source';
