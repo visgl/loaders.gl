@@ -4,7 +4,10 @@
 
 /* eslint-disable camelcase, max-statements, no-restricted-globals */
 import {getLoaderLog} from '@loaders.gl/core/loader-utils';
-import type {LoaderContext} from '@loaders.gl/core/loader-utils';
+import {
+  scheduleGLTFRequest,
+  type GLTFRequestContext as LoaderContext
+} from '../gltf-utils/schedule-gltf-request';
 import type {GLTFLoaderOptions} from '../../gltf-loader-types';
 import type {GLTF} from '../types/gltf-json-schema';
 import type {GLTFExternalFile, GLTFWithBuffers} from '../types/gltf-types';
@@ -603,6 +606,8 @@ function createExternalAssetContext(
     url: file.name,
     filename: file.name,
     baseUrl: packageBaseUrl,
+    // Package lookups schedule the underlying external file through the parent context.
+    requestScheduler: undefined,
     fetch: async (resource: string, init?: RequestInit) => {
       const url = resource;
       if (url.startsWith('data:')) {
@@ -676,8 +681,12 @@ async function loadBuffers(
       assert(fetch);
 
       const uri = resolveUrl(buffer.uri, options, context);
-      const response = await context?.fetch?.(uri);
-      const arrayBuffer = await response?.arrayBuffer?.();
+      const arrayBuffer = await scheduleGLTFRequest(
+        context.requestScheduler,
+        uri,
+        signal,
+        async () => (await fetch(uri)).arrayBuffer()
+      );
       signal?.throwIfAborted();
 
       gltf.buffers[i] = {
@@ -762,9 +771,9 @@ async function loadImage(
     const uri = resolveUrl(image.uri, options, context);
 
     const {fetch} = context;
-    const response = await fetch(uri);
-
-    arrayBuffer = await response.arrayBuffer();
+    arrayBuffer = await scheduleGLTFRequest(context.requestScheduler, uri, signal, async () =>
+      (await fetch(uri)).arrayBuffer()
+    );
     signal?.throwIfAborted();
     image.bufferView = {
       data: arrayBuffer
