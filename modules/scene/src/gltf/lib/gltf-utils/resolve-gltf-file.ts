@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) vis.gl contributors
 
-import type {LoaderContext, StrictLoaderOptions} from '@loaders.gl/core/loader-utils';
+import {scheduleGLTFRequest, type GLTFRequestContext} from '../gltf-utils/schedule-gltf-request';
+import type {StrictLoaderOptions} from '@loaders.gl/core/loader-utils';
 import type {GLTFExternalFile, GLTFWithBuffers} from '../types/gltf-types';
 import {getTypedArrayForBufferView} from './get-typed-array';
 import {resolveUrl} from './resolve-url';
@@ -43,7 +44,7 @@ export async function resolveGLTFFile(
   gltf: GLTFWithBuffers,
   fileReference: number | string,
   options: StrictLoaderOptions,
-  context: LoaderContext
+  context: GLTFRequestContext
 ): Promise<GLTFExternalFile> {
   const signal = options.signal ?? context?.signal;
   signal?.throwIfAborted();
@@ -70,9 +71,16 @@ export async function resolveGLTFFile(
   let resolvedFile: GLTFExternalFile;
   if (file.uri !== undefined) {
     const url = resolveUrl(file.uri, options, context);
-    const response = await context.fetch(url);
-    assert(response?.ok, `Failed to fetch glTF file ${file.uri}: HTTP ${response?.status}.`);
-    const arrayBuffer = await response.arrayBuffer();
+    const arrayBuffer = await scheduleGLTFRequest(
+      context.requestScheduler,
+      url,
+      options.signal ?? context.signal,
+      async () => {
+        const response = await context.fetch(url);
+        assert(response?.ok, `Failed to fetch glTF file ${file.uri}: HTTP ${response?.status}.`);
+        return await response.arrayBuffer();
+      }
+    );
     signal?.throwIfAborted();
     resolvedFile = {
       arrayBuffer,
