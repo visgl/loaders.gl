@@ -16,6 +16,7 @@ import type {
   GetTileParameters
 } from '@loaders.gl/core/loader-utils';
 import {
+  createWebMercatorTileGrid,
   DataSource,
   getRequiredOptions,
   getSourceLoaderOptions,
@@ -148,9 +149,17 @@ export class TableVectorTileSource
     this.createRootTiles(table);
   }
 
+  /** Returns the output schema and the logical XYZ grid used by the tiler. */
   async getMetadata(): Promise<TileSourceMetadata & {schema: Schema | null}> {
     await this.ready;
-    return {schema: this.schema, minZoom: 0, maxZoom: this.tableOptions.maxZoom};
+    const {maxZoom} = this.tableOptions;
+    return {
+      schema: this.schema,
+      minZoom: 0,
+      maxZoom,
+      // Preserve the metadata contract for callers with a noninteger maxZoom.
+      ...(Number.isInteger(maxZoom) ? {tileGrid: createWebMercatorTileGrid(0, maxZoom)} : {})
+    };
   }
 
   async getSchema(): Promise<Schema> {
