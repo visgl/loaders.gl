@@ -2,6 +2,15 @@
 
 ## v5.0
 
+### v5.0.5
+
+- Restore GLB writer round trips from Arrow chunk tables and overlap glTF buffer and image loading (#4707, #4719, #4720).
+- Preserve encoded PNG orientation in COLMAP and support little-endian binary PLY writing (#4710, #4711).
+- Speed up FSQ and Parquet startup, and open ParquetSource from supplied footer metadata (#4708, #4725).
+- Share request scheduling between tasks and HTTP byte ranges, and move range settings under `core` (#4721, #4729, #4730, #4732).
+- Expose TileGrid metadata, retain embedded CRS definitions, and handle westing and southing axes (#4687, #4715–#4718).
+- Improve CI build and coverage artifacts, shrink COPC test fixtures, and repair SUVI day selection (#4706, #4709, #4712, #4722, #4723, #4726–#4728, #4731, #4733).
+
 ### v5.0.4
 
 - Preserve Arrow 17 record batch metadata and upgrade math.gl to 5.0.6 (#4676, #4701).
