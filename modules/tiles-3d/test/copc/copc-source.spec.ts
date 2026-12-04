@@ -362,8 +362,8 @@ test('COPCLoader uses the caller’s range scheduler for remote reads', async ()
   const scheduler = new RangeRequestScheduler({coalesceDelayMs: 0});
   const scheduled = vi.spyOn(scheduler, 'scheduleRequest');
   const source = COPCLoader.createDataSourceSync('https://example.invalid/model.copc.laz', {
-    rangeRequests: {scheduler},
     core: {
+      rangeRequestScheduler: scheduler,
       fetch: async (_url, options) => {
         const range = new Headers(options?.headers).get('Range')!;
         const [, first, last] = /^bytes=(\d+)-(\d+)$/.exec(range)!;

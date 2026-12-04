@@ -8,7 +8,6 @@ export {PMTilesFormat} from './pmtiles-format';
 export type {PMTilesLoaderWithParser} from './pmtiles-loader-with-parser';
 export type {PMTilesMetadata} from './lib/parse-pmtiles';
 export type {
-  PMTilesRangeRequestOptions,
   PMTilesSourceLoaderOptions,
   PMTilesTileSource
 } from './pmtiles-source';

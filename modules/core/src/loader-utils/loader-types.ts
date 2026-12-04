@@ -12,6 +12,7 @@ import {ReadableFile} from './lib/files/file';
 import type {CoreAPI, DataSourceOptions} from './lib/sources/data-source';
 import type {Credential, AuthenticationConstructor} from './lib/request-utils/authentication';
 import type RequestScheduler from './lib/request-utils/request-scheduler';
+import type {RangeRequestSchedulerOptions} from './lib/request-utils/range-request-scheduler';
 import type {QueryOptions} from './lib/scan-utils/query-options';
 
 /** Query parameters appended to URL-backed loader requests. */
@@ -34,6 +35,10 @@ export type StrictLoaderOptions = Pick<WorkerOptions, 'signal' | 'onProgress'> &
     fetch?: typeof fetch | FetchLike | RequestInit | null;
     /** Shared scheduler for network transfers managed by loaders that support it. */
     requestScheduler?: RequestScheduler;
+    /** Shared scheduler or props for scheduling remote byte ranges in a source. */
+    rangeRequestScheduler?: RangeRequestSchedulerOptions;
+    /** The server honors HTTP suffix ranges and the client can read the Content-Range response header. */
+    supportsSuffixRangeRequests?: boolean;
     /** Exact-origin credentials applied to top-level and nested requests. */
     credentials?: readonly Credential[];
     /** Authentication classes used to instantiate typed entries in `credentials`. */
