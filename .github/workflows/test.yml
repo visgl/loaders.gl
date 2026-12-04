@@ -185,6 +185,8 @@ jobs:
       - name: Run tests
         env:
           LOADERS_GL_TEST_PROFILE_OUTPUT: test-results/${{ matrix.profile-name }}.json
+          # The Node 24 coverage job checks the same declarations with the same TypeScript version.
+          LOADERS_GL_CI_NODE_RUNTIME_ONLY: ${{ matrix.test-command == 'test-node' && '1' || '0' }}
         run: |
           yarn run ${{ matrix.test-command }} ${{ matrix.test-arguments }} --reporter=default --reporter=./scripts/test-profile-reporter.mjs
 
