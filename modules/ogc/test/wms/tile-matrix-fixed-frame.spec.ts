@@ -126,6 +126,8 @@ test.each([
     const oldTile = tileset.getTile(oldIndex, true);
     const oldLoad = oldTile.data;
     const {signal} = await firstRequest;
+    tileset.prepareTiles();
+    expect(tileset.tiles).toEqual([oldTile]);
 
     if (changed === 'grid') {
       source.setProps({
@@ -148,6 +150,7 @@ test.each([
     });
     tileset.setOptions({adapter: replacementAdapter});
     expect(signal?.aborted).toBe(true);
+    tileset.prepareTiles();
     expect(tileset.tiles).toEqual([]);
 
     const [newIndex] = tileset.getTileIndices({viewState: FRAME, zRange: null});
@@ -162,6 +165,8 @@ test.each([
     expect(discarded.mock.calls[0][0]).toBe(oldTile);
     expect(loaded).toHaveBeenCalledTimes(1);
     expect(loaded.mock.calls[0][0]).toBe(newTile);
+    tileset.prepareTiles();
+    expect(tileset.tiles).toEqual([newTile]);
     expect(tileURLs).toEqual([
       'https://example.invalid/ogc/tiles/survey%3Adetail/1/0?time=old',
       'https://example.invalid/ogc/tiles/survey%3Adetail/1/0?time=' +
