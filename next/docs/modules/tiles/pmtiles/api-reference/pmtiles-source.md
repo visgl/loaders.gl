@@ -98,11 +98,11 @@ Use `createRangeStats()` and `getRangeStats()` from `@loaders.gl/core/loader-uti
 
 See [Source options](https://loaders.gl/next/docs/developer-guide/using-sources.md#options) for shared controls and parser configuration. PMTiles can delegate to MVT, MLT, or image parsers. `pmtiles.shape` overrides `mvt.shape` or `mlt.shape`; when omitted, the selected parser's shape is used, falling back to Arrow.
 
-| Option                     | Type                                                  | Default              | Description                                                                                                         |
-| -------------------------- | ----------------------------------------------------- | -------------------- | ------------------------------------------------------------------------------------------------------------------- |
-| `pmtiles.tileBatchDelayMs` | `number`                                              | `50`                 | Wait before starting a group of URL tile lookups.                                                                   |
-| `rangeRequests.scheduler`  | `RangeRequestScheduler \| RangeRequestSchedulerProps` | per-source scheduler | Pass a shared scheduler or configure a private one.                                                                 |
-| `pmtiles.shape`            | `string`                                              | `'arrow'`            | Output shape for vector tiles: `'arrow'`, `'geojson-table'`, `'binary-geometry'`, or `'columnar-table'` (MVT only). |
+| Option                       | Type                                                  | Default              | Description                                                                                                         |
+| ---------------------------- | ----------------------------------------------------- | -------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `pmtiles.tileBatchDelayMs`   | `number`                                              | `50`                 | Wait before starting a group of URL tile lookups.                                                                   |
+| `core.rangeRequestScheduler` | `RangeRequestScheduler \| RangeRequestSchedulerProps` | per-source scheduler | Pass a shared scheduler or configure a private one.                                                                 |
+| `pmtiles.shape`              | `string`                                              | `'arrow'`            | Output shape for vector tiles: `'arrow'`, `'geojson-table'`, `'binary-geometry'`, or `'columnar-table'` (MVT only). |
 
 ## Notes[​](#notes "Direct link to Notes")
 

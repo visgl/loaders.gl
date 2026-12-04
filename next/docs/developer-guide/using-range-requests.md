@@ -94,10 +94,10 @@ When a Source can resolve an application request to a byte offset and length, it
 
 The scheduler:
 
-* waits for `rangeRequests.scheduler.coalesceDelayMs`
+* waits for `core.rangeRequestScheduler.coalesceDelayMs`
 * sorts queued reads by URL and byte offset
-* expands a request by up to `rangeRequests.scheduler.coalesceMaxGapBytes` to include a nearby read
-* rejects a merge that would exceed `rangeRequests.scheduler.coalesceMaxBytes`
+* expands a request by up to `core.rangeRequestScheduler.coalesceMaxGapBytes` to include a nearby read
+* rejects a merge that would exceed `core.rangeRequestScheduler.coalesceMaxBytes`
 * issues the merged HTTP `Range` request
 * slices the merged response back into one promise per original tile
 
@@ -113,17 +113,17 @@ This is automatic for PMTiles URL Sources. Callers can keep using `getTile()` or
 
 ## Options[​](#options "Direct link to Options")
 
-| Option                                        | Default   | Meaning                                                                                                                   |
-| --------------------------------------------- | --------- | ------------------------------------------------------------------------------------------------------------------------- |
-| `rangeRequests.scheduler.coalesceDelayMs`     | `0`       | Wait in milliseconds for other reads before flushing queued ranges.                                                       |
-| `pmtiles.tileBatchDelayMs`                    | `50`      | Wait in milliseconds before starting a group of PMTiles URL tile lookups.                                                 |
-| `rangeRequests.scheduler.coalesceMaxGapBytes` | `65536`   | Maximum byte gap to over-fetch when expanding one range to include the next close range.                                  |
-| `rangeRequests.scheduler.coalesceMaxBytes`    | `8388608` | Maximum byte length of one merged range request.                                                                          |
-| `rangeRequests.scheduler.maxConcurrency`      | `6`       | Maximum simultaneous byte-range transfers.                                                                                |
-| `rangeRequests.scheduler.stats`               | none      | Optional probe.gl `Stats` object that receives shared scheduler counters.                                                 |
-| `rangeRequests.scheduler.onEvent`             | none      | Optional callback that receives scheduler diagnostics for queued, batched, completed, failed, and aborted range requests. |
+| Option                                           | Default   | Meaning                                                                                                                   |
+| ------------------------------------------------ | --------- | ------------------------------------------------------------------------------------------------------------------------- |
+| `core.rangeRequestScheduler.coalesceDelayMs`     | `0`       | Wait in milliseconds for other reads before flushing queued ranges.                                                       |
+| `pmtiles.tileBatchDelayMs`                       | `50`      | Wait in milliseconds before starting a group of PMTiles URL tile lookups.                                                 |
+| `core.rangeRequestScheduler.coalesceMaxGapBytes` | `65536`   | Maximum byte gap to over-fetch when expanding one range to include the next close range.                                  |
+| `core.rangeRequestScheduler.coalesceMaxBytes`    | `8388608` | Maximum byte length of one merged range request.                                                                          |
+| `core.rangeRequestScheduler.maxConcurrency`      | `6`       | Maximum simultaneous byte-range transfers.                                                                                |
+| `core.rangeRequestScheduler.stats`               | none      | Optional probe.gl `Stats` object that receives shared scheduler counters.                                                 |
+| `core.rangeRequestScheduler.onEvent`             | none      | Optional callback that receives scheduler diagnostics for queued, batched, completed, failed, and aborted range requests. |
 
-Pass a scheduler instance in `rangeRequests.scheduler` to share it across sources. Pass props in that same field to configure a private scheduler with the settings above.
+Pass a scheduler instance in `core.rangeRequestScheduler` to share it across sources. Pass props in that same field to configure a private scheduler with the settings above. Move any existing `rangeRequests.scheduler` setting to `core.rangeRequestScheduler` and `rangeRequests.supportsSuffixRanges` to `core.supportsSuffixRangeRequests`. Enable suffix requests only if the server honors suffix ranges and the client can read the `Content-Range` response header. A cross-origin browser request requires CORS permission to send `Range` and read `Content-Range`.
 
 Use `coalesceDelayMs` in place of `batchDelayMs`, `coalesceMaxGapBytes` in place of `rangeExpansionBytes` or its alias `maxGapBytes`, and `coalesceMaxBytes` in place of `maxMergedBytes`.
 
@@ -188,9 +188,9 @@ const stats = createRangeStats('pmtiles-range-transport');
 
 const source = await createDataSource(url, [PMTilesLoader], {
 
-  rangeRequests: {
+  core: {
 
-    scheduler: {
+    rangeRequestScheduler: {
 
       stats,
 

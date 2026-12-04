@@ -88,19 +88,24 @@ Streaming Arrow record batches
 
 `createDataSource()` with `ParquetLoader` creates a reusable `ParquetSource` for metadata, schema, and selective Arrow batch access without downloading an entire remote Parquet object. The source uses bounded HTTP byte ranges, decodes the footer once, and shares the resulting metadata and schema cache across calls and reads. The four-byte header read discovers the remote file's size and validators. By default, the source then prefetches up to 32 KiB from the end of sufficiently large files. Cached trailer and footer bytes avoid further requests, and larger footers fetch only the missing portion. The header and prefetch share the range scheduler's concurrency and byte budget with later reads.
 
-Set `parquet.footerPrefetchBytes` to change the byte budget or set it to zero to disable prefetch. Set `rangeRequests.supportsSuffixRanges` to request the tail first:
+Set `parquet.footerPrefetchBytes` to change the byte budget or set it to zero to disable prefetch. Set `core.supportsSuffixRangeRequests` to request the tail first:
 
 ```
 const source = await createDataSource(url, ParquetLoader, {
 
-  rangeRequests: {supportsSuffixRanges: true},
+  core: {supportsSuffixRangeRequests: true},
 
   parquet: {footerPrefetchBytes: 32 * 1024}
 
 });
 ```
 
-The default for `supportsSuffixRanges` is false. Enable it only when the host accepts HTTP suffix ranges and exposes `Content-Range`. Cross-origin servers must also allow the `Range` preflight. With a zero byte budget the header opens the file even when suffix support is enabled.
+The default is `false`. Enable the option only when both conditions hold.
+
+* The server honors suffix requests such as `Range: bytes=-32768`.
+* The client can read `Content-Range` from the response. Parquet uses it to learn the file length and locate the returned bytes.
+
+For cross-origin browser requests, the server must allow `Range` in the CORS preflight and expose `Content-Range` with `Access-Control-Expose-Headers`. With a zero prefetch budget Parquet starts with the header even when suffix requests are enabled.
 
 Detailed guide
 
@@ -506,8 +511,8 @@ Source defaults are configured under `parquet`; `read()` options override those 
 | `parquet.batchSize` / `read.batchSize`           | `number`                                              | one row group               | Maximum rows per emitted batch.                                                                                                                                                                                            |
 | `parquet.concurrency` / `read.concurrency`       | `number`                                              | `1`                         | Maximum row groups decoded concurrently.                                                                                                                                                                                   |
 | `read.signal`                                    | `AbortSignal`                                         | `undefined`                 | Cancels this read and its outstanding ranges.                                                                                                                                                                              |
-| `rangeRequests.scheduler`                        | `RangeRequestScheduler \| RangeRequestSchedulerProps` | per-source scheduler        | Pass a shared scheduler or [configure a private one](https://loaders.gl/next/docs/modules/core/loader-utils/api-reference/range-request-scheduler.md). Parquet defaults to a zero-byte gap for its private scheduler. |
-| `rangeRequests.supportsSuffixRanges`             | `boolean`                                             | `false`                     | Enables footer-first startup when the host supports suffix ranges and exposes `Content-Range`.                                                                                                                             |
+| `core.rangeRequestScheduler`                     | `RangeRequestScheduler \| RangeRequestSchedulerProps` | per-source scheduler        | Pass a shared scheduler or [configure a private one](https://loaders.gl/next/docs/modules/core/loader-utils/api-reference/range-request-scheduler.md). Parquet defaults to a zero-byte gap for its private scheduler. |
+| `core.supportsSuffixRangeRequests`               | `boolean`                                             | `false`                     | Enables footer-first startup when the host supports suffix ranges and exposes `Content-Range`.                                                                                                                             |
 
 ## Package-local WASM[​](#package-local-wasm "Direct link to Package-local WASM")
 

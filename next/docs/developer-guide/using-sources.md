@@ -319,18 +319,19 @@ const source = await createDataSource(url, [PMTilesLoader, MVTLoader], {
 
 ### Shared controls[​](#shared-controls "Direct link to Shared controls")
 
-| Option              | Purpose                                                                                               |
-| ------------------- | ----------------------------------------------------------------------------------------------------- |
-| `core.type`         | Select a candidate source by its type. Defaults to `'auto'`.                                          |
-| `core.fetch`        | A custom fetch function or `RequestInit` settings, such as HTTP headers.                              |
-| `core.credentials`  | Scoped credentials for authenticated requests.                                                        |
-| `core.worker`       | Control worker use by internal parsers: `true`, `false`, or `'auto'`.                                 |
-| `core.loaders`      | Additional loaders for sources that support dynamic parser selection.                                 |
-| `core.attributions` | Attribution text for the source.                                                                      |
-| `core.onError`      | Callback for source initialization or metadata errors.                                                |
-| `rangeRequests`     | Shared byte-range scheduler, scheduler settings, and host capabilities for sources that support them. |
+| Option                             | Purpose                                                                         |
+| ---------------------------------- | ------------------------------------------------------------------------------- |
+| `core.type`                        | Select a candidate source by its type. Defaults to `'auto'`.                    |
+| `core.fetch`                       | A custom fetch function or `RequestInit` settings, such as HTTP headers.        |
+| `core.credentials`                 | Scoped credentials for authenticated requests.                                  |
+| `core.worker`                      | Control worker use by internal parsers: `true`, `false`, or `'auto'`.           |
+| `core.loaders`                     | Additional loaders for sources that support dynamic parser selection.           |
+| `core.attributions`                | Attribution text for the source.                                                |
+| `core.onError`                     | Callback for source initialization or metadata errors.                          |
+| `core.rangeRequestScheduler`       | Shared byte-range scheduler or props for a source-owned scheduler.              |
+| `core.supportsSuffixRangeRequests` | Whether the server honors suffix reads and the client can read `Content-Range`. |
 
-Parquet, GeoTIFF, COPC, I3S point-cloud SLPK, and indexed 3TZ and SLPK sources accept `rangeRequests.scheduler` to share a transfer budget, or scheduler props such as `{maxConcurrency: 4}` in `rangeRequests.scheduler` to configure a private scheduler. The `rangeRequests.supportsSuffixRanges` capability applies when a source implements suffix reads. Format-specific limits, such as `parquet.footerPrefetchBytes`, belong in the format options.
+Parquet, GeoTIFF, PMTiles, COPC, I3S point-cloud SLPK, and indexed 3TZ and SLPK sources accept `core.rangeRequestScheduler`. Pass an instance to share a transfer budget or props such as `{maxConcurrency: 4}` to configure a private scheduler. Set `core.supportsSuffixRangeRequests` for a source that implements suffix reads when its host honors suffix ranges and exposes `Content-Range` to the client. Format-specific limits, such as `parquet.footerPrefetchBytes`, belong in the format options.
 
 ### Forwarding and precedence[​](#forwarding-and-precedence "Direct link to Forwarding and precedence")
 
