@@ -147,7 +147,13 @@ const vitestConfiguration = getVitestConfig({
         color: 'blue',
         browser: {enabled: false},
         environment: 'node',
-        exclude: [...excludePatterns, 'test/tile-converter*.node.spec.{ts,js}'],
+        exclude: [
+          ...excludePatterns,
+          'test/tile-converter*.node.spec.{ts,js}',
+          ...(process.env.LOADERS_GL_CI_NODE_RUNTIME_ONLY === '1'
+            ? ['test/esm-declaration-imports.node.spec.ts']
+            : [])
+        ],
         include: [
           'modules/**/*.node.spec.{ts,js}',
           'modules/**/*.cross.spec.{ts,js}',
