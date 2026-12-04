@@ -136,6 +136,23 @@ test('HttpFile#open recognizes an empty 416 identity probe', async () => {
   });
 });
 
+test('HttpFile preserves exact and suffix read semantics on an initially empty object', async () => {
+  const requestedRanges: string[] = [];
+  const fetch: HttpFileFetch = async (_url, options) => {
+    requestedRanges.push(new Headers(options?.headers).get('Range')!);
+    return new Response(null, {status: 416, headers: {'Content-Range': 'bytes */0'}});
+  };
+
+  const exactFile = new HttpFile(URL, {fetch});
+  await expect(exactFile.read(0, 1)).rejects.toThrow(/extends beyond the end/);
+  await expect(exactFile.stat()).resolves.toMatchObject({size: 0});
+
+  const suffixFile = new HttpFile(URL, {fetch});
+  await expect(suffixFile.readSuffix(4)).resolves.toEqual(new ArrayBuffer(0));
+  await expect(suffixFile.stat()).resolves.toMatchObject({size: 0});
+  expect(requestedRanges).toEqual(['bytes=0-0', 'bytes=-4']);
+});
+
 test('HttpFile#open pins identity and reports frozen transport telemetry', async () => {
   const requests: RequestInit[] = [];
   const fetch: HttpFileFetch = async (_url, options) => {

@@ -170,7 +170,11 @@ export class HttpFile implements ReadableFile {
       }),
       signal
     );
-    return (await response).arrayBuffer;
+    const {arrayBuffer, identity} = await response;
+    if (offset !== undefined) {
+      validateRange(offset, length, identity.byteLength);
+    }
+    return arrayBuffer;
   }
 
   /** Reads a range and returns a Response for legacy ReadableFile consumers. */

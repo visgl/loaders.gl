@@ -145,8 +145,8 @@ export class HttpFileTransport {
         this.url,
         createFetchOptions(this.fetchOptions, offset, length, abortContext.signal)
       );
-      if (isEmptyIdentityProbeResponse(response, offset, length, expectedIdentity)) {
-        return await this.readEmptyIdentityProbe(response);
+      if (isEmptyOpeningResponse(response, offset, length, expectedIdentity)) {
+        return await this.readEmptyOpeningResponse(response);
       }
       if (response.status !== 206) {
         await cancelResponse(response);
@@ -255,7 +255,7 @@ export class HttpFileTransport {
   }
 
   /** Validates and consumes the special empty-object identity response. */
-  private async readEmptyIdentityProbe(response: Response): Promise<HttpFileRangeResult> {
+  private async readEmptyOpeningResponse(response: Response): Promise<HttpFileRangeResult> {
     const responseIdentity = getResponseIdentity(response, 0);
     const identityError = getIdentityError(
       null,
@@ -295,8 +295,8 @@ function createFetchOptions(
   };
 }
 
-/** Returns whether a response is the valid empty-object form of an opening probe. */
-function isEmptyIdentityProbeResponse(
+/** Returns whether a response is the valid empty-object form of an opening probe or suffix request. */
+function isEmptyOpeningResponse(
   response: Response,
   offset: number | undefined,
   length: number,
@@ -305,8 +305,7 @@ function isEmptyIdentityProbeResponse(
   return (
     response.status === 416 &&
     expectedIdentity === null &&
-    offset === 0 &&
-    length === 1 &&
+    (offset === undefined || (offset === 0 && length === 1)) &&
     /^bytes \*\/0$/i.test(response.headers.get('Content-Range') || '')
   );
 }
