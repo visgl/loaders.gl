@@ -74,9 +74,9 @@ export type GeoTIFFSourceLoaderOptions = DataSourceOptions & {
     maxPixels?: number;
     /** Maximum decoded output bytes, default 256 MiB. */
     maxDecodedBytes?: number;
-    /** Optional shared scheduler used for byte-range requests against remote GeoTIFFs. */
+    /** @deprecated Use rangeRequests.scheduler. */
     rangeScheduler?: RangeRequestScheduler;
-    /** Optional scheduler configuration used when creating a per-source byte-range scheduler. */
+    /** @deprecated Use the top-level rangeRequests options. */
     rangeSchedulerProps?: RangeRequestSchedulerProps;
   };
 };
@@ -829,14 +829,19 @@ export class GeoTIFFRasterSource
 
   /** Returns the configured shared scheduler or lazily creates a per-source scheduler. */
   private _getRangeScheduler(): RangeRequestScheduler {
-    if (this.options.geotiff?.rangeScheduler) {
-      return this.options.geotiff.rangeScheduler;
-    }
+    const {
+      scheduler,
+      supportsSuffixRanges: _supportsSuffixRanges,
+      ...schedulerProps
+    } = this.options.rangeRequests ?? {};
+    const sharedScheduler = scheduler ?? this.options.geotiff?.rangeScheduler;
+    if (sharedScheduler) return sharedScheduler;
 
     if (!this._rangeScheduler) {
       this._rangeScheduler = new RangeRequestScheduler({
         batchDelayMs: 0,
-        ...this.options.geotiff?.rangeSchedulerProps
+        ...this.options.geotiff?.rangeSchedulerProps,
+        ...schedulerProps
       });
     }
 

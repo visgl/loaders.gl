@@ -15,6 +15,7 @@ import {
 import {coreApi, preload, selectLoader} from '@loaders.gl/core';
 import {
   resolveLoaderAuthenticationOptions,
+  type DataSourceOptions,
   type LoaderOptions,
   type LoaderWithParser,
   type RequestCredential
@@ -243,6 +244,7 @@ export function createSource(
   injectedCoreApi = coreApi
 ): Tiles3DSource | I3SSource {
   const sourceLoader = getSourceLoader(loader);
+  const {rangeRequests} = loadOptions as DataSourceOptions;
   const lowerCaseUrl = typeof url === 'string' ? url.toLowerCase() : '';
 
   if (url instanceof Blob && sourceLoader.id !== 'slpk' && sourceLoader.id !== '3tz') {
@@ -252,10 +254,12 @@ export function createSource(
   }
 
   if (sourceLoader.id === 'slpk' || lowerCaseUrl.endsWith('.slpk')) {
-    const archiveConfig =
-      sourceLoader.id === 'slpk'
-        ? createSLPKArchiveResolver(url)
-        : createSLPKArchiveResolver(url, sourceLoader);
+    const archiveConfig = createSLPKArchiveResolver(
+      url,
+      sourceLoader.id === 'slpk' ? undefined : sourceLoader,
+      undefined,
+      rangeRequests
+    );
     return new I3SSource(
       {
         url,
@@ -269,10 +273,12 @@ export function createSource(
   }
 
   if (sourceLoader.id === '3tz' || lowerCaseUrl.endsWith('.3tz')) {
-    const archiveConfig =
-      sourceLoader.id === '3tz'
-        ? createTiles3DArchiveResolver(url)
-        : createTiles3DArchiveResolver(url, sourceLoader);
+    const archiveConfig = createTiles3DArchiveResolver(
+      url,
+      sourceLoader.id === '3tz' ? undefined : sourceLoader,
+      undefined,
+      rangeRequests
+    );
     return new Tiles3DSource(
       {
         url,

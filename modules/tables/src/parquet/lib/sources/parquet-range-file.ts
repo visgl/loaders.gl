@@ -26,6 +26,8 @@ type ParquetRangeFileOptions = {
   headers?: HeadersInit;
   /** Range coalescing and diagnostics configuration. */
   rangeRequests?: ParquetRangeRequestOptions;
+  /** Tail bytes prefetched at open. */
+  footerPrefetchBytes?: number;
   /** Receives source-local transport telemetry deltas. */
   onTelemetry?: (event: ParquetRangeTelemetryEvent) => void;
 };
@@ -59,6 +61,12 @@ export class ParquetRangeFile implements ReadableFile {
   readonly url: string;
   /** Core transport, including CORS-hidden Content-Range fallback. */
   private readonly file: HttpFile;
+  /** Whether the remote host supports suffix ranges. */
+  private readonly supportsSuffixRanges: boolean;
+  /** Tail prefetch byte budget. */
+  private readonly footerPrefetchBytes: number;
+  /** Start of prefetched tail bytes, when available. */
+  private tailOffset?: number;
   /** Scheduler-backed reader used for normal range access. */
   private readonly scheduledFile: ScheduledReadableFile;
   /** Bounded cache for repeated metadata and small reads. */
@@ -77,6 +85,15 @@ export class ParquetRangeFile implements ReadableFile {
     this.handle = url;
     this.url = url;
     this.onTelemetry = options.onTelemetry;
+    this.supportsSuffixRanges = options.rangeRequests?.supportsSuffixRanges ?? false;
+    this.footerPrefetchBytes = options.footerPrefetchBytes ?? PARQUET_TAIL_PREFETCH_BYTES;
+    if (
+      !Number.isSafeInteger(this.footerPrefetchBytes) ||
+      this.footerPrefetchBytes < 0 ||
+      this.footerPrefetchBytes > Number.MAX_SAFE_INTEGER - PARQUET_HEADER_BYTES
+    ) {
+      throw new Error('Parquet footerPrefetchBytes must be a non-negative safe byte budget');
+    }
     // Do not add format-specific conditional headers: they can force a failing
     // CORS preflight. HttpFile validates visible response validators and preserves
     // explicit caller headers. Hidden range metadata is handled only in Core.
@@ -85,20 +102,21 @@ export class ParquetRangeFile implements ReadableFile {
       onTelemetry: (counters, error) => this.reportTelemetry(counters, error),
       fetchOptions: {headers: options.headers, signal: this.closeController.signal}
     });
+    const {
+      scheduler,
+      supportsSuffixRanges: _supportsSuffixRanges,
+      ...schedulerProps
+    } = options.rangeRequests ?? {};
     this.scheduledFile = new ScheduledReadableFile(this.file, {
-      scheduler: options.rangeRequests?.scheduler,
+      scheduler,
       schedulerProps: {
-        batchDelayMs: options.rangeRequests?.batchDelayMs ?? 0,
-        maxGapBytes: options.rangeRequests?.maxGapBytes,
-        rangeExpansionBytes: options.rangeRequests?.rangeExpansionBytes,
-        maxMergedBytes: options.rangeRequests?.maxMergedBytes,
-        stats: options.rangeRequests?.stats,
-        onEvent: options.rangeRequests?.onEvent
+        ...schedulerProps,
+        rangeExpansionBytes: schedulerProps.rangeExpansionBytes ?? schedulerProps.maxGapBytes ?? 0
       }
     });
     this.reportedTelemetry = this.file.getTelemetry();
     this.cache = new RangeRequestCache({
-      maxBytes: 65536,
+      maxBytes: Math.max(65_536, this.footerPrefetchBytes + PARQUET_HEADER_BYTES),
       onEvent: event => {
         if (event.type === 'hit') this.onTelemetry?.({type: 'cache-hit', cacheHits: 1});
       }
@@ -119,36 +137,41 @@ export class ParquetRangeFile implements ReadableFile {
     return {etag: identity?.etag, lastModified: identity?.lastModified};
   }
 
-  /**
-   * Pins the object identity with Core's one-byte probe, then reads the format header and, for
-   * files of at least 64 KiB, a 32 KiB tail concurrently.
-   *
-   * A Parquet file ends with the footer, a 4-byte footer length and the magic bytes (Apache
-   * Parquet format specification, "File Format"). Reading the tail speculatively lets the footer
-   * reader find the trailer, and a footer that fits in the tail, in the cache. This saves one or
-   * two sequential round trips per opened file on high-latency object stores.
-   */
+  /** Opens with a header read, or a suffix read when the caller opts into it. */
   async open(signal?: AbortSignal): Promise<this> {
     this.assertOpen();
     try {
-      await this.file.open(signal);
-      // Small objects keep exact footer reads: the prefetch must stay a bounded part of the file.
-      const tailLength =
-        this.size >= 2 * PARQUET_TAIL_PREFETCH_BYTES ? PARQUET_TAIL_PREFETCH_BYTES : 0;
-      const tailOffset = this.size - tailLength;
-      // Opening reads use the exact transport. Data reads use the scheduled wrapper.
-      const [header, tail] = await Promise.all([
-        this.file.read(0, PARQUET_HEADER_BYTES, signal),
-        tailLength > 0 ? this.file.read(tailOffset, tailLength, signal) : null
-      ]);
-      this.cache.set(this.url, 0, header);
-      if (tail) {
-        this.cache.set(this.url, tailOffset, tail);
+      if (this.supportsSuffixRanges && this.footerPrefetchBytes > 0) {
+        const tail = await this.file.readSuffix(this.footerPrefetchBytes, signal);
+        this.cacheTail(tail);
+        const header =
+          this.tailOffset === 0
+            ? tail.slice(0, PARQUET_HEADER_BYTES)
+            : await this.file.read(0, PARQUET_HEADER_BYTES, signal);
+        this.cache.set(this.url, 0, header);
+      } else {
+        const header = await this.file.read(0, PARQUET_HEADER_BYTES, signal);
+        this.cache.set(this.url, 0, header);
+        if (this.footerPrefetchBytes > 0 && this.size / 2 >= this.footerPrefetchBytes) {
+          this.cacheTail(
+            await this.file.read(
+              this.size - this.footerPrefetchBytes,
+              this.footerPrefetchBytes,
+              signal
+            )
+          );
+        }
       }
       return this;
     } finally {
       this.reportTelemetry();
     }
+  }
+
+  /** Retains an exact tail range for trailer and footer reads. */
+  private cacheTail(tail: ArrayBuffer): void {
+    this.tailOffset = this.size - tail.byteLength;
+    this.cache.set(this.url, this.tailOffset, tail);
   }
 
   /** Reads through the cache while Core coalesces and validates transport reads. */
@@ -169,6 +192,21 @@ export class ParquetRangeFile implements ReadableFile {
       throw new Error('Parquet byte range exceeds the object length or is invalid');
     }
     try {
+      if (
+        this.tailOffset !== undefined &&
+        offset < this.tailOffset &&
+        offset + length > this.tailOffset
+      ) {
+        const prefixLength = this.tailOffset - offset;
+        const tail = await this.cache.get(this.url, this.tailOffset, length - prefixLength, signal);
+        if (tail) {
+          const prefix = await this.read(offset, prefixLength, signal);
+          const result = new Uint8Array(length);
+          result.set(new Uint8Array(prefix));
+          result.set(new Uint8Array(tail), prefixLength);
+          return result.buffer;
+        }
+      }
       return await this.cache.read({
         sourceId: this.url,
         offset,

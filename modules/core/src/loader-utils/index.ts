@@ -318,7 +318,11 @@ export type {
 } from './source-types';
 export {isSourceLoader, supportsSourceCreation} from './source-types';
 
-export type {CoreAPI, DataSourceOptions} from './lib/sources/data-source';
+export type {
+  CoreAPI,
+  DataSourceOptions,
+  SourceRangeRequestOptions
+} from './lib/sources/data-source';
 export {getSourceLoaderOptions} from './lib/sources/data-source';
 export {DataSource} from './lib/sources/data-source';
 export type {

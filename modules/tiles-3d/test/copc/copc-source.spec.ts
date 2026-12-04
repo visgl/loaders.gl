@@ -10,7 +10,11 @@ import {COPCLoader, COPCTileSource, COPCWriter} from '@loaders.gl/tiles-3d/copc/
 import {loadCOPCHierarchyPage, loadCOPCNodeData, openCOPC} from '../../src/copc/lib/copc-reader';
 import {type COPCRangeReader} from '@loaders.gl/tiles-3d/copc';
 import {LASLoader} from '@loaders.gl/pointclouds/las';
-import {decodeLAZChunk, decodeLAZChunkTable} from '@loaders.gl/core/loader-utils';
+import {
+  decodeLAZChunk,
+  decodeLAZChunkTable,
+  RangeRequestScheduler
+} from '@loaders.gl/core/loader-utils';
 import {
   deduceMeshSchema,
   makeMeshArrowTable,
@@ -351,6 +355,33 @@ test('COPCLoader#creates a source through createDataSource', async () => {
   });
 
   expect(dataSource).toBeInstanceOf(COPCTileSource);
+});
+
+test('COPCLoader uses the caller’s range scheduler for remote reads', async () => {
+  const bytes = await (await createEllipsoidBlob()).arrayBuffer();
+  const scheduler = new RangeRequestScheduler({batchDelayMs: 0});
+  const scheduled = vi.spyOn(scheduler, 'scheduleRequest');
+  const source = COPCLoader.createDataSourceSync('https://example.invalid/model.copc.laz', {
+    rangeRequests: {scheduler},
+    core: {
+      fetch: async (_url, options) => {
+        const range = new Headers(options?.headers).get('Range')!;
+        const [, first, last] = /^bytes=(\d+)-(\d+)$/.exec(range)!;
+        const start = Number(first);
+        const end = Math.min(Number(last), bytes.byteLength - 1);
+        return new Response(bytes.slice(start, end + 1), {
+          status: 206,
+          headers: {'Content-Range': `bytes ${start}-${end}/${bytes.byteLength}`}
+        });
+      }
+    }
+  });
+  try {
+    await source.getMetadata();
+    expect(scheduled).toHaveBeenCalled();
+  } finally {
+    await source.close();
+  }
 });
 
 test('COPCLoader#conclusively reports common scan support', async () => {

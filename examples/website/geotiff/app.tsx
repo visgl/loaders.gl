@@ -75,12 +75,10 @@ export default function App(props: AppProps = {}) {
         data: DATA_URL,
         loaders: [GeoTIFFLoaderWithParser],
         sourceOptions: {
-          geotiff: {
-            rangeSchedulerProps: {
-              batchDelayMs: 50,
-              stats: rangeStatsObjectRef.current,
-              onEvent: onRangeRequest
-            }
+          rangeRequests: {
+            batchDelayMs: 50,
+            stats: rangeStatsObjectRef.current,
+            onEvent: onRangeRequest
           }
         },
         rasterParameters: {resampleMethod: 'nearest'},

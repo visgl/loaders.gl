@@ -302,7 +302,10 @@ export class I3SPointCloudSource
       getUrlWithToken(this.url, this.options.i3s?.token || null),
       this.options.searchParams
     );
-    return new ScheduledReadableFile(new HttpFile(url, {fetch: this.fetch}));
+    return new ScheduledReadableFile(new HttpFile(url, {fetch: this.fetch}), {
+      scheduler: this.options.rangeRequests?.scheduler,
+      schedulerProps: this.options.rangeRequests
+    });
   }
 
   private async getNode(nodeId: number): Promise<I3SPointCloudNode> {

@@ -725,3 +725,40 @@ test('ScheduledReadableFile rejects an out-of-bounds lazy read without failing a
     await scheduled.close();
   }
 });
+
+test('HttpFile reads a clamped suffix and pins the identity before subsequent reads', async () => {
+  const requests: (string | null)[] = [];
+  const file = new HttpFile(URL, {
+    fetch: async (_url, options) => {
+      const range = new Headers(options?.headers).get('Range');
+      requests.push(range);
+      if (range === 'bytes=-64') {
+        return new Response(DATA, {
+          status: 206,
+          headers: {'Content-Range': 'bytes 0-31/32', ETag: '"version-1"'}
+        });
+      }
+      return createRangeResponse(options, {etag: '"version-1"'});
+    }
+  });
+  try {
+    expect(new Uint8Array(await file.readSuffix(64))).toEqual(DATA);
+    expect(file.getIdentitySnapshot()?.etag).toBe('"version-1"');
+    expect(new Uint8Array(await file.readSuffix(4))).toEqual(DATA.slice(-4));
+    expect(requests).toEqual(['bytes=-64', 'bytes=28-31']);
+  } finally {
+    await file.close();
+  }
+});
+
+test('HttpFile rejects a suffix response without visible Content-Range', async () => {
+  const file = new HttpFile(URL, {
+    fetch: async () => new Response(DATA, {status: 206})
+  });
+  try {
+    await expect(file.readSuffix(4)).rejects.toThrow(/Content-Range/);
+    expect(file.getIdentitySnapshot()).toBeNull();
+  } finally {
+    await file.close();
+  }
+});

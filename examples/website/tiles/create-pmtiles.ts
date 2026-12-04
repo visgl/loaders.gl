@@ -249,14 +249,12 @@ export async function createPMTilesExampleArchive(
     );
     signal.throwIfAborted();
     const source = new GeoTIFFRasterSource(sourceInput, {
-      geotiff: {
-        requireContentRange: true,
-        rangeSchedulerProps: {
-          maxTotalBytes: PMTILES_EXAMPLE_LIMITS.inputBytes,
-          onEvent(event) {
-            if (event.type === 'response')
-              report({bytesRead: (progress.bytesRead ?? 0) + (event.responseBytes ?? 0)}, false);
-          }
+      geotiff: {requireContentRange: true},
+      rangeRequests: {
+        maxTotalBytes: PMTILES_EXAMPLE_LIMITS.inputBytes,
+        onEvent(event) {
+          if (event.type === 'response')
+            report({bytesRead: (progress.bytesRead ?? 0) + (event.responseBytes ?? 0)}, false);
         }
       }
     });
