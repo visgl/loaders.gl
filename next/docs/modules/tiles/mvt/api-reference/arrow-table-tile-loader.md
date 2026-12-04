@@ -98,3 +98,7 @@ For shared loading controls and parser configuration, see [Source options](https
 Existing identifier columns remain Arrow columns. GeoJSON-specific `promoteId`, `generateId`, `shape`, and `lineMetrics` options are not part of this source's API.
 
 When setting `maxZoom` below 5, also lower `indexMaxZoom` to avoid exceeding the maximum tile zoom.
+
+## Tile grid metadata[​](#tile-grid-metadata "Direct link to Tile grid metadata")
+
+`getMetadata()` exposes the logical Web Mercator XYZ grid from level zero through `table.maxZoom`. The 256-pixel tiles describe the matrix resolution. `table.extent` controls the internal vector coordinate scale, and the grid may contain tiles with no features. Pass the published numeric matrix ID as `tileMatrix` to `getTileData()`.
