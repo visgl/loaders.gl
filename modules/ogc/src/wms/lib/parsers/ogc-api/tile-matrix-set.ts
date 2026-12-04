@@ -8,6 +8,7 @@ import {getCRSAuthorityAxisOrder, type ReadonlyCRSDefinition} from '@math.gl/geo
 import {
   getServiceCRSAbbreviatedAxisOrder,
   getServiceCRSAxisOrder,
+  hasWestingAndSouthingAxes,
   type ServiceCRSAxisOrder
 } from '../../../crs-utils';
 import {
@@ -72,8 +73,8 @@ export type OGCTileMatrixSetOptions = {
    */
   metersPerUnit?: number | null;
   /**
-   * Axis order of `pointOfOrigin`. When set, it overrides the declared `orderedAxes` and the
-   * built-in table of latitude-first and northing-first EPSG CRSs (see `getServiceCRSAxisOrder`).
+   * Overrides the tuple order from `orderedAxes`, the embedded definition or the CRS identifier.
+   * Westing and southing signs still follow the native CRS.
    */
   axisOrder?: ServiceCRSAxisOrder;
 };
@@ -81,7 +82,9 @@ export type OGCTileMatrixSetOptions = {
 /**
  * Converts an OGC TileMatrixSet 2.0 JSON document to the shared tile-grid shape. Origins are
  * returned in XY order with their `cornerOfOrigin`; `cellSize` is used when present, and a scale
- * denominator is converted only when the CRS unit is known.
+ * denominator is converted only when the CRS unit is known. For known EPSG westing/southing
+ * CRSs, XY is east-positive and north-positive. Negate both coordinates to recover native
+ * westing and southing, then apply the CRS tuple order.
  */
 export function convertOGCTileMatrixSetToTileGrid(
   tileMatrixSet: OGCTileMatrixSet,
@@ -96,13 +99,15 @@ export function convertOGCTileMatrixSetToTileGrid(
   const metersPerUnit = getMetersPerUnit(crs, options.metersPerUnit);
   const swapAxes =
     (options.axisOrder || getAxisOrder(tileMatrixSet.orderedAxes, crs, crsDefinition)) === 'yx';
+  const reverseAxes = hasWestingAndSouthingAxes(crs);
   const matrices = tileMatrixSet.tileMatrices.map(matrix =>
-    toTileGridMatrix(matrix, swapAxes, metersPerUnit)
+    toTileGridMatrix(matrix, swapAxes, reverseAxes, metersPerUnit)
   );
   if (new Set(matrices.map(matrix => matrix.id)).size !== matrices.length) {
     throw new Error('OGC TileMatrixSet requires unique tile matrix identifiers');
   }
   const grid = createTileGrid(crs, matrices);
+  if (reverseAxes) grid.nativeAxesWestingSouthing = true;
   if (crsDefinition !== undefined) grid.crsDefinition = crsDefinition;
   if (matrices.some(matrix => matrix.variableMatrixWidths?.length)) validateTileGrid(grid);
   return grid;
@@ -112,6 +117,7 @@ export function convertOGCTileMatrixSetToTileGrid(
 function toTileGridMatrix(
   matrix: OGCTileMatrix,
   swapAxes: boolean,
+  reverseAxes: boolean,
   metersPerUnit: number | undefined
 ): TileGridMatrix {
   if (typeof matrix?.id !== 'string' || !matrix.id) {
@@ -145,6 +151,7 @@ function toTileGridMatrix(
         : getScaleDenominatorResolution(matrix.scaleDenominator, metersPerUnit),
     point: matrix.pointOfOrigin,
     swapAxes,
+    reverseAxes,
     cornerOfOrigin: matrix.cornerOfOrigin,
     tileWidth: matrix.tileWidth,
     tileHeight: matrix.tileHeight,
@@ -189,7 +196,7 @@ const Y_FIRST_AXIS_NAME =
 
 /**
  * Returns the axis order of `pointOfOrigin`. Declared `orderedAxes` win: a first axis naming
- * latitude, northing or southing means the point is written Y first. X/Y abbreviations use the
+ * latitude, northing or southing means the point is written Y first. Axis abbreviations use the
  * CRS meaning when known. Without declared axes, try the embedded definition first and then
  * the shared service rule for the identifier.
  */
