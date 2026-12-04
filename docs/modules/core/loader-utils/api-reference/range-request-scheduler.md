@@ -80,6 +80,11 @@ const rangeStats = getRangeStats(stats);
 
 ## Constructor
 
+### `RangeRequestScheduler.from(schedulerOrProps?, defaults?)`
+
+Returns the supplied scheduler instance, or creates one from the supplied props. The optional
+defaults apply only when creating a scheduler.
+
 ### `new RangeRequestScheduler(props?)`
 
 Creates a scheduler for one group of byte-range-addressable resources.

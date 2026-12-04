@@ -251,7 +251,7 @@ const source = await createDataSource(url, [PMTilesLoader, MVTLoader], {
 
 Parquet, GeoTIFF, COPC, I3S point-cloud SLPK, and indexed 3TZ and SLPK sources accept
 `rangeRequests.scheduler` to share a transfer budget, or scheduler
-settings such as `rangeRequests.maxConcurrency` to configure their own scheduler. The
+props such as `{maxConcurrency: 4}` in `rangeRequests.scheduler` to configure a private scheduler. The
 `rangeRequests.supportsSuffixRanges` capability applies when a source implements suffix reads.
 Format-specific limits, such as `parquet.footerPrefetchBytes`, belong in the format options.
 

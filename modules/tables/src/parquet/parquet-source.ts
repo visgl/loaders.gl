@@ -257,10 +257,6 @@ const PARQUET_SOURCE_DEFAULT_OPTIONS = {
     verifyFooterSignature: true,
     onTelemetry: undefined!,
     workerUrl: undefined!
-  },
-  rangeRequests: {
-    coalesceDelayMs: 0,
-    coalesceMaxGapBytes: 0
   }
 };
 

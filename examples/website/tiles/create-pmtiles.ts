@@ -251,10 +251,12 @@ export async function createPMTilesExampleArchive(
     const source = new GeoTIFFRasterSource(sourceInput, {
       geotiff: {requireContentRange: true},
       rangeRequests: {
-        maxTotalBytes: PMTILES_EXAMPLE_LIMITS.inputBytes,
-        onEvent(event) {
-          if (event.type === 'response')
-            report({bytesRead: (progress.bytesRead ?? 0) + (event.responseBytes ?? 0)}, false);
+        scheduler: {
+          maxTotalBytes: PMTILES_EXAMPLE_LIMITS.inputBytes,
+          onEvent(event) {
+            if (event.type === 'response')
+              report({bytesRead: (progress.bytesRead ?? 0) + (event.responseBytes ?? 0)}, false);
+          }
         }
       }
     });

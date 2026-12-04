@@ -3,7 +3,12 @@
 // Copyright (c) vis.gl contributors
 
 import type {ReadableFile, Stat, HttpFileTelemetry} from '@loaders.gl/core/loader-utils';
-import {HttpFile, RangeRequestCache, ScheduledReadableFile} from '@loaders.gl/core/loader-utils';
+import {
+  HttpFile,
+  RangeRequestCache,
+  RangeRequestScheduler,
+  ScheduledReadableFile
+} from '@loaders.gl/core/loader-utils';
 import type {ParquetObjectVersion, ParquetRangeRequestOptions} from '../../parquet-source-types';
 
 /** Length of the Parquet magic header read when a file opens. */
@@ -102,17 +107,10 @@ export class ParquetRangeFile implements ReadableFile {
       onTelemetry: (counters, error) => this.reportTelemetry(counters, error),
       fetchOptions: {headers: options.headers, signal: this.closeController.signal}
     });
-    const {
-      scheduler,
-      supportsSuffixRanges: _supportsSuffixRanges,
-      ...schedulerProps
-    } = options.rangeRequests ?? {};
     this.scheduledFile = new ScheduledReadableFile(this.file, {
-      scheduler,
-      schedulerProps: {
-        ...schedulerProps,
-        coalesceMaxGapBytes: schedulerProps.coalesceMaxGapBytes ?? 0
-      }
+      scheduler: RangeRequestScheduler.from(options.rangeRequests?.scheduler, {
+        coalesceMaxGapBytes: 0
+      })
     });
     this.reportedTelemetry = this.file.getTelemetry();
     this.cache = new RangeRequestCache({

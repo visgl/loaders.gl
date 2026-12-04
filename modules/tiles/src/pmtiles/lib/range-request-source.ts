@@ -4,12 +4,14 @@
 
 import {
   RangeRequestScheduler,
-  type RangeRequestSchedulerProps
+  type RangeRequestSchedulerOptions
 } from '@loaders.gl/core/loader-utils';
 import type {Source, RangeResponse} from 'pmtiles';
 
 /** Options for the PMTiles range-request source adapter. */
-export type RangeRequestSourceOptions = RangeRequestSchedulerProps & {
+export type RangeRequestSourceOptions = {
+  /** Shared scheduler or props for a private scheduler. */
+  scheduler?: RangeRequestSchedulerOptions;
   /** Fetch function used for PMTiles HTTP requests. */
   fetch?: (url: string, options?: RequestInit) => Promise<Response>;
 };
@@ -28,13 +30,7 @@ export class RangeRequestSource implements Source {
   constructor(url: string, options: RangeRequestSourceOptions = {}) {
     this.url = url;
     this.fetch = options.fetch || fetch;
-    this.scheduler = new RangeRequestScheduler({
-      coalesceDelayMs: options.coalesceDelayMs ?? 0,
-      coalesceMaxGapBytes: options.coalesceMaxGapBytes,
-      coalesceMaxBytes: options.coalesceMaxBytes,
-      stats: options.stats,
-      onEvent: options.onEvent
-    });
+    this.scheduler = RangeRequestScheduler.from(options.scheduler);
   }
 
   /** Returns the PMTiles source cache key. */

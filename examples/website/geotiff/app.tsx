@@ -76,9 +76,11 @@ export default function App(props: AppProps = {}) {
         loaders: [GeoTIFFLoaderWithParser],
         sourceOptions: {
           rangeRequests: {
-            coalesceDelayMs: 50,
-            stats: rangeStatsObjectRef.current,
-            onEvent: onRangeRequest
+            scheduler: {
+              coalesceDelayMs: 50,
+              stats: rangeStatsObjectRef.current,
+              onEvent: onRangeRequest
+            }
           }
         },
         rasterParameters: {resampleMethod: 'nearest'},

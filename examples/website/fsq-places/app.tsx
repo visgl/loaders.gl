@@ -43,7 +43,7 @@ const ROW_GROUP_CONCURRENCY = 4;
  * Range coalescing for the FSQ host. Selected column chunks are separated by unselected columns,
  * so a 1 MiB gap joins one row group's chunks, and neighboring row groups, into few requests.
  */
-const FSQ_RANGE_REQUESTS = {coalesceDelayMs: 0, coalesceMaxGapBytes: 1_048_576};
+const FSQ_RANGE_SCHEDULER = {coalesceMaxGapBytes: 1_048_576};
 const INITIAL_VIEW_STATE: MapViewState = {
   longitude: -71.064,
   latitude: 42.357,
@@ -101,7 +101,7 @@ export default function App(props: AppProps = {}) {
       core: {worker: true},
       parquet: {preserveBinary: true, workerUrl: PARQUET_SOURCE_WORKER_URL},
       parquetDataset: {fileConcurrency: 2},
-      rangeRequests: FSQ_RANGE_REQUESTS
+      rangeRequests: {scheduler: FSQ_RANGE_SCHEDULER}
     });
     activeSource.current = source;
     setLoading(true);

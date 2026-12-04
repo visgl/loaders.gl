@@ -47,12 +47,12 @@ are described in the [RangeRequestScheduler reference](./range-request-scheduler
 
 ## Constructor
 
-`new ScheduledReadableFile(file, {scheduler?, schedulerProps?})`
+`new ScheduledReadableFile(file, {scheduler?})`
 
-- Supply `scheduler` to share a transfer budget across wrappers. Each wrapper has an independent
-  request identity, so even two files at the same URL cannot coalesce with each other.
-- Supply `schedulerProps` to configure a private scheduler. Without either option, the wrapper
-  creates a private scheduler with a zero-millisecond batching delay and the standard range limits.
+- Pass a `RangeRequestScheduler` instance to share a transfer budget across wrappers. Each wrapper
+  has an independent request identity, so even two files at the same URL cannot coalesce.
+- Pass `RangeRequestSchedulerProps` as `scheduler` to configure a private scheduler. Omitting it
+  creates a private scheduler with the standard range limits.
 
 ## File access and ownership
 

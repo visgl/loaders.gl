@@ -464,12 +464,8 @@ individual read.
 | `parquet.batchSize` / `read.batchSize` | `number` | one row group | Maximum rows per emitted batch. |
 | `parquet.concurrency` / `read.concurrency` | `number` | `1` | Maximum row groups decoded concurrently. |
 | `read.signal` | `AbortSignal` | `undefined` | Cancels this read and its outstanding ranges. |
-| `rangeRequests.scheduler` | `RangeRequestScheduler` | per-source scheduler | Reuses a shared loaders.gl range scheduler. |
-| `rangeRequests.coalesceDelayMs` | `number` | `0` | Delay before coalescing queued ranges. |
-| `rangeRequests.coalesceMaxGapBytes` | `number` | `0` | Maximum overfetch used to combine nearby ranges. |
-| `rangeRequests.coalesceMaxBytes` | `number` | scheduler default | Maximum size of one merged transport range. |
-| `rangeRequests.stats` | `Stats` | scheduler default | probe.gl range-request counters. |
-| `rangeRequests.onEvent` | `(event) => void` | `undefined` | Range scheduling diagnostic callback. |
+| `rangeRequests.scheduler` | `RangeRequestScheduler \| RangeRequestSchedulerProps` | per-source scheduler | Pass a shared scheduler or [configure a private one](../../../core/loader-utils/api-reference/range-request-scheduler.md). Parquet defaults to a zero-byte gap for its private scheduler. |
+| `rangeRequests.supportsSuffixRanges` | `boolean` | `false` | Enables footer-first startup when the host supports suffix ranges and exposes `Content-Range`. |
 
 ## Package-local WASM
 

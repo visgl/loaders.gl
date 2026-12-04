@@ -56,6 +56,9 @@ export type RangeRequestSchedulerProps = {
   onEvent?: (event: RangeRequestEvent) => void;
 };
 
+/** A shared range scheduler or options for creating a private one. */
+export type RangeRequestSchedulerOptions = RangeRequestScheduler | RangeRequestSchedulerProps;
+
 /** One logical byte-range request handled by `RangeRequestScheduler.scheduleRequest()`. */
 export type RangeRequest = {
   /** Stable identifier for the remote byte-range-addressable resource. */
@@ -219,6 +222,16 @@ export class RangeRequestScheduler {
   private finalized = false;
   /** Pending batch window, independent of in-flight transport requests. */
   private flushTimer: ReturnType<typeof setTimeout> | null = null;
+
+  /** Reuses a caller-owned scheduler or creates one with optional source defaults. */
+  static from(
+    scheduler?: RangeRequestSchedulerOptions,
+    defaults?: RangeRequestSchedulerProps
+  ): RangeRequestScheduler {
+    return scheduler instanceof RangeRequestScheduler
+      ? scheduler
+      : new RangeRequestScheduler({...defaults, ...scheduler});
+  }
 
   /** Creates a scheduler for one group of byte-range-addressable resources. */
   constructor(props: RangeRequestSchedulerProps = {}) {

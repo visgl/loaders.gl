@@ -213,6 +213,7 @@ export type {
   RangeFetchRequest,
   RangeRequest,
   RangeRequestEvent,
+  RangeRequestSchedulerOptions,
   RangeRequestSchedulerProps,
   RangeRequestTransportResult,
   RangeStats

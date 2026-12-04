@@ -1937,8 +1937,7 @@ function createCOPCReadableFile(
   }
   if (isBrowser || /^https?:\/\//i.test(url)) {
     return new ScheduledReadableFile(new HttpFile(url, {fetch: fetchFunction}), {
-      scheduler: rangeRequests?.scheduler,
-      schedulerProps: rangeRequests
+      scheduler: rangeRequests?.scheduler
     });
   }
   return new NodeFile(url, 'r');

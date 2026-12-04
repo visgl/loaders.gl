@@ -327,8 +327,7 @@ test('GeoTIFFRasterSource ignores late aborts without poisoning subsequent raste
 
   const source = new GeoTIFFRasterSource('https://example.com/gfw-azores.tif', {
     rangeRequests: {
-      coalesceDelayMs: 0,
-      stats: createRangeStats('geotiff-abort-recovery')
+      scheduler: {stats: createRangeStats('geotiff-abort-recovery')}
     },
     core: {fetch: mockFetch as typeof fetch}
   });

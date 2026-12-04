@@ -258,8 +258,8 @@ its revision or authorization changes: its bounded decoder cache belongs to that
 source instance. Sharing a scheduler does not share initialization or decoded caches.
 
 Configure remote range scheduling with the shared top-level `rangeRequests` options. Pass
-`rangeRequests.scheduler` to share a scheduler with another source, or configure the source’s own
-scheduler with fields such as `rangeRequests.coalesceDelayMs` and `rangeRequests.maxTotalBytes`.
+a scheduler instance as `rangeRequests.scheduler` to share it with another source, or pass scheduler
+props such as `{coalesceDelayMs: 10, maxTotalBytes: 1_048_576}` to configure a private scheduler.
 GeoTIFF uses explicit ranges. The `supportsSuffixRanges` capability is used by sources with
 suffix-based opening, such as Parquet.
 
@@ -267,7 +267,7 @@ Encoded byte ranges use the existing loaders.gl `RangeRequestCache`, scoped to o
 source with `geotiff.rangeCacheProps.maxEntries` (128 by default) and `maxBytes`
 (8 MiB by default). Both must be nonnegative safe integers; zero disables settled
 retention. Pending client requests, including shared cache subscribers, are limited
-by `rangeRequests.maxQueueSize` (4096 by default). geotiff.js's internal block
+by `rangeRequests.scheduler.maxQueueSize` (4096 by default). geotiff.js's internal block
 cache is disabled because its interrupted-block retry can omit cancellation. The
 loaders.gl cache coalesces exact reads and the scheduler coalesces adjacent ranges;
 only the last subscriber aborts owned transport. Cached buffers are copied for readers.

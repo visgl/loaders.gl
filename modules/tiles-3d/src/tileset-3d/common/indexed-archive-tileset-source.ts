@@ -154,8 +154,7 @@ export class IndexedArchiveTilesetSource<ArchiveT> implements TilesetSourceResol
 
     if (/^https?:\/\//i.test(data)) {
       return new ScheduledReadableFile(new HttpFile(data), {
-        scheduler: this.options.rangeRequests?.scheduler,
-        schedulerProps: this.options.rangeRequests
+        scheduler: this.options.rangeRequests?.scheduler
       });
     }
 

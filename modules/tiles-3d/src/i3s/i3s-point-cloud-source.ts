@@ -303,8 +303,7 @@ export class I3SPointCloudSource
       this.options.searchParams
     );
     return new ScheduledReadableFile(new HttpFile(url, {fetch: this.fetch}), {
-      scheduler: this.options.rangeRequests?.scheduler,
-      schedulerProps: this.options.rangeRequests
+      scheduler: this.options.rangeRequests?.scheduler
     });
   }
 

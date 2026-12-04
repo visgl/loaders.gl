@@ -76,7 +76,7 @@ export type GeoTIFFSourceLoaderOptions = DataSourceOptions & {
     maxDecodedBytes?: number;
     /** @deprecated Use rangeRequests.scheduler. */
     rangeScheduler?: RangeRequestScheduler;
-    /** @deprecated Use the top-level rangeRequests options. */
+    /** @deprecated Pass scheduler props as rangeRequests.scheduler. */
     rangeSchedulerProps?: RangeRequestSchedulerProps;
   };
 };
@@ -829,22 +829,13 @@ export class GeoTIFFRasterSource
 
   /** Returns the configured shared scheduler or lazily creates a per-source scheduler. */
   private _getRangeScheduler(): RangeRequestScheduler {
-    const {
+    const scheduler = this.options.rangeRequests?.scheduler ?? this.options.geotiff?.rangeScheduler;
+    if (scheduler instanceof RangeRequestScheduler) return scheduler;
+
+    this._rangeScheduler ??= RangeRequestScheduler.from(
       scheduler,
-      supportsSuffixRanges: _supportsSuffixRanges,
-      ...schedulerProps
-    } = this.options.rangeRequests ?? {};
-    const sharedScheduler = scheduler ?? this.options.geotiff?.rangeScheduler;
-    if (sharedScheduler) return sharedScheduler;
-
-    if (!this._rangeScheduler) {
-      this._rangeScheduler = new RangeRequestScheduler({
-        coalesceDelayMs: 0,
-        ...this.options.geotiff?.rangeSchedulerProps,
-        ...schedulerProps
-      });
-    }
-
+      this.options.geotiff?.rangeSchedulerProps
+    );
     return this._rangeScheduler;
   }
 

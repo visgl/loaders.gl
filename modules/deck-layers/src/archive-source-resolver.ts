@@ -190,8 +190,7 @@ async function openArchiveReadableFile(
 
   if (/^https?:\/\//i.test(data)) {
     return new ScheduledReadableFile(new HttpFile(data), {
-      scheduler: rangeRequests?.scheduler,
-      schedulerProps: rangeRequests
+      scheduler: rangeRequests?.scheduler
     });
   }
 

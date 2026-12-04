@@ -103,7 +103,7 @@ export default function App(props: AppProps = {}) {
       core: {worker: true},
       parquet: {preserveBinary: true, workerUrl: PARQUET_SOURCE_WORKER_URL},
       parquetDataset: {fileConcurrency: 2},
-      rangeRequests: {coalesceDelayMs: 0, coalesceMaxGapBytes: 0}
+      rangeRequests: {scheduler: {coalesceMaxGapBytes: 0}}
     });
     activeSource.current = source;
     setLoading(true);

@@ -8,17 +8,14 @@ import type {ReadableFile} from '../files/file';
 import {mergeOptions} from '../option-utils/merge-options';
 import {resolvePath} from '../path-utils/file-aliases';
 import {getLoaderLog} from '../log-utils/log';
-import type {
-  RangeRequestScheduler,
-  RangeRequestSchedulerProps
-} from '../request-utils/range-request-scheduler';
+import type {RangeRequestSchedulerOptions} from '../request-utils/range-request-scheduler';
 import {getAuthenticatedFetch} from '../request-utils/request-credentials';
 import {resolveAuthenticationOptions} from '../request-utils/authentication';
 
 /** Shared byte-range configuration for sources that schedule remote reads. */
-export type SourceRangeRequestOptions = RangeRequestSchedulerProps & {
-  /** Shared scheduler. Sources must not finalize a scheduler owned by the caller. */
-  scheduler?: RangeRequestScheduler;
+export type SourceRangeRequestOptions = {
+  /** Shared scheduler or props for a source-owned scheduler. */
+  scheduler?: RangeRequestSchedulerOptions;
   /** Host supports suffix ranges. Relevant only to sources that opt into suffix reads. */
   supportsSuffixRanges?: boolean;
 };

@@ -130,7 +130,7 @@ test('Parquet reuses a short suffix response for the header', async () => {
   const bytes = Uint8Array.of(80, 65, 82, 49, 1, 2, 3, 4);
   const requests: string[] = [];
   const file = new ParquetRangeFile('https://example.invalid/data.parquet', {
-    rangeRequests: {supportsSuffixRanges: true, maxTotalBytes: 16},
+    rangeRequests: {supportsSuffixRanges: true, scheduler: {maxTotalBytes: 16}},
     footerPrefetchBytes: 16,
     fetch: async (_url, options) => {
       requests.push(new Headers(options?.headers).get('Range')!);
