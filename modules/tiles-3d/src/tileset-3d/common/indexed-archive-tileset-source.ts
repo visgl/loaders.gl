@@ -3,13 +3,21 @@
 // Copyright (c) vis.gl contributors
 
 import {BlobFile, HttpFile, ScheduledReadableFile, path} from '@loaders.gl/core/loader-utils';
-import type {CoreAPI, Loader, LoaderOptions, ReadableFile} from '@loaders.gl/core/loader-utils';
+import type {
+  CoreAPI,
+  Loader,
+  LoaderOptions,
+  ReadableFile,
+  SourceRangeRequestOptions
+} from '@loaders.gl/core/loader-utils';
 import type {TilesetSourceResolver} from './tileset-source';
 
 /** Options for {@link IndexedArchiveTilesetSource}. */
 export type IndexedArchiveTilesetSourceOptions<ArchiveT> = {
   /** Archive URL or Blob. */
   data: string | Blob;
+  /** Scheduling options for remote archive reads. */
+  rangeRequests?: SourceRangeRequestOptions;
   /** Filename to expose for Blob inputs that do not provide a name. */
   fallbackFilename: string;
   /** Archive file extension used as the URL path marker. */
@@ -145,7 +153,9 @@ export class IndexedArchiveTilesetSource<ArchiveT> implements TilesetSourceResol
     }
 
     if (/^https?:\/\//i.test(data)) {
-      return new ScheduledReadableFile(new HttpFile(data));
+      return new ScheduledReadableFile(new HttpFile(data), {
+        scheduler: this.options.rangeRequests?.scheduler
+      });
     }
 
     const coreApi = this.options.getCoreApi();

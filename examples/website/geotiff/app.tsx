@@ -75,9 +75,9 @@ export default function App(props: AppProps = {}) {
         data: DATA_URL,
         loaders: [GeoTIFFLoaderWithParser],
         sourceOptions: {
-          geotiff: {
-            rangeSchedulerProps: {
-              batchDelayMs: 50,
+          rangeRequests: {
+            scheduler: {
+              coalesceDelayMs: 50,
               stats: rangeStatsObjectRef.current,
               onEvent: onRangeRequest
             }

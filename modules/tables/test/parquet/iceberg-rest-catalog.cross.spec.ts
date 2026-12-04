@@ -61,7 +61,7 @@ test('IcebergRestCatalog accepts inline table metadata', async () => {
 });
 
 test('IcebergRestCatalog can share the loader-utils request scheduler', async () => {
-  const requestScheduler = new RequestScheduler({maxRequests: 1});
+  const requestScheduler = new RequestScheduler({maxConcurrency: 1});
   let activeRequests = 0;
   let maximumActiveRequests = 0;
   const catalog = new IcebergRestCatalog({

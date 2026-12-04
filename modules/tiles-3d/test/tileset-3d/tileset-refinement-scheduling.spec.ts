@@ -234,7 +234,7 @@ describe('replacement refinement scheduling', () => {
   test('bounds discovered requests and cancels queued children after zooming back out', async () => {
     await withFakeTimers(async () => {
       const {parent, traverser, tileset, frameState} = createTraversalGroup();
-      const scheduler = new RequestScheduler({maxRequests: 2});
+      const scheduler = new RequestScheduler({maxConcurrency: 2});
       traverser.traverse(parent, frameState, {});
 
       const requests = Object.values(traverser.requestedTiles).map(child => {

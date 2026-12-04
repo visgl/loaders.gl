@@ -15,9 +15,10 @@ type RequestResult = {
 export type RequestSchedulerProps = {
   id?: string;
   throttleRequests?: boolean;
-  maxRequests?: number;
-  /** Quiet period after the most recent new request; completions never restart this timer. */
-  debounceTime?: number;
+  /** Maximum number of simultaneous active requests. */
+  maxConcurrency?: number;
+  /** Quiet period in milliseconds after the most recent new request. Completions do not restart it. */
+  debounceTimeMs?: number;
 };
 
 const STAT_QUEUED_REQUESTS = 'Queued Requests';
@@ -31,12 +32,12 @@ const DEFAULT_PROPS: Required<RequestSchedulerProps> = {
   /** Specifies if the request scheduler should throttle incoming requests, mainly for comparative testing. */
   throttleRequests: true,
   /** The maximum number of simultaneous active requests. Un-throttled requests do not observe this limit. */
-  maxRequests: 6,
+  maxConcurrency: 6,
   /**
    * Specifies a debounce time, in milliseconds. All requests are queued, until no new requests have
    * been added to the queue for this amount of time.
    */
-  debounceTime: 0
+  debounceTimeMs: 0
 };
 
 /** Tracks one request */
@@ -81,11 +82,11 @@ export default class RequestScheduler {
     if (props.throttleRequests !== undefined) {
       this.props.throttleRequests = props.throttleRequests;
     }
-    if (props.maxRequests !== undefined) {
-      this.props.maxRequests = props.maxRequests;
+    if (props.maxConcurrency !== undefined) {
+      this.props.maxConcurrency = props.maxConcurrency;
     }
-    if (props.debounceTime !== undefined) {
-      this.props.debounceTime = props.debounceTime;
+    if (props.debounceTimeMs !== undefined) {
+      this.props.debounceTimeMs = props.debounceTimeMs;
     }
   }
 
@@ -169,7 +170,7 @@ export default class RequestScheduler {
     if (this.updateTimer !== null) {
       clearTimeout(this.updateTimer);
     }
-    this.updateTimer = setTimeout(() => this._issueNewRequestsAsync(), this.props.debounceTime);
+    this.updateTimer = setTimeout(() => this._issueNewRequestsAsync(), this.props.debounceTimeMs);
   }
 
   /** Clears timer ownership before updating priorities and dispatching queued requests. */
@@ -179,7 +180,7 @@ export default class RequestScheduler {
     }
     this.updateTimer = null;
 
-    const freeSlots = Math.max(this.props.maxRequests - this.activeRequestCount, 0);
+    const freeSlots = Math.max(this.props.maxConcurrency - this.activeRequestCount, 0);
 
     if (freeSlots === 0) {
       return;

@@ -54,10 +54,10 @@ function createFloatTIFF(mixed = false, pixelOffset = 4096): Uint8Array {
 
 test('real GeoTIFF shared ranges preserve active subscribers, cache bounds, reasons and borrowed scheduler', async () => {
   const bytes = createFloatTIFF();
-  const scheduler = new RangeRequestScheduler({batchDelayMs: 0});
+  const scheduler = new RangeRequestScheduler({coalesceDelayMs: 0});
   const source = new GeoTIFFRasterSource('https://example.invalid/asset', {
+    rangeRequests: {scheduler},
     geotiff: {
-      rangeScheduler: scheduler,
       rangeCacheProps: {maxEntries: 2, maxBytes: 2048}
     }
   });
