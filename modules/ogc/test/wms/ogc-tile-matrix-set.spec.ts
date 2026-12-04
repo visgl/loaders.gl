@@ -2,10 +2,11 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) vis.gl contributors
 
-import {expect, test} from 'vitest';
+import {expect, test, vi} from 'vitest';
+import {TileSourceAdapter} from '@loaders.gl/core/loader-utils';
 import type {OGCTileMatrixSet} from '@loaders.gl/ogc/wms';
 import {convertOGCTileMatrixSetToTileGrid} from '@loaders.gl/ogc/wms/api';
-import {OGCAPITilesLoader} from '@loaders.gl/ogc/wms/bundled';
+import {OGCAPITilesLoader, WMSLoader} from '@loaders.gl/ogc/wms/bundled';
 import {getTileBounds} from '@math.gl/geospatial/tiles';
 
 /** The first two levels of the OGC WebMercatorQuad registry entry. */
@@ -523,6 +524,51 @@ test.each([
   expect(origin([...orderedAxes].reverse())).toEqual([...expected].reverse());
 });
 
+test.each([
+  {crs: 'EPSG:5513', point: [300, 100], axes: ['X', 'Y']},
+  {crs: 'urn:ogc:def:crs:EPSG::29371', point: [100, 300], axes: ['Y', 'X']},
+  {crs: {uri: 'https://www.opengis.net/def/crs/EPSG/0/2046'}, point: [100, 300], axes: ['Y', 'X']},
+  {crs: 'EPSG:5017', point: [300, 100], axes: ['P', 'M']}
+])('converts westing and southing to east-positive and north-positive tile bounds ($crs)', ({
+  crs,
+  point,
+  axes
+}) => {
+  for (const cornerOfOrigin of ['topLeft', 'bottomLeft'] as const) {
+    const matrixSet = {
+      crs,
+      tileMatrices: [
+        {
+          id: '0',
+          cellSize: 2,
+          pointOfOrigin: point,
+          cornerOfOrigin,
+          tileWidth: 10,
+          tileHeight: 5,
+          matrixWidth: 4,
+          matrixHeight: 4
+        }
+      ]
+    };
+    const reversed = {
+      ...matrixSet,
+      tileMatrices: [{...matrixSet.tileMatrices[0], pointOfOrigin: [...point].reverse()}]
+    };
+    for (const grid of [
+      convertOGCTileMatrixSetToTileGrid(matrixSet),
+      convertOGCTileMatrixSetToTileGrid({...matrixSet, orderedAxes: axes}),
+      convertOGCTileMatrixSetToTileGrid({...reversed, orderedAxes: [...axes].reverse()}),
+      convertOGCTileMatrixSetToTileGrid(reversed, {axisOrder: axes[0] === 'Y' ? 'yx' : 'xy'})
+    ]) {
+      const matrix = grid.tileMatrixSet!.matrices[0];
+      expect(matrix.origin).toEqual([-100, -300]);
+      expect(getTileBounds(matrix, 2, 1)).toEqual(
+        cornerOfOrigin === 'topLeft' ? [-60, -320, -40, -310] : [-60, -290, -40, -280]
+      );
+    }
+  }
+});
+
 test('convertOGCTileMatrixSetToTileGrid axisOrder overrides orderedAxes and the table', () => {
   const convert = (orderedAxes: string[] | undefined, axisOrder: 'xy' | 'yx') =>
     convertOGCTileMatrixSetToTileGrid(
@@ -563,6 +609,32 @@ test('OGCAPITilesSource passes the axisOrder option to the tile grid', async () 
   // setProps() replaces the fetch function.
   source.fetch = fetchLandingPage;
   expect((await source.getMetadata()).tileGrid?.origin).toEqual([5500000, 2000000]);
+});
+
+test('TileSourceAdapter restores native westing and southing for WMS BBOX', async () => {
+  const grid = convertOGCTileMatrixSetToTileGrid({
+    crs: 'EPSG:5513',
+    tileMatrices: [
+      {
+        id: '0',
+        cellSize: 2,
+        pointOfOrigin: [300, 100],
+        tileWidth: 10,
+        tileHeight: 5,
+        matrixWidth: 4,
+        matrixHeight: 4
+      }
+    ]
+  });
+  const source = WMSLoader.createDataSourceSync('https://example.com/wms', {});
+  const getMap = vi.spyOn(source, 'getMap').mockImplementation(async parameters => {
+    const url = new URL(source.getMapURL(parameters));
+    expect(url.searchParams.get('CRS')).toBe('EPSG:5513');
+    expect(url.searchParams.get('BBOX')).toBe('310,40,320,60');
+    return {} as Awaited<ReturnType<typeof source.getMap>>;
+  });
+  await new TileSourceAdapter(source, grid).getTile({x: 2, y: 1, z: 0, layers: ['x']});
+  expect(getMap).toHaveBeenCalledOnce();
 });
 
 /** A WKT definition whose declared coordinates are northing, then easting. */
