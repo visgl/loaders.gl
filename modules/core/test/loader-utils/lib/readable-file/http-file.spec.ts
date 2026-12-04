@@ -692,10 +692,36 @@ test('ScheduledReadableFile merges nearby reads while direct HTTP reads stay exa
     expect(ranges).toEqual(['bytes=0-1', 'bytes=4-5', 'bytes=0-5']);
     expect(new Uint8Array(first)).toEqual(DATA.slice(0, 2));
     expect(new Uint8Array(second)).toEqual(DATA.slice(4, 6));
+    expect(scheduled.handle).toBe(file.handle);
+    expect(scheduled.size).toBe(DATA.byteLength);
+    expect(scheduled.bigsize).toBe(BigInt(DATA.byteLength));
     expect(await scheduled.stat()).toEqual(await file.stat());
   } finally {
     await scheduled.close();
   }
   await expect(scheduled.read(0, 1)).rejects.toThrow(/abort/i);
   await expect(file.read(0, 1)).rejects.toThrow(/closed/i);
+});
+
+test('ScheduledReadableFile rejects an out-of-bounds lazy read without failing a valid neighbor', async () => {
+  const fetch = vi.fn(async (_url: string, options?: RequestInit) =>
+    createRangeResponse(options, {etag: '"version-1"'})
+  );
+  const scheduled = new ScheduledReadableFile(new HttpFile(URL, {fetch}));
+  try {
+    const [valid, invalid] = await Promise.allSettled([
+      scheduled.read(28, 4),
+      scheduled.read(30, 4)
+    ]);
+    expect(valid).toEqual({status: 'fulfilled', value: DATA.slice(28).buffer});
+    expect(invalid).toEqual({
+      status: 'rejected',
+      reason: expect.objectContaining({message: expect.stringContaining('end of the file')})
+    });
+    expect(
+      fetch.mock.calls.map(([, options]) => new Headers(options?.headers).get('Range'))
+    ).toEqual(['bytes=0-0', 'bytes=28-31']);
+  } finally {
+    await scheduled.close();
+  }
 });
