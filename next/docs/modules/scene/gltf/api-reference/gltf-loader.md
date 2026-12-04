@@ -417,6 +417,8 @@ For draft GLB v3 files, `GLTFLoader` resolves each `json.buffers[*].chunk` index
 | `buffers[\*].byteLength`  | `ArrayBuffer` | `null`  | length of buffer (embedded in larger binary block)     |
 | `_glb`?                   | `Object`      | N/A     | Container details if the parsed file was GLB formatted |
 
+When loading images, GLTFLoader starts referenced image URIs alongside geometry buffers. Images stored in buffer views are decoded once their bytes are available.
+
 ## Decode images during a GLB download[​](#decode-images-during-a-glb-download "Direct link to Decode images during a GLB download")
 
 Set `gltf.streamGLB: true` when loading a GLB v2 or draft GLB v3 response to start URI image requests when the manifest arrives and decode embedded images as their complete bufferViews arrive. In GLB v3, a buffer can reference a chunk before the manifest. The loader retains those bytes and starts decoding the image once the manifest identifies its bufferView.

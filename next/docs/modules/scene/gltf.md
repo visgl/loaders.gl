@@ -181,9 +181,9 @@ try {
 
   }
 
-  const buffer = await source.resolveBuffer(0);
+  const [buffer, image] = await Promise.all([source.resolveBuffer(0), source.resolveImage(0)]);
 
-  const bytes = new Uint8Array(buffer.arrayBuffer, buffer.byteOffset, buffer.byteLength);
+  const encodedImage = new Uint8Array(image.arrayBuffer, image.byteOffset, image.byteLength);
 
 } finally {
 
@@ -191,6 +191,8 @@ try {
 
 }
 ```
+
+`resolveImage()` returns encoded bytes with a byte offset and length. A URI image starts its own request immediately. A buffer-view image resolves only its owning buffer.
 
 `GLTFSource.open()` fetches the complete root document. For selective reads from a local GLB, use [`GLBSource`](https://loaders.gl/next/docs/modules/scene/gltf/api-reference/glb-loader.md#read-a-local-glb-on-demand).
 
