@@ -5,8 +5,32 @@
 import {waitForPromiseWithSignal} from '../request-utils/abort-utils';
 
 import type {ReadableFile, Stat} from './file';
-import type {HttpFileIdentity, HttpFileOptions, HttpFileTelemetry} from './http-file-types';
-import {HttpFileTransport} from './http-file-transport';
+import type {
+  HttpFileConsistency,
+  HttpFileFetch,
+  HttpFileIdentity,
+  HttpFileOptions,
+  HttpFileTelemetry
+} from './http-file-types';
+import {
+  createIdentityError,
+  createFetchOptions,
+  isEmptyOpeningResponse,
+  readContentRange,
+  getResponseIdentity,
+  resolveIdentity,
+  getRangeError,
+  getIdentityError,
+  createIdentity,
+  validateKnownByteLength,
+  cancelResponse,
+  normalizeHeaderValue,
+  getTimestamp,
+  isAbortError,
+  createCombinedAbortContext,
+  type HttpFileIdentityHints,
+  type ParsedContentRange
+} from './http-file-helpers';
 
 export type {
   HttpFileConsistency,
@@ -15,6 +39,14 @@ export type {
   HttpFileOptions,
   HttpFileTelemetry
 } from './http-file-types';
+
+/** Result of one validated HTTP range request. */
+type HttpFileRangeResult = {
+  /** Bytes returned by the validated response. */
+  arrayBuffer: ArrayBuffer;
+  /** Identity observed or confirmed by the response. */
+  identity: HttpFileIdentity;
+};
 
 /**
  * A reusable, validator-aware, byte-range-addressable HTTP file.
@@ -27,10 +59,27 @@ export class HttpFile implements ReadableFile {
   /** Remote object URL. */
   readonly url: string;
 
-  /** HTTP transport and response validator for this file. */
-  private readonly transport: HttpFileTransport;
-  /** Caller-supplied length available before identity discovery. */
-  private readonly suppliedByteLength?: number;
+  /** Fetch implementation used for range requests. */
+  private readonly fetchFunction: HttpFileFetch;
+  /** Persistent fetch options copied from the caller. */
+  private readonly fetchOptions?: RequestInit;
+  /** Validator enforcement mode. */
+  private readonly consistency: HttpFileConsistency;
+  /** Caller-supplied identity information. */
+  private readonly identityHints: HttpFileIdentityHints;
+  /** Failure objects already included in telemetry. */
+  private readonly countedFailures = new WeakSet<object>();
+  /** Observer for cumulative transport counters, including asynchronous cancellation. */
+  private readonly onTelemetry?: (telemetry: HttpFileTelemetry, error?: unknown) => void;
+  /** Mutable counters backing immutable telemetry snapshots. */
+  private readonly telemetry = {
+    requestedBytes: 0,
+    downloadedBytes: 0,
+    requestCount: 0,
+    networkTimeMs: 0,
+    abortCount: 0,
+    errorCount: 0
+  };
 
   /** Pinned remote object identity. */
   private identity: HttpFileIdentity | null;
@@ -43,11 +92,21 @@ export class HttpFile implements ReadableFile {
 
   /** Creates a lazy HTTP file. Use {@link HttpFile.open} when identity must be pinned immediately. */
   constructor(url: string, options: HttpFileOptions = {}) {
+    validateKnownByteLength(options.byteLength);
     this.handle = url;
     this.url = url;
-    this.transport = new HttpFileTransport(url, options);
-    this.suppliedByteLength = options.byteLength;
-    this.identity = this.transport.getInitialIdentity();
+    this.onTelemetry = options.onTelemetry;
+    this.fetchFunction = options.fetch || ((input, init) => globalThis.fetch(input, init));
+    this.fetchOptions = options.fetchOptions
+      ? {...options.fetchOptions, headers: new Headers(options.fetchOptions.headers)}
+      : undefined;
+    this.consistency = options.consistency || 'best-effort';
+    this.identityHints = {
+      byteLength: options.byteLength,
+      etag: normalizeHeaderValue(options.etag),
+      lastModified: normalizeHeaderValue(options.lastModified)
+    };
+    this.identity = this.getInitialIdentity();
   }
 
   /** Opens a file and pins its byte length and available validators. */
@@ -66,7 +125,7 @@ export class HttpFile implements ReadableFile {
     this.assertOpen();
     if (signal?.aborted) {
       const error = createAbortError();
-      this.transport.trackFailure(error);
+      this.trackFailure(error);
       throw error;
     }
     await this.getIdentity(signal);
@@ -75,7 +134,7 @@ export class HttpFile implements ReadableFile {
 
   /** Pinned file length, or zero before a lazy file has opened. */
   get size(): number {
-    return this.identity?.byteLength ?? this.suppliedByteLength ?? 0;
+    return this.identity?.byteLength ?? this.identityHints.byteLength ?? 0;
   }
 
   /** Pinned file length as a bigint, or zero before a lazy file has opened. */
@@ -90,7 +149,7 @@ export class HttpFile implements ReadableFile {
 
   /** Returns an immutable point-in-time copy of this file's transport counters. */
   getTelemetry(): HttpFileTelemetry {
-    return this.transport.getTelemetry();
+    return Object.freeze({...this.telemetry});
   }
 
   /** Prevents new operations. Active fetches remain controlled by their read signals. */
@@ -118,13 +177,17 @@ export class HttpFile implements ReadableFile {
     this.assertOpen();
     if (signal?.aborted) {
       const error = createAbortError();
-      this.transport.trackFailure(error);
+      this.trackFailure(error);
       throw error;
     }
 
     const numericOffset = normalizeOffset(offset);
     if (!this.identity && !this.openPromise && length > 0) {
-      validateRange(numericOffset, length, this.suppliedByteLength ?? Number.MAX_SAFE_INTEGER);
+      validateRange(
+        numericOffset,
+        length,
+        this.identityHints.byteLength ?? Number.MAX_SAFE_INTEGER
+      );
       return this.readOpeningRange(numericOffset, length, signal);
     }
     const identity = await this.getIdentity(signal);
@@ -134,10 +197,9 @@ export class HttpFile implements ReadableFile {
     }
 
     try {
-      return (await this.transport.requestRange(numericOffset, length, signal, identity))
-        .arrayBuffer;
+      return (await this.requestRange(numericOffset, length, signal, identity)).arrayBuffer;
     } catch (error) {
-      this.transport.trackFailure(error);
+      this.trackFailure(error);
       throw error;
     }
   }
@@ -162,7 +224,7 @@ export class HttpFile implements ReadableFile {
     length: number,
     signal?: AbortSignal
   ): Promise<ArrayBuffer> {
-    const response = this.transport.requestRange(offset, length, signal, null);
+    const response = this.requestRange(offset, length, signal, null);
     this.setOpeningPromise(
       response.then(result => {
         this.identity = result.identity;
@@ -205,7 +267,7 @@ export class HttpFile implements ReadableFile {
         this.assertOpen();
         return this.getIdentity(signal);
       }
-      this.transport.trackFailure(error);
+      this.trackFailure(error);
       throw error;
     });
   }
@@ -227,15 +289,200 @@ export class HttpFile implements ReadableFile {
   /** Uses a one-byte GET range to discover object length and validators. */
   private async probeIdentity(): Promise<HttpFileIdentity> {
     try {
-      const result = await this.transport.requestRange(0, 1, undefined, null);
+      const result = await this.requestRange(0, 1, undefined, null);
       this.identity = result.identity;
       return result.identity;
     } catch (error) {
-      this.transport.trackFailure(error);
+      this.trackFailure(error);
       throw error;
     }
   }
 
+  /** Returns an identity that is complete enough to avoid an opening request. */
+  private getInitialIdentity(): HttpFileIdentity | null {
+    const {byteLength, etag, lastModified} = this.identityHints;
+    if (byteLength !== undefined && (etag !== undefined || lastModified !== undefined)) {
+      return createIdentity(byteLength, etag, lastModified);
+    }
+    if (byteLength === 0 && this.consistency === 'best-effort') {
+      return createIdentity(0);
+    }
+    return null;
+  }
+
+  /** Counts each failure object once even when it passes through several async layers. */
+  private trackFailure(error: unknown): void {
+    if (typeof error === 'object' && error !== null) {
+      if (this.countedFailures.has(error)) {
+        return;
+      }
+      this.countedFailures.add(error);
+    }
+    if (isAbortError(error)) {
+      this.telemetry.abortCount++;
+    } else {
+      this.telemetry.errorCount++;
+    }
+    this.onTelemetry?.(this.getTelemetry(), error);
+  }
+
+  /** Performs and validates one exact HTTP range request. */
+  private async requestRange(
+    offset: number | undefined,
+    length: number,
+    signal: AbortSignal | undefined,
+    expectedIdentity: HttpFileIdentity | null
+  ): Promise<HttpFileRangeResult> {
+    const requestStartTime = getTimestamp();
+    const abortContext = createCombinedAbortContext(signal, this.fetchOptions?.signal);
+    this.telemetry.requestCount++;
+    this.telemetry.requestedBytes += length;
+
+    try {
+      const response = await this.fetchFunction(
+        this.url,
+        createFetchOptions(this.fetchOptions, offset, length, abortContext.signal)
+      );
+      if (isEmptyOpeningResponse(response, offset, length, expectedIdentity)) {
+        return await this.readEmptyOpeningResponse(response);
+      }
+      if (response.status !== 206) {
+        await cancelResponse(response);
+        throw Object.assign(
+          new Error(`HTTP byte-range request expected 206, received ${response.status}`),
+          {status: response.status}
+        );
+      }
+
+      // CORS can hide Content-Range from JS even when the server honored Range.
+      // Only an absent header uses inference; malformed visible headers still fail.
+      // The 206 status and exact body length are checked independently below/above.
+      const contentRange =
+        offset !== undefined && !response.headers.has('Content-Range')
+          ? await this.inferContentRange(
+              response,
+              offset,
+              length,
+              expectedIdentity,
+              abortContext.signal
+            )
+          : await readContentRange(response);
+      const returnedLength =
+        offset === undefined ? Math.min(length, contentRange.byteLength) : length;
+      const returnedOffset = offset ?? contentRange.byteLength - returnedLength;
+      const responseIdentity = getResponseIdentity(response, contentRange.byteLength);
+      const identityError = getIdentityError(
+        expectedIdentity,
+        responseIdentity,
+        this.identityHints,
+        this.consistency
+      );
+      const responseError =
+        identityError ?? getRangeError(contentRange, returnedOffset, returnedLength);
+      if (responseError) {
+        await cancelResponse(response);
+        throw responseError;
+      }
+
+      const arrayBuffer = await response.arrayBuffer();
+      this.telemetry.downloadedBytes += arrayBuffer.byteLength;
+      if (arrayBuffer.byteLength !== returnedLength) {
+        throw new Error(
+          `HTTP byte-range response contained ${arrayBuffer.byteLength} bytes; expected ${returnedLength}`
+        );
+      }
+
+      return {
+        arrayBuffer,
+        identity: resolveIdentity(expectedIdentity, responseIdentity, this.identityHints)
+      };
+    } catch (error) {
+      if (expectedIdentity === null || !isAbortError(error)) {
+        this.trackFailure(error);
+      }
+      throw error;
+    } finally {
+      abortContext.removeAbortListeners();
+      this.telemetry.networkTimeMs += getTimestamp() - requestStartTime;
+      this.onTelemetry?.(this.getTelemetry());
+    }
+  }
+
+  /** Infers bounds for a CORS-filtered 206; the caller still validates the body length. */
+  private async inferContentRange(
+    response: Response,
+    offset: number,
+    length: number,
+    expectedIdentity: HttpFileIdentity | null,
+    signal: AbortSignal
+  ): Promise<ParsedContentRange> {
+    try {
+      if (
+        this.consistency === 'strict' &&
+        this.identityHints.lastModified &&
+        !this.identityHints.etag
+      ) {
+        throw createIdentityError(
+          'Last-Modified alone requires a visible Content-Range to check object length'
+        );
+      }
+      let byteLength = expectedIdentity?.byteLength ?? this.identityHints.byteLength;
+      if (byteLength === undefined) {
+        const headers = new Headers(this.fetchOptions?.headers);
+        headers.delete('Range');
+        this.telemetry.requestCount++;
+        const metadata = await this.fetchFunction(this.url, {
+          ...this.fetchOptions,
+          method: 'HEAD',
+          body: undefined,
+          headers,
+          signal
+        });
+        await cancelResponse(metadata);
+        const value = metadata.headers.get('Content-Length');
+        byteLength = value && /^\d+$/.test(value) ? Number(value) : NaN;
+        if (
+          metadata.status !== 200 ||
+          !Number.isSafeInteger(byteLength) ||
+          byteLength < offset + length
+        ) {
+          throw new Error(
+            'HTTP byte-range response is missing Content-Range and HEAD did not provide a valid file length'
+          );
+        }
+        const identityError = getIdentityError(
+          getResponseIdentity(metadata, byteLength),
+          getResponseIdentity(response, byteLength),
+          this.identityHints,
+          this.consistency
+        );
+        if (identityError) throw identityError;
+      }
+      return {offset, endOffset: offset + length - 1, byteLength};
+    } catch (error) {
+      await cancelResponse(response);
+      throw error;
+    }
+  }
+
+  /** Validates and consumes the special empty-object identity response. */
+  private async readEmptyOpeningResponse(response: Response): Promise<HttpFileRangeResult> {
+    const responseIdentity = getResponseIdentity(response, 0);
+    const identityError = getIdentityError(
+      null,
+      responseIdentity,
+      this.identityHints,
+      this.consistency
+    );
+    await cancelResponse(response);
+    if (identityError) {
+      throw identityError;
+    }
+    return {
+      arrayBuffer: new ArrayBuffer(0),
+      identity: resolveIdentity(null, responseIdentity, this.identityHints)
+    };
+  }
   /** Throws when the file has been closed. */
   private assertOpen(): void {
     if (this.closed) {
