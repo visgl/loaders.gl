@@ -90,14 +90,16 @@ if (requestToken) {
 
 * `id`?: string;
 * `throttleRequests`?: boolean; — Whether to throttle requests.
-* `maxRequests`?: number; — Maximum concurrent requests to be opened by this scheduler. Additional requests are queued until an open request has completed.
-* `debounceTime`?: number; — Queue requests until no new requests have been added for at least `debounceTime` milliseconds.
+* `maxConcurrency`?: number; — Maximum concurrent requests to be opened by this scheduler. Additional requests are queued until an open request has completed.
+* `debounceTimeMs`?: number; — Queue requests until no new requests have been added for at least `debounceTimeMs` milliseconds.
 
 Each new queued request restarts the debounce window. Completing a request does not restart or bypass a pending window. Once the window has expired, freed slots are refilled on the next event-loop tick without another debounce delay.
 
-This differs from [RangeRequestScheduler](https://loaders.gl/next/docs/modules/core/loader-utils/api-reference/range-request-scheduler.md), whose `batchDelayMs` starts a fixed batching window with the first queued range and is not extended by later arrivals.
+This differs from [RangeRequestScheduler](https://loaders.gl/next/docs/modules/core/loader-utils/api-reference/range-request-scheduler.md), whose `coalesceDelayMs` starts a fixed batching window with the first queued range and is not extended by later arrivals.
 
-When `throttleRequests` is disabled, `maxRequests` and `debounceTime` options have no effect.
+Use `maxConcurrency` in place of `maxRequests` and `debounceTimeMs` in place of `debounceTime` when configuring `RequestScheduler` directly.
+
+When `throttleRequests` is disabled, `maxConcurrency` and `debounceTimeMs` options have no effect.
 
 ### `scheduleRequest(handle: any, getPriority?: () => number): Promise<{done: () => any)}>`[​](#schedulerequesthandle-any-getpriority---number-promisedone---any "Direct link to schedulerequesthandle-any-getpriority---number-promisedone---any")
 
@@ -122,8 +124,8 @@ Updates scheduler properties without recreating the instance. This preserves act
 Parameters:
 
 * `throttleRequests`?: boolean — Whether to throttle requests
-* `maxRequests`?: number — Maximum concurrent requests
-* `debounceTime`?: number — Debounce time in milliseconds
+* `maxConcurrency`?: number — Maximum concurrent requests
+* `debounceTimeMs`?: number — Debounce time in milliseconds
 
 Note: The `id` property cannot be updated after construction as it's tied to the stats tracker.
 

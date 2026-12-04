@@ -21,9 +21,9 @@ import {
 
 const scheduler = new RangeRequestScheduler({
 
-  batchDelayMs: 0,
+  coalesceDelayMs: 0,
 
-  rangeExpansionBytes: 16_384,
+  coalesceMaxGapBytes: 16_384,
 
   maxConcurrency: 4
 
@@ -68,10 +68,10 @@ Choose a gap size that balances request latency against extra bytes transferred.
 
 ## Constructor[​](#constructor "Direct link to Constructor")
 
-`new ScheduledReadableFile(file, {scheduler?, schedulerProps?})`
+`new ScheduledReadableFile(file, {scheduler?})`
 
-* Supply `scheduler` to share a transfer budget across wrappers. Each wrapper has an independent request identity, so even two files at the same URL cannot coalesce with each other.
-* Supply `schedulerProps` to configure a private scheduler. Without either option, the wrapper creates a private scheduler with a zero-millisecond batching delay and the standard range limits.
+* Pass a `RangeRequestScheduler` instance to share a transfer budget across wrappers. Each wrapper has an independent request identity, so even two files at the same URL cannot coalesce.
+* Pass `RangeRequestSchedulerProps` as `scheduler` to configure a private scheduler. Omitting it creates a private scheduler with the standard range limits.
 
 ## File access and ownership[​](#file-access-and-ownership "Direct link to File access and ownership")
 

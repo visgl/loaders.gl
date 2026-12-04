@@ -50,7 +50,7 @@ ArrayBuffer through the common ReadableFile contract
 
 ![From-v5.0](https://img.shields.io/badge/From-v5.0-blue.svg?style=flat-square)![experimental](https://img.shields.io/badge/experimental-yellow.svg?style=flat-square)
 
-`HttpFile` provides validated random access to a remote object in browsers and Node.js. It sends exact HTTP range requests, pins the object's length and available validators, and rejects responses that no longer describe the same object.
+`HttpFile` provides validated random access to a remote object in browsers and Node.js. It sends exact HTTP range requests and pins the object identity (its total byte length and any available `ETag` or `Last-Modified` validators). Later reads compare their response metadata with those pinned values to detect changes to the object.
 
 Detailed guide
 
@@ -110,7 +110,7 @@ const file = await HttpFile.open(url, {
 
 ### `new HttpFile(url, options?)`[​](#new-httpfileurl-options "Direct link to new-httpfileurl-options")
 
-Creates a lazy file. The first call to `open()`, `stat()`, or `read()` discovers and pins the identity. Concurrent callers share one discovery request, while each caller can independently cancel its own wait.
+Creates a lazy file. The first call to `open()`, `stat()`, or `read()` discovers and pins the object identity (total byte length and available HTTP validators). A first nonempty read learns those values from its own range response. Concurrent callers can wait for that discovery. Canceling the first read cancels its download. Other callers that are still waiting can discover the file length and validators with a shared one-byte probe.
 
 Prefer the static `HttpFile.open()` form when code needs to use `size` synchronously.
 
@@ -173,6 +173,10 @@ Each non-empty response is accepted only when all of the following are true:
 ### `stat(): Promise<Stat>`[​](#stat-promisestat "Direct link to stat-promisestat")
 
 Returns the pinned `size`, `bigsize`, and `isDirectory: false`. It discovers identity first when the file is lazy.
+
+### `readSuffix(length, signal?): Promise<ArrayBuffer>`[​](#readsuffixlength-signal-promisearraybuffer "Direct link to readsuffixlength-signal-promisearraybuffer")
+
+Reads up to `length` bytes ending at the last byte. For a lazy file, this sends a suffix range and requires a visible `Content-Range` response header to pin the identity. Once the size is known, it uses an ordinary exact range. Cross-origin suffix requests can require a CORS preflight.
 
 ### `getIdentitySnapshot(): HttpFileIdentity | null`[​](#getidentitysnapshot-httpfileidentity--null "Direct link to getidentitysnapshot-httpfileidentity--null")
 

@@ -82,7 +82,7 @@ const tile = await source.getTile(...);
 
 ### Batched tile reads[​](#batched-tile-reads "Direct link to Batched tile reads")
 
-`getTile()` and `getTileData()` automatically participate in delayed range batching. Requests made during the same `rangeRequests.batchDelayMs` window are started together; tile-content byte ranges that are close together are fetched as one merged HTTP `Range` request and then sliced back into per-tile results.
+`getTile()` and `getTileData()` automatically participate in delayed range batching. Requests made during the same `pmtiles.tileBatchDelayMs` window are started together; tile-content byte ranges that are close together are fetched as one merged HTTP `Range` request and then sliced back into per-tile results.
 
 Applications that already know the complete tile set can also call the explicit batch API:
 
@@ -98,16 +98,11 @@ Use `createRangeStats()` and `getRangeStats()` from `@loaders.gl/core/loader-uti
 
 See [Source options](https://loaders.gl/next/docs/developer-guide/using-sources.md#options) for shared controls and parser configuration. PMTiles can delegate to MVT, MLT, or image parsers. `pmtiles.shape` overrides `mvt.shape` or `mlt.shape`; when omitted, the selected parser's shape is used, falling back to Arrow.
 
-| Option                                | Type       | Default   | Description                                                                                                         |
-| ------------------------------------- | ---------- | --------- | ------------------------------------------------------------------------------------------------------------------- |
-| `rangeRequests.batchDelayMs`          | `number`   | `50`      | Time to wait for sibling tile requests before starting PMTiles tile lookup.                                         |
-| `rangeRequests.rangeExpansionBytes`   | `number`   | `65536`   | Maximum byte gap to over-fetch when expanding one HTTP range to include nearby tile content.                        |
-| `rangeRequests.maxGapBytes`           | `number`   | `65536`   | Compatibility alias for `rangeExpansionBytes`.                                                                      |
-| `rangeRequests.maxMergedBytes`        | `number`   | `8388608` | Maximum size of one merged byte-range request.                                                                      |
-| `rangeRequests.maxConcurrentRequests` | `number`   | `6`       | Reserved concurrency hint for range-request transports.                                                             |
-| `rangeRequests.stats`                 | `Stats`    | none      | Optional probe.gl Stats object that receives range batching counters.                                               |
-| `rangeRequests.onEvent`               | `function` | none      | Optional diagnostics callback for queued, batched, completed, failed, and aborted range requests.                   |
-| `pmtiles.shape`                       | `string`   | `'arrow'` | Output shape for vector tiles: `'arrow'`, `'geojson-table'`, `'binary-geometry'`, or `'columnar-table'` (MVT only). |
+| Option                     | Type                                                  | Default              | Description                                                                                                         |
+| -------------------------- | ----------------------------------------------------- | -------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `pmtiles.tileBatchDelayMs` | `number`                                              | `50`                 | Wait before starting a group of URL tile lookups.                                                                   |
+| `rangeRequests.scheduler`  | `RangeRequestScheduler \| RangeRequestSchedulerProps` | per-source scheduler | Pass a shared scheduler or configure a private one.                                                                 |
+| `pmtiles.shape`            | `string`                                              | `'arrow'`            | Output shape for vector tiles: `'arrow'`, `'geojson-table'`, `'binary-geometry'`, or `'columnar-table'` (MVT only). |
 
 ## Notes[​](#notes "Direct link to Notes")
 
