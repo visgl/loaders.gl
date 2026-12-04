@@ -1412,14 +1412,15 @@ export class ParquetSource
 
   /** Opens the readable file and decodes its footer and schema once. */
   private async initialize(signal?: AbortSignal): Promise<ParquetSourceInitialization> {
-    const footer = getSuppliedFooter(this.options.parquet?.footer);
+    const {footer, fileByteLength} = this.options.parquet ?? {};
     const file = await this.openFile(signal, Boolean(footer));
     try {
-      if (footer) {
-        validateSuppliedFileByteLength(file, this.options.parquet?.fileByteLength);
+      if (footer && fileByteLength !== undefined && file.size !== fileByteLength) {
+        throw new Error(
+          'Parquet file length differs from the supplied fileByteLength (stale footer?)'
+        );
       }
       const reader = new ParquetReader(file, {
-        footer,
         preserveBinary: this.options.parquet?.preserveBinary,
         int96AsTimestamp: this.options.parquet?.int96AsTimestamp,
         verifyPageChecksums: this.options.parquet?.verifyPageChecksums,
@@ -1428,11 +1429,16 @@ export class ParquetSource
         aadPrefix: this.options.parquet?.aadPrefix,
         signal
       });
-      const fileMetadata = footer
-        ? await getSuppliedFileMetadata(reader)
-        : await reader.getFileMetadata();
+      const fileMetadata = await reader.getFileMetadata(signal, footer && toUint8Array(footer));
       const parquetSchema = await reader.getSchema();
-      if (footer) validateSuppliedFooter(fileMetadata, file.size);
+      if (footer) {
+        const leafCount = fileMetadata.schema.filter(field => field.type !== undefined).length;
+        if (fileMetadata.row_groups.some(group => group.columns.length !== leafCount)) {
+          throw new Error(
+            'Supplied Parquet footer must include one chunk per schema leaf in each row group'
+          );
+        }
+      }
       const schema = deepFreeze(await getSchemaFromParquetReader(reader));
       const metadata = createParquetSourceMetadata(
         this.data,
@@ -1530,109 +1536,6 @@ function getParquetColumnRoles(columnNames: readonly string[]): Record<string, S
     }
   }
   return roles;
-}
-
-/** Wraps a caller-supplied footer in a byte view, or returns undefined when absent. */
-function getSuppliedFooter(footer: ArrayBuffer | Uint8Array | undefined): Uint8Array | undefined {
-  if (footer === undefined) {
-    return undefined;
-  }
-  if (ArrayBuffer.isView(footer)) {
-    return new Uint8Array(footer.buffer, footer.byteOffset, footer.byteLength);
-  }
-  if (Object.prototype.toString.call(footer) === '[object ArrayBuffer]') {
-    return new Uint8Array(footer);
-  }
-  throw new Error('Parquet footer must be an ArrayBuffer or Uint8Array');
-}
-
-/** Decodes a supplied footer, reporting malformed bytes as a footer error. */
-async function getSuppliedFileMetadata(reader: ParquetReader): Promise<FileMetaData> {
-  try {
-    return await reader.getFileMetadata();
-  } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
-    throw new Error(`Invalid supplied Parquet footer: ${message}`, {cause: error});
-  }
-}
-
-/** Rejects a Blob whose size disagrees with the supplied file length. */
-function validateSuppliedFileByteLength(file: ReadableFile, fileByteLength?: number): void {
-  if (fileByteLength !== undefined && file.size !== fileByteLength) {
-    throw new Error(
-      `Parquet object does not match the supplied footer (stale footer?): length ${file.size} differs from fileByteLength ${fileByteLength}`
-    );
-  }
-}
-
-/**
- * Checks that a supplied, possibly trimmed footer is self-consistent: every row group describes
- * exactly the schema's leaf columns, and every column chunk lies inside the object. This catches
- * trimming mistakes before they could silently drop a column, without reading the real footer.
- */
-function validateSuppliedFooter(fileMetadata: FileMetaData, fileByteLength: number): void {
-  const leafPaths = getFooterLeafPaths(fileMetadata.schema);
-  const expectedPaths = new Set(leafPaths);
-  for (const [rowGroupIndex, rowGroup] of fileMetadata.row_groups.entries()) {
-    const chunkPaths = new Set<string>();
-    for (const [columnOrdinal, columnChunk] of rowGroup.columns.entries()) {
-      const path =
-        columnChunk.meta_data?.path_in_schema ??
-        columnChunk.crypto_metadata?.ENCRYPTION_WITH_COLUMN_KEY?.path_in_schema;
-      // Footer-key encryption hides the path until the chunk metadata is decrypted.
-      // Its position in the original row group still identifies the schema leaf.
-      const key =
-        (path && JSON.stringify(path)) ??
-        (columnChunk.encrypted_column_metadata &&
-        columnChunk.crypto_metadata?.ENCRYPTION_WITH_FOOTER_KEY
-          ? leafPaths[columnOrdinal]
-          : undefined);
-      if (key === undefined || !expectedPaths.has(key) || chunkPaths.has(key)) {
-        throw new Error(
-          `Invalid supplied Parquet footer: row group ${rowGroupIndex} has a column chunk (${path?.join('.') ?? 'unknown'}) the footer schema does not describe exactly once`
-        );
-      }
-      chunkPaths.add(key);
-      const columnMetadata = columnChunk.meta_data;
-      if (columnMetadata && !columnChunk.file_path) {
-        const {offset, length} = getColumnChunkRange(columnChunk);
-        if (offset + length > fileByteLength) {
-          throw new Error(
-            `Invalid supplied Parquet footer: row group ${rowGroupIndex} column ${columnMetadata.path_in_schema.join('.')} extends beyond the ${fileByteLength}-byte object`
-          );
-        }
-      }
-    }
-    if (chunkPaths.size !== expectedPaths.size) {
-      const missing = leafPaths
-        .filter(key => !chunkPaths.has(key))
-        .map(key => (JSON.parse(key) as string[]).join('.'));
-      throw new Error(
-        `Invalid supplied Parquet footer: row group ${rowGroupIndex} is missing column chunks for ${missing.join(', ')}`
-      );
-    }
-  }
-}
-
-/** Reads leaf paths in physical column order from the depth-first Thrift schema. */
-function getFooterLeafPaths(schema: FileMetaData['schema']): string[] {
-  const leafPaths: string[] = [];
-  let nextIndex = 1;
-
-  /** Visits the next serialized child and its descendants. */
-  function visitChild(parentPath: string[]): void {
-    const field = schema[nextIndex++];
-    if (!field) throw new Error('Invalid supplied Parquet footer: incomplete schema');
-    const path = [...parentPath, field.name];
-    if (field.type !== undefined) {
-      leafPaths.push(JSON.stringify(path));
-      return;
-    }
-    for (let index = 0; index < (field.num_children ?? 0); index++) visitChild(path);
-  }
-
-  for (let index = 0; index < (schema[0].num_children ?? 0); index++) visitChild([]);
-  return leafPaths;
 }
 
 /** Normalizes a decoded Parquet footer into source metadata. */
