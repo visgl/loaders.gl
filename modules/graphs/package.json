@@ -1,6 +1,6 @@
 {
   "name": "@loaders.gl/graphs",
-  "version": "5.0.4",
+  "version": "5.0.5",
   "description": "Graph loaders for Graphviz DOT, GraphML, GEXF, and EPA SWMM input and output files",
   "license": "MIT",
   "type": "module",
@@ -118,7 +118,7 @@
     "access": "public"
   },
   "dependencies": {
-    "@loaders.gl/documents": "5.0.4",
+    "@loaders.gl/documents": "5.0.5",
     "apache-arrow": ">= 17.0.0"
   }
 }
