@@ -69,6 +69,13 @@ if (requestToken) {
 
 ## Methods
 
+### Public scheduler base
+
+`Scheduler` owns the queue, concurrency limit, and task cancellation for both `RequestScheduler`
+and `RangeRequestScheduler`. Either subclass can be used as `core.requestScheduler`. The common
+entry point is `scheduleTask(task, signal?)`. The subclasses also expose their own methods for
+general request leases and byte-range reads.
+
 ### constructor(options?: object)
 
 - `id`?: string;

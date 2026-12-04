@@ -115,6 +115,22 @@ restarts its `debounceTimeMs` window when new requests arrive.
 
 ## Sharing network slots
 
+One `RangeRequestScheduler` can serve both roles. Ordinary tasks and merged range transfers
+submitted to that instance share its `maxConcurrency` limit. Only the range transfers count
+against the byte budget.
+
+```ts
+const scheduler = new RangeRequestScheduler({maxConcurrency: 6});
+const core = {
+  requestScheduler: scheduler,
+  rangeRequestScheduler: scheduler
+};
+```
+
+Pass these Core options to loaders and sources that consume the corresponding schedulers.
+For example, glTF uses `requestScheduler` for linked resources and Parquet uses
+`rangeRequestScheduler` for remote byte ranges.
+
 Pass a general `RequestScheduler` to cap network transfers across clients that use it. Each merged
 byte request takes one slot. The range scheduler still enforces its own concurrency limit and
 charges its byte budget when the transfer starts. If a reader cancels while the transfer is waiting

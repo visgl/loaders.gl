@@ -3,7 +3,7 @@
 // Copyright (c) vis.gl contributors
 
 import {load} from '@loaders.gl/core';
-import {RequestScheduler} from '@loaders.gl/core/loader-utils';
+import {RangeRequestScheduler, RequestScheduler} from '@loaders.gl/core/loader-utils';
 import {GLTFLoader} from '@loaders.gl/scene/gltf';
 import {expect, test, vi} from 'vitest';
 import {GLTFSource} from '@loaders.gl/scene/gltf/bundled';
@@ -43,8 +43,13 @@ test('GLTFSource#lazy resource fetching and cache', async () => {
   expect(() => source.getScene()).toThrow(/closed/);
 });
 
-test('a source and parser share a slot until the response body has finished', async () => {
-  const scheduler = new RequestScheduler({maxConcurrency: 1});
+test.each([
+  {name: 'RequestScheduler', SchedulerClass: RequestScheduler},
+  {name: 'RangeRequestScheduler', SchedulerClass: RangeRequestScheduler}
+])('a source and parser share a $name slot until the response body has finished', async ({
+  SchedulerClass
+}) => {
+  const scheduler = new SchedulerClass({maxConcurrency: 1});
   const manifest = {asset: {version: '2.0'}, buffers: [{uri: 'mesh.bin', byteLength: 1}]};
   let body!: ReadableStreamDefaultController<Uint8Array>;
   const source = await GLTFSource.open('https://example.com/source.gltf', {

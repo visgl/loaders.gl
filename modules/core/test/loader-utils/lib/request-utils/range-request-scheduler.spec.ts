@@ -1096,3 +1096,41 @@ test('RangeRequestScheduler shrinks a merged range when a reader aborts before a
     expect(fetchRange).toHaveBeenCalledExactlyOnceWith(4, 2, expect.any(AbortSignal));
   });
 });
+
+test('one range scheduler shares one slot between a merged transfer and an ordinary task', async () => {
+  await withFakeTimers(async () => {
+    const scheduler = new RangeRequestScheduler({maxConcurrency: 1});
+    const response = createDeferred<ArrayBuffer>();
+    const fetchRange = vi.fn(() => response.promise);
+    const readFirst = scheduler.scheduleRequest({
+      sourceId: 'file',
+      offset: 1,
+      length: 2,
+      fetchRange
+    });
+    const readSecond = scheduler.scheduleRequest({
+      sourceId: 'file',
+      offset: 3,
+      length: 2,
+      fetchRange
+    });
+    scheduler.flush();
+
+    const ordinaryTask = vi.fn(async () => 'done');
+    const ordinary = scheduler.scheduleTask(ordinaryTask);
+    await advanceTimersAndFlush();
+    expect(fetchRange).toHaveBeenCalledExactlyOnceWith(1, 4, expect.any(AbortSignal));
+    expect(scheduler.activeRequestCount).toBe(1);
+    expect(ordinaryTask).not.toHaveBeenCalled();
+
+    response.resolve(BYTES.slice(1, 5).buffer);
+    const reads = await Promise.all([readFirst, readSecond]);
+    expect(reads.map(bytes => new Uint8Array(bytes))).toEqual([
+      BYTES.slice(1, 3),
+      BYTES.slice(3, 5)
+    ]);
+    await advanceTimersAndFlush();
+    await expect(ordinary).resolves.toBe('done');
+    expect(scheduler.activeRequestCount).toBe(0);
+  });
+});

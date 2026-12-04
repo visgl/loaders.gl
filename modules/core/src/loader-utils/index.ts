@@ -159,6 +159,7 @@ export {
 } from './lib/iterators/async-iteration';
 
 // REQUEST UTILS
+export {Scheduler, type SchedulerProps} from './lib/request-utils/scheduler';
 export {default as RequestScheduler} from './lib/request-utils/request-scheduler';
 export {
   createSourceLoadOptionsResolver,
