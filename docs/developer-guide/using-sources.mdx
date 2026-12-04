@@ -249,7 +249,8 @@ const source = await createDataSource(url, [PMTilesLoader, MVTLoader], {
 | `core.onError` | Callback for source initialization or metadata errors. |
 | `rangeRequests` | Shared byte-range scheduler, scheduler settings, and host capabilities for sources that support them. |
 
-Parquet and GeoTIFF accept `rangeRequests.scheduler` to share a transfer budget, or scheduler
+Parquet, GeoTIFF, COPC, I3S point-cloud SLPK, and indexed 3TZ and SLPK sources accept
+`rangeRequests.scheduler` to share a transfer budget, or scheduler
 settings such as `rangeRequests.maxConcurrency` to configure their own scheduler. The
 `rangeRequests.supportsSuffixRanges` capability applies when a source implements suffix reads.
 Format-specific limits, such as `parquet.footerPrefetchBytes`, belong in the format options.

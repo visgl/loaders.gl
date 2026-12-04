@@ -4,7 +4,7 @@
 
 import {I3SSource} from '../tileset-3d/format-i3s/i3s-source';
 import {IndexedArchiveTilesetSource} from '../tileset-3d/common/indexed-archive-tileset-source';
-import type {CoreAPI, Loader, LoaderOptions} from '@loaders.gl/core/loader-utils';
+import type {CoreAPI, DataSourceOptions, Loader} from '@loaders.gl/core/loader-utils';
 import {parseSLPKArchive} from './lib/parsers/parse-slpk/parse-slpk';
 
 /** Constructor input for {@link SLPKSource}. */
@@ -31,11 +31,12 @@ export class SLPKSource extends I3SSource {
    * @param input Archive source input
    * @param loadOptions Loader options forwarded to inner resource parsing
    */
-  constructor(input: SLPKSourceInput, loadOptions: LoaderOptions = {}) {
+  constructor(input: SLPKSourceInput, loadOptions: DataSourceOptions = {}) {
     let source: SLPKSource | undefined;
     const getCoreApi = () => source?.coreApi || input.coreApi;
     const archiveSource = new IndexedArchiveTilesetSource({
       data: input.url,
+      rangeRequests: loadOptions.rangeRequests,
       fallbackFilename: 'tileset.slpk',
       archiveExtension: 'slpk',
       rootPath: '',

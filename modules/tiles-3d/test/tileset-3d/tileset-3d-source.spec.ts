@@ -6,6 +6,8 @@ import {expect, test} from 'vitest';
 import {coreApi} from '@loaders.gl/core';
 import {
   createQueryParameterCredential,
+  RangeRequestScheduler,
+  ScheduledReadableFile,
   type Loader,
   type LoaderWithParser
 } from '@loaders.gl/core/loader-utils';
@@ -799,6 +801,7 @@ test.each([
     mode?: string;
   }[] = [];
   let parseArchiveCount = 0;
+  const scheduler = new RangeRequestScheduler();
   const coreApiMock = {
     async fetchFile() {
       throw new Error('Blob archive inputs should not use coreApi.fetchFile');
@@ -814,10 +817,15 @@ test.each([
   } as any;
   const archiveSource = new IndexedArchiveTilesetSource({
     data: input === 'blob' ? new Blob([encoder.encode('archive')]) : input,
+    rangeRequests: {scheduler},
     fallbackFilename: 'tileset.3tz',
     archiveExtension: '3tz',
     rootPath: 'tileset.json',
-    parseArchive: async () => {
+    parseArchive: async file => {
+      if (input !== 'blob') {
+        expect(file).toBeInstanceOf(ScheduledReadableFile);
+        expect((file as ScheduledReadableFile).scheduler).toBe(scheduler);
+      }
       parseArchiveCount++;
       return files;
     },
