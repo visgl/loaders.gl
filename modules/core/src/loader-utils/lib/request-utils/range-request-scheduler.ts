@@ -450,7 +450,9 @@ export class RangeRequestScheduler {
 
   /** Loads one merged range and resolves each child request with its sliced bytes. */
   private async fetchMergedRequest(mergedRequest: MergedRequest): Promise<void> {
-    const {offset, endOffset, fetchRange, requests} = mergedRequest;
+    const {fetchRange, requests} = mergedRequest;
+    let {offset, endOffset} = mergedRequest;
+    let dispatchedRequests = requests;
     const abortController = new AbortController();
     this.transportControllers.add(abortController);
     let requestStartTime = getTimestamp();
@@ -469,11 +471,15 @@ export class RangeRequestScheduler {
         return;
       }
 
-      const logicalBytes = getLogicalRequestBytes(requests);
-      const length = endOffset - offset;
       /** Reserves bytes and records a request when its physical transfer starts. */
       const startTransport = async () => {
+        if (this.requestScheduler) {
+          dispatchedRequests = requests.filter(request => !request.settled);
+          ({offset, endOffset} = getMergedRangeBounds(dispatchedRequests));
+        }
         requestStartTime = getTimestamp();
+        const length = endOffset - offset;
+        const logicalBytes = getLogicalRequestBytes(dispatchedRequests);
         if (length > this.props.maxTotalBytes - this.reservedTransportBytes)
           throw new RangeError('Range request total byte limit exceeded');
         this.reservedTransportBytes += length;
@@ -482,7 +488,7 @@ export class RangeRequestScheduler {
           sourceId: mergedRequest.sourceId,
           offset,
           length,
-          logicalRequestCount: requests.length,
+          logicalRequestCount: dispatchedRequests.length,
           logicalBytes,
           transportBytes: length,
           overfetchBytes: Math.max(length - logicalBytes, 0)
@@ -495,6 +501,8 @@ export class RangeRequestScheduler {
           : await startTransport()
       );
       const {arrayBuffer} = transportResult;
+      const length = endOffset - offset;
+      const logicalBytes = getLogicalRequestBytes(dispatchedRequests);
       const isClampedFullResponse =
         transportResult.fullResponse && offset === 0 && arrayBuffer.byteLength < length;
       const isClampedEndOfFile =
@@ -513,7 +521,7 @@ export class RangeRequestScheduler {
         sourceId: mergedRequest.sourceId,
         offset,
         length,
-        logicalRequestCount: requests.length,
+        logicalRequestCount: dispatchedRequests.length,
         logicalBytes,
         transportBytes: length,
         responseBytes: transportResult.transportBytes ?? arrayBuffer.byteLength,
@@ -539,8 +547,8 @@ export class RangeRequestScheduler {
           sourceId: mergedRequest.sourceId,
           offset,
           length: endOffset - offset,
-          logicalRequestCount: requests.length,
-          logicalBytes: getLogicalRequestBytes(requests),
+          logicalRequestCount: dispatchedRequests.length,
+          logicalBytes: getLogicalRequestBytes(dispatchedRequests),
           networkTimeMs: getTimestamp() - requestStartTime,
           error
         });
@@ -578,10 +586,7 @@ export class RangeRequestScheduler {
     for (const group of this.transportQueue) {
       group.requests = group.requests.filter(pending => !pending.settled);
       if (group.requests.length) {
-        group.offset = Math.min(...group.requests.map(pending => pending.offset));
-        group.endOffset = Math.max(
-          ...group.requests.map(pending => pending.offset + pending.length)
-        );
+        Object.assign(group, getMergedRangeBounds(group.requests));
       }
     }
     this.transportQueue = this.transportQueue.filter(group => group.requests.length > 0);
@@ -786,6 +791,14 @@ function canMergeRequests(
   const mergedBytes = Math.max(mergedRequest.endOffset, requestEndOffset) - mergedRequest.offset;
 
   return gapBytes <= props.coalesceMaxGapBytes && mergedBytes <= props.coalesceMaxBytes;
+}
+
+/** Returns the smallest contiguous span covering the remaining logical reads. */
+function getMergedRangeBounds(requests: RangeRequest[]): {offset: number; endOffset: number} {
+  return {
+    offset: Math.min(...requests.map(request => request.offset)),
+    endOffset: Math.max(...requests.map(request => request.offset + request.length))
+  };
 }
 
 /** Initializes the Stats keys used by the range scheduler. */

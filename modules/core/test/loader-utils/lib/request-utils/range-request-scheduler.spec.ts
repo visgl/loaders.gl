@@ -1058,3 +1058,41 @@ test('RangeRequestScheduler does not charge the budget for cancellation before a
     expect(fetchRange).toHaveBeenCalledExactlyOnceWith(4, 4, expect.any(AbortSignal));
   });
 });
+
+test('RangeRequestScheduler shrinks a merged range when a reader aborts before a shared slot opens', async () => {
+  await withFakeTimers(async () => {
+    const requestScheduler = new RequestScheduler({maxConcurrency: 1});
+    const scheduler = new RangeRequestScheduler({requestScheduler, maxTotalBytes: 2});
+    const holdSlot = createDeferred<void>();
+    const generalRequest = requestScheduler.scheduleTask(() => holdSlot.promise);
+    await advanceTimersAndFlush();
+
+    const fetchRange = vi.fn(async (offset: number, length: number) =>
+      BYTES.buffer.slice(offset, offset + length)
+    );
+    const controller = new AbortController();
+    const aborted = scheduler.scheduleRequest({
+      sourceId: 'file',
+      offset: 0,
+      length: 2,
+      signal: controller.signal,
+      fetchRange
+    });
+    const surviving = scheduler.scheduleRequest({
+      sourceId: 'file',
+      offset: 4,
+      length: 2,
+      fetchRange
+    });
+    scheduler.flush();
+    expect(fetchRange).not.toHaveBeenCalled();
+    controller.abort();
+    await expect(aborted).rejects.toBe(controller.signal.reason);
+
+    holdSlot.resolve();
+    await generalRequest;
+    await advanceTimersAndFlush();
+    expect(new Uint8Array(await surviving)).toEqual(BYTES.slice(4, 6));
+    expect(fetchRange).toHaveBeenCalledExactlyOnceWith(4, 2, expect.any(AbortSignal));
+  });
+});

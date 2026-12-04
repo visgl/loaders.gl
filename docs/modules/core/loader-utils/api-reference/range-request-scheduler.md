@@ -117,7 +117,8 @@ restarts its `debounceTimeMs` window when new requests arrive.
 
 Pass a general `RequestScheduler` to cap network transfers across clients that use it. Each merged
 byte request takes one slot. The range scheduler still enforces its own concurrency limit and
-charges its byte budget when the transfer starts.
+charges its byte budget when the transfer starts. If a reader cancels while the transfer is waiting
+for a slot, the scheduler recalculates the range from the readers still waiting.
 
 ```ts
 const requestScheduler = new RequestScheduler({maxConcurrency: 6});
