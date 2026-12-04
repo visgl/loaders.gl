@@ -40,8 +40,9 @@ import {DocOrientation, ReferenceBoundary} from '@site/src/components/docs/desig
 </p>
 
 `HttpFile` provides validated random access to a remote object in browsers and Node.js. It sends
-exact HTTP range requests, pins the object's length and available validators, and rejects responses
-that no longer describe the same object.
+exact HTTP range requests and pins the object identity (its total byte length and any available
+`ETag` or `Last-Modified` validators). Later reads compare their response metadata with those pinned
+values to detect changes to the object.
 
 <ReferenceBoundary
   title="Remote file and consistency details"
@@ -110,8 +111,10 @@ const file = await HttpFile.open(url, {
 ### `new HttpFile(url, options?)`
 
 Creates a lazy file. The first call to `open()`, `stat()`, or `read()` discovers and pins the
-identity. A first nonempty read discovers identity from its own range response. Concurrent callers
-share discovery, while each caller can independently cancel its own wait.
+object identity (total byte length and available HTTP validators). A first nonempty read learns
+those values from its own range response. Concurrent callers
+can wait for that discovery. Canceling the first read cancels its download. Other callers
+that are still waiting can discover the file length and validators with a shared one-byte probe.
 
 Prefer the static `HttpFile.open()` form when code needs to use `size` synchronously.
 

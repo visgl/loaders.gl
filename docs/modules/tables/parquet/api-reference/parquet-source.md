@@ -46,6 +46,7 @@ ranges, decodes the footer once, and shares the resulting metadata and schema ca
 reads. The four-byte header read discovers the remote file's size and validators. By default, the
 source then prefetches up to 32 KiB from the end of sufficiently large files. Cached trailer and
 footer bytes avoid further requests, and larger footers fetch only the missing portion.
+The header and prefetch share the range scheduler's concurrency and byte budget with later reads.
 
 Set `parquet.footerPrefetchBytes` to change the byte budget or set it to zero to disable
 prefetch. Set `rangeRequests.supportsSuffixRanges` to request the tail first:

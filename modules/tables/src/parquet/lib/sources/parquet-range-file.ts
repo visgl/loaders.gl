@@ -142,19 +142,19 @@ export class ParquetRangeFile implements ReadableFile {
     this.assertOpen();
     try {
       if (this.supportsSuffixRanges && this.footerPrefetchBytes > 0) {
-        const tail = await this.file.readSuffix(this.footerPrefetchBytes, signal);
+        const tail = await this.scheduleOpeningRange(undefined, this.footerPrefetchBytes, signal);
         this.cacheTail(tail);
         const header =
           this.tailOffset === 0
             ? tail.slice(0, PARQUET_HEADER_BYTES)
-            : await this.file.read(0, PARQUET_HEADER_BYTES, signal);
+            : await this.scheduleOpeningRange(0, PARQUET_HEADER_BYTES, signal);
         this.cache.set(this.url, 0, header);
       } else {
-        const header = await this.file.read(0, PARQUET_HEADER_BYTES, signal);
+        const header = await this.scheduleOpeningRange(0, PARQUET_HEADER_BYTES, signal);
         this.cache.set(this.url, 0, header);
         if (this.footerPrefetchBytes > 0 && this.size / 2 >= this.footerPrefetchBytes) {
           this.cacheTail(
-            await this.file.read(
+            await this.scheduleOpeningRange(
               this.size - this.footerPrefetchBytes,
               this.footerPrefetchBytes,
               signal
@@ -166,6 +166,32 @@ export class ParquetRangeFile implements ReadableFile {
     } finally {
       this.reportTelemetry();
     }
+  }
+
+  /** Schedules an exact startup read without requiring a separate size probe. */
+  private scheduleOpeningRange(
+    offset: number | undefined,
+    length: number,
+    signal?: AbortSignal
+  ): Promise<ArrayBuffer> {
+    return this.scheduledFile.scheduler.scheduleRequest({
+      sourceId: this.url,
+      // Startup reads remain exact and a suffix range has no known absolute offset yet.
+      isolationKey: {},
+      offset: offset ?? 0,
+      length,
+      signal: signal
+        ? AbortSignal.any([signal, this.closeController.signal])
+        : this.closeController.signal,
+      fetchRange: async (_offset, count, transportSignal) => {
+        if (offset !== undefined) {
+          return this.file.read(offset, count, transportSignal);
+        }
+        const arrayBuffer = await this.file.readSuffix(count, transportSignal);
+        // A short suffix contains the entire object and is a valid range from zero.
+        return {arrayBuffer, sourceByteLength: this.file.size};
+      }
+    });
   }
 
   /** Retains an exact tail range for trailer and footer reads. */

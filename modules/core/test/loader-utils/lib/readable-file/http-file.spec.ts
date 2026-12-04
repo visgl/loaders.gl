@@ -404,6 +404,44 @@ test('HttpFile#read aborts an in-flight request and remains observable', async (
   });
 });
 
+test('HttpFile cancels the first range body and lets another reader discover identity', async () => {
+  const requests: string[] = [];
+  const controller = new AbortController();
+  const bodyStarted = Promise.withResolvers<void>();
+  const file = new HttpFile(URL, {
+    fetch: async (_url, options) => {
+      const range = new Headers(options?.headers).get('Range')!;
+      requests.push(range);
+      if (range !== 'bytes=4-19') {
+        return createRangeResponse(options);
+      }
+
+      const response = new Response(null, {
+        status: 206,
+        headers: {'Content-Range': 'bytes 4-19/32'}
+      });
+      vi.spyOn(response, 'arrayBuffer').mockImplementation(() => {
+        const body = Promise.withResolvers<ArrayBuffer>();
+        const signal = options?.signal;
+        signal?.addEventListener('abort', () => body.reject(signal.reason), {once: true});
+        bodyStarted.resolve();
+        return body.promise;
+      });
+      return response;
+    }
+  });
+
+  const firstRead = file.read(4, 16, controller.signal);
+  await bodyStarted.promise;
+  const secondRead = file.read(20, 4);
+  const cancelled = expect(firstRead).rejects.toMatchObject({name: 'AbortError'});
+  controller.abort();
+  await cancelled;
+  expect(new Uint8Array(await secondRead)).toEqual(DATA.slice(20, 24));
+  expect(requests).toEqual(['bytes=4-19', 'bytes=0-0', 'bytes=20-23']);
+  expect(file.getTelemetry()).toMatchObject({abortCount: 1, downloadedBytes: 5});
+});
+
 test('HttpFile#read honors the persistent fetch-options signal after opening', async () => {
   let markStarted: () => void = () => {};
   const started = new Promise<void>(resolve => {

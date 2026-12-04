@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) vis.gl contributors
 import {expect, test} from 'vitest';
+import {RangeRequestScheduler} from '@loaders.gl/core/loader-utils';
 import {ParquetRangeFile} from '../../src/parquet/lib/sources/parquet-range-file';
 
 test('Parquet reads hidden ranges with a single HEAD size probe', async () => {
@@ -86,4 +87,64 @@ test('Parquet forwards the original transport error in telemetry', async () => {
   });
   await expect(file.open()).rejects.toBe(failure);
   expect(errors).toEqual([failure]);
+});
+
+test.each([
+  {supportsSuffixRanges: false, expectedRequests: ['bytes=0-3'], responseBytes: [4]},
+  {supportsSuffixRanges: true, expectedRequests: [], responseBytes: []}
+])('Parquet opening reads honor a shared scheduler budget ($supportsSuffixRanges)', async ({
+  supportsSuffixRanges,
+  expectedRequests,
+  responseBytes
+}) => {
+  const requests: string[] = [];
+  const responses: number[] = [];
+  const scheduler = new RangeRequestScheduler({
+    maxTotalBytes: 4,
+    onEvent: event => {
+      if (event.type === 'response') responses.push(event.responseBytes ?? 0);
+    }
+  });
+  const file = new ParquetRangeFile('https://example.invalid/data.parquet', {
+    rangeRequests: {scheduler, supportsSuffixRanges},
+    footerPrefetchBytes: 8,
+    fetch: async (_url, options) => {
+      requests.push(new Headers(options?.headers).get('Range')!);
+      return new Response(new Uint8Array(4), {
+        status: 206,
+        headers: {'Content-Range': 'bytes 0-3/32'}
+      });
+    }
+  });
+  try {
+    await expect(file.open()).rejects.toThrow(/total byte limit exceeded/);
+    expect(requests).toEqual(expectedRequests);
+    expect(responses).toEqual(responseBytes);
+  } finally {
+    await file.close();
+    scheduler.finalize();
+  }
+});
+
+test('Parquet reuses a short suffix response for the header', async () => {
+  const bytes = Uint8Array.of(80, 65, 82, 49, 1, 2, 3, 4);
+  const requests: string[] = [];
+  const file = new ParquetRangeFile('https://example.invalid/data.parquet', {
+    rangeRequests: {supportsSuffixRanges: true, maxTotalBytes: 16},
+    footerPrefetchBytes: 16,
+    fetch: async (_url, options) => {
+      requests.push(new Headers(options?.headers).get('Range')!);
+      return new Response(bytes, {
+        status: 206,
+        headers: {'Content-Range': 'bytes 0-7/8'}
+      });
+    }
+  });
+  try {
+    await file.open();
+    expect(new Uint8Array(await file.read(0, 4))).toEqual(bytes.slice(0, 4));
+    expect(requests).toEqual(['bytes=-16']);
+  } finally {
+    await file.close();
+  }
 });
