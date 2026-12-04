@@ -90,9 +90,7 @@ test('GeoTIFF URLs delegate selected regions to the scan-aware source and read o
     )
   ).toBe(true);
   expect(readRegion.mock.contexts[0].options.geotiff.requireContentRange).toBe(true);
-  expect(readRegion.mock.contexts[0].options.geotiff.rangeSchedulerProps.maxTotalBytes).toBe(
-    2 ** 32 - 1
-  );
+  expect(readRegion.mock.contexts[0].options.rangeRequests.maxTotalBytes).toBe(2 ** 32 - 1);
   expect(returnedBytes).toBeLessThan(4096);
   expect(readRegion).toHaveBeenCalledWith(expect.objectContaining({crs: 'EPSG:4326', bands: [0]}));
   expect(finalize).toHaveBeenCalledOnce();

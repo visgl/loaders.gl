@@ -56,8 +56,8 @@ test('real GeoTIFF shared ranges preserve active subscribers, cache bounds, reas
   const bytes = createFloatTIFF();
   const scheduler = new RangeRequestScheduler({batchDelayMs: 0});
   const source = new GeoTIFFRasterSource('https://example.invalid/asset', {
+    rangeRequests: {scheduler},
     geotiff: {
-      rangeScheduler: scheduler,
       rangeCacheProps: {maxEntries: 2, maxBytes: 2048}
     }
   });

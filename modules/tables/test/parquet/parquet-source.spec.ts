@@ -759,7 +759,8 @@ test('ParquetSource#getMetadata opens with a configured suffix and checks the sa
   const fixture = await createLargeFixture();
   const requests: RangeRequestRecord[] = [];
   const source = createRemoteSource(createRangeFetch(fixture, {requests}), {
-    rangeRequests: {supportsSuffixRanges: true, footerPrefetchBytes: 16_384}
+    rangeRequests: {supportsSuffixRanges: true},
+    parquet: {footerPrefetchBytes: 16_384}
   });
   try {
     expect((await source.getMetadata()).rowCount).toBe(4);

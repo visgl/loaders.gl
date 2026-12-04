@@ -26,6 +26,8 @@ type ParquetRangeFileOptions = {
   headers?: HeadersInit;
   /** Range coalescing and diagnostics configuration. */
   rangeRequests?: ParquetRangeRequestOptions;
+  /** Tail bytes prefetched at open. */
+  footerPrefetchBytes?: number;
   /** Receives source-local transport telemetry deltas. */
   onTelemetry?: (event: ParquetRangeTelemetryEvent) => void;
 };
@@ -84,8 +86,7 @@ export class ParquetRangeFile implements ReadableFile {
     this.url = url;
     this.onTelemetry = options.onTelemetry;
     this.supportsSuffixRanges = options.rangeRequests?.supportsSuffixRanges ?? false;
-    this.footerPrefetchBytes =
-      options.rangeRequests?.footerPrefetchBytes ?? PARQUET_TAIL_PREFETCH_BYTES;
+    this.footerPrefetchBytes = options.footerPrefetchBytes ?? PARQUET_TAIL_PREFETCH_BYTES;
     if (
       !Number.isSafeInteger(this.footerPrefetchBytes) ||
       this.footerPrefetchBytes < 0 ||
@@ -101,15 +102,16 @@ export class ParquetRangeFile implements ReadableFile {
       onTelemetry: (counters, error) => this.reportTelemetry(counters, error),
       fetchOptions: {headers: options.headers, signal: this.closeController.signal}
     });
+    const {
+      scheduler,
+      supportsSuffixRanges: _supportsSuffixRanges,
+      ...schedulerProps
+    } = options.rangeRequests ?? {};
     this.scheduledFile = new ScheduledReadableFile(this.file, {
-      scheduler: options.rangeRequests?.scheduler,
+      scheduler,
       schedulerProps: {
-        batchDelayMs: options.rangeRequests?.batchDelayMs ?? 0,
-        maxGapBytes: options.rangeRequests?.maxGapBytes,
-        rangeExpansionBytes: options.rangeRequests?.rangeExpansionBytes,
-        maxMergedBytes: options.rangeRequests?.maxMergedBytes,
-        stats: options.rangeRequests?.stats,
-        onEvent: options.rangeRequests?.onEvent
+        ...schedulerProps,
+        rangeExpansionBytes: schedulerProps.rangeExpansionBytes ?? schedulerProps.maxGapBytes ?? 0
       }
     });
     this.reportedTelemetry = this.file.getTelemetry();

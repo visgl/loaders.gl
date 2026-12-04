@@ -247,6 +247,12 @@ const source = await createDataSource(url, [PMTilesLoader, MVTLoader], {
 | `core.loaders` | Additional loaders for sources that support dynamic parser selection. |
 | `core.attributions` | Attribution text for the source. |
 | `core.onError` | Callback for source initialization or metadata errors. |
+| `rangeRequests` | Shared byte-range scheduler, scheduler settings, and host capabilities for sources that support them. |
+
+Parquet and GeoTIFF accept `rangeRequests.scheduler` to share a transfer budget, or scheduler
+settings such as `rangeRequests.maxConcurrency` to configure their own scheduler. The
+`rangeRequests.supportsSuffixRanges` capability applies when a source implements suffix reads.
+Format-specific limits, such as `parquet.footerPrefetchBytes`, belong in the format options.
 
 ### Forwarding and precedence
 

@@ -47,12 +47,13 @@ reads. The four-byte header read discovers the remote file's size and validators
 source then prefetches up to 32 KiB from the end of sufficiently large files. Cached trailer and
 footer bytes avoid further requests, and larger footers fetch only the missing portion.
 
-Set `rangeRequests.footerPrefetchBytes` to change the byte budget or set it to zero to disable
+Set `parquet.footerPrefetchBytes` to change the byte budget or set it to zero to disable
 prefetch. Set `rangeRequests.supportsSuffixRanges` to request the tail first:
 
 ```typescript
 const source = await createDataSource(url, ParquetLoader, {
-  rangeRequests: {supportsSuffixRanges: true, footerPrefetchBytes: 32 * 1024}
+  rangeRequests: {supportsSuffixRanges: true},
+  parquet: {footerPrefetchBytes: 32 * 1024}
 });
 ```
 

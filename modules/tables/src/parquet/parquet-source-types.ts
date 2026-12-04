@@ -6,8 +6,7 @@ import type {RecordBatch, Table} from 'apache-arrow';
 
 import type {
   DataSourceOptions,
-  RangeRequestScheduler,
-  RangeRequestSchedulerProps,
+  SourceRangeRequestOptions,
   TableQueryExecutionOptions,
   StrictLoaderOptions
 } from '@loaders.gl/core/loader-utils';
@@ -471,14 +470,7 @@ export type ParquetDecodedBatch<
 export type ParquetSourceBatch = ParquetBatch;
 
 /** Range transport options for `ParquetSourceLoader`. */
-export type ParquetRangeRequestOptions = RangeRequestSchedulerProps & {
-  /** Allow suffix requests for opening remote Parquet files. Defaults to false. */
-  supportsSuffixRanges?: boolean;
-  /** Tail bytes to prefetch when opening a remote file. Defaults to 32 KiB. Zero disables prefetch. */
-  footerPrefetchBytes?: number;
-  /** Reusable scheduler shared with other range-addressable sources. */
-  scheduler?: RangeRequestScheduler;
-};
+export type ParquetRangeRequestOptions = SourceRangeRequestOptions;
 
 /** Options for constructing a `ParquetSource`. */
 export type ParquetSourceLoaderOptions = DataSourceOptions & {
@@ -493,6 +485,8 @@ export type ParquetSourceLoaderOptions = DataSourceOptions & {
     offset?: number;
     /** @deprecated Pass the limit to `read()` or put it in a logical query. */
     limit?: number;
+    /** Tail bytes prefetched at open. Defaults to 32 KiB. Zero disables prefetch. */
+    footerPrefetchBytes?: number;
     /** HTTP headers forwarded to every remote Parquet request. */
     headers?: HeadersInit;
     /** Preserve binary values when the TypeScript decoder is used for later reads. */
@@ -512,8 +506,6 @@ export type ParquetSourceLoaderOptions = DataSourceOptions & {
     /** Overrides the package-local worker used for selective source decoding. */
     workerUrl?: string;
   };
-  /** Byte-range scheduling and diagnostics configuration. */
-  rangeRequests?: ParquetRangeRequestOptions;
 };
 
 /** Four-, six-, or eight-dimensional extent used for conservative Parquet dataset file pruning. */
