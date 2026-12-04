@@ -8,6 +8,7 @@ import {
   copyPaddedArrayBufferToDataView
 } from '@loaders.gl/core/loader-utils';
 import type {GLB, GLBChunk} from '../types/glb-types';
+import {getGLBV3ChunkPadding} from '../gltf-utils/glb-layout';
 import type {GLTFWithBuffers} from '../types/gltf-types';
 
 const MAGIC_glTF = 0x46546c67; // glTF in ASCII
@@ -121,7 +122,7 @@ function encodeGLBV3(
 ): number {
   const byteOffsetStart = byteOffset;
   const chunks: GLBChunk[] = [
-    {type: MAGIC_JSON, arrayBuffer: encodeJSON(json)},
+    {type: MAGIC_JSON, arrayBuffer: new TextEncoder().encode(JSON.stringify(json)).buffer},
     ...(('chunks' in glb ? glb.chunks : []) ?? []),
     ...('binChunks' in glb
       ? (glb.binChunks ?? []).map(chunk => ({
@@ -141,29 +142,27 @@ function encodeGLBV3(
   }
   byteOffset += 16;
 
-  for (const chunk of chunks) {
+  for (const [index, chunk] of chunks.entries()) {
     const encoding = chunk.encoding ?? 0;
     if (encoding !== 0) throw new Error(`Unsupported GLB chunk encoding ${encoding}.`);
-    const byteOffsetChunkHeader = byteOffset;
     if (dataView) {
       dataView.setUint32(byteOffset, chunk.type, LE);
       dataView.setUint32(byteOffset + 4, encoding, LE);
-      setUint64(dataView, byteOffset + 8, 0, 'GLB chunk length');
+      setUint64(dataView, byteOffset + 8, chunk.arrayBuffer.byteLength, 'GLB chunk length');
     }
     byteOffset += 16;
     byteOffset = copyPaddedArrayBufferToDataView(
       dataView,
       byteOffset,
       new Uint8Array(chunk.arrayBuffer),
-      4
+      1
     );
-    if (dataView) {
-      setUint64(
-        dataView,
-        byteOffsetChunkHeader + 8,
-        byteOffset - byteOffsetChunkHeader - 16,
-        'GLB chunk length'
-      );
+    if (index < chunks.length - 1) {
+      const padding = getGLBV3ChunkPadding(chunk.arrayBuffer.byteLength);
+      if (dataView && padding) {
+        new Uint8Array(dataView.buffer, dataView.byteOffset + byteOffset, padding).fill(0);
+      }
+      byteOffset += padding;
     }
   }
 
@@ -179,16 +178,6 @@ function getChunkBytes(chunk: {
   byteLength: number;
 }): Uint8Array {
   return new Uint8Array(chunk.arrayBuffer, chunk.byteOffset, chunk.byteLength);
-}
-
-function encodeJSON(json: Record<string, unknown>): ArrayBuffer {
-  const jsonString = JSON.stringify(json);
-  const byteLength = new TextEncoder().encode(jsonString).byteLength;
-  const paddedByteLength = Math.ceil(byteLength / 4) * 4;
-  const arrayBuffer = new ArrayBuffer(paddedByteLength);
-  const dataView = new DataView(arrayBuffer);
-  copyPaddedStringToDataView(dataView, 0, jsonString, 4);
-  return arrayBuffer;
 }
 
 function setUint64(dataView: DataView, byteOffset: number, value: number, label: string): void {

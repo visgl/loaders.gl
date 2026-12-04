@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) vis.gl contributors
 
+import {readGLBForTest} from 'test/common/glb';
 import {expect, test} from 'vitest';
 import {validateLoader} from 'test/common/conformance';
 import {load, parseSync, fetchFile} from '@loaders.gl/core';
@@ -15,23 +16,23 @@ test('GLBLoader#loader conformance', () => {
 test('GLBLoader#parseSync(v2)', async () => {
   const response = await fetchFile(GLTF_BINARY_URL);
   const data = await response.arrayBuffer();
-  const glbv2 = parseSync(data, GLBLoader);
+  const glbv2 = readGLBForTest(parseSync(data, GLBLoader));
   expect(glbv2.version, 'GLBLoader returned correct glb version').toBe(2);
   expect(glbv2.json.asset.version, 'GLBLoader returned correct gltf version').toBe('2.0');
 });
 test('GLBLoader#load(v2)', async () => {
-  const glbv2 = await load(GLTF_BINARY_URL, GLBLoader);
+  const glbv2 = readGLBForTest(await load(GLTF_BINARY_URL, GLBLoader));
   expect(glbv2.version, 'GLBLoader returned correct glb version').toBe(2);
   expect(glbv2.json.asset.version, 'GLBLoader returned correct gltf version').toBe('2.0');
 });
 test('GLBLoader#load(v1)', async () => {
-  const glbv1 = await load(GLB_V1_TILE_CESIUM_AIR_URL, GLBLoader);
+  const glbv1 = readGLBForTest(await load(GLB_V1_TILE_CESIUM_AIR_URL, GLBLoader));
   expect(glbv1.version, 'GLBLoader returned correct glb version').toBe(1);
   expect(glbv1.json.asset.version, 'GLBLoader returned parsed data').toBe('1.0');
 });
 test('GLBLoader#parseSync(v3)', () => {
   const data = createGLBV3({asset: {version: '2.1'}}, [new Uint8Array([1, 2, 3, 4])]);
-  const glbv3 = parseSync(data, GLBLoader);
+  const glbv3 = readGLBForTest(parseSync(data, GLBLoader));
   expect(glbv3.version, 'GLBLoader returned correct glb version').toBe(3);
   expect(glbv3.header.byteLength, 'GLBLoader read the 64-bit file length').toBe(data.byteLength);
   expect(glbv3.json.asset.version, 'GLBLoader returned correct gltf version').toBe('2.1');
@@ -46,7 +47,7 @@ test('GLBLoader#parseSync(v3) preserves absolute chunk indices', () => {
     [new Uint8Array([1, 2, 3, 4]), new Uint8Array([5, 6, 7, 8])],
     [{type: 0x54534554, data: new Uint8Array([9, 10, 11, 12])}]
   );
-  const glbv3 = parseSync(data, GLBLoader);
+  const glbv3 = readGLBForTest(parseSync(data, GLBLoader));
   expect(glbv3.jsonChunkIndex, 'finds the first JSON chunk after a custom chunk').toBe(1);
   expect(
     glbv3.binChunks.map(chunk => chunk.chunkIndex),

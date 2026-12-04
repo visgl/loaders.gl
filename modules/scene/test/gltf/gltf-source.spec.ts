@@ -2,7 +2,10 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) vis.gl contributors
 
-import {expect, test} from 'vitest';
+import {load} from '@loaders.gl/core';
+import {RequestScheduler} from '@loaders.gl/core/loader-utils';
+import {GLTFLoader} from '@loaders.gl/scene/gltf';
+import {expect, test, vi} from 'vitest';
 import {GLTFSource} from '@loaders.gl/scene/gltf/bundled';
 import {createGLBV3} from './test-utils/create-glb-v3';
 
@@ -38,6 +41,66 @@ test('GLTFSource#lazy resource fetching and cache', async () => {
   expect(calls.length).toBe(2);
   source.close();
   expect(() => source.getScene()).toThrow(/closed/);
+});
+
+test('a source and parser share a slot until the response body has finished', async () => {
+  const scheduler = new RequestScheduler({maxConcurrency: 1});
+  const manifest = {asset: {version: '2.0'}, buffers: [{uri: 'mesh.bin', byteLength: 1}]};
+  let body!: ReadableStreamDefaultController<Uint8Array>;
+  const source = await GLTFSource.open('https://example.com/source.gltf', {
+    requestScheduler: scheduler,
+    fetch: async input =>
+      String(input).endsWith('.gltf')
+        ? new Response(JSON.stringify(manifest))
+        : new Response(
+            new ReadableStream<Uint8Array>({
+              start(controller) {
+                body = controller;
+              }
+            })
+          )
+  });
+  const fetch = vi.fn(async (url: string) =>
+    url.endsWith('.gltf') ? new Response(JSON.stringify(manifest)) : new Response(new Uint8Array(1))
+  );
+  try {
+    const first = source.resolveBuffer(0);
+    await vi.waitFor(() => expect(body).toBeDefined());
+    const queued = vi.spyOn(scheduler, 'scheduleTask');
+    const second = load('https://example.com/second.gltf', GLTFLoader, {
+      core: {fetch, requestScheduler: scheduler}
+    });
+    await vi.waitFor(() => expect(queued).toHaveBeenCalled());
+    expect(fetch).toHaveBeenCalledTimes(1);
+    body.enqueue(new Uint8Array(1));
+    body.close();
+    await Promise.all([first, second]);
+    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(await source.resolveBuffer(0)).toBe(await first);
+    expect(queued).toHaveBeenCalledTimes(1);
+  } finally {
+    source.close();
+  }
+});
+
+test('closing a source cancels a queued transfer without fetching', async () => {
+  const scheduler = new RequestScheduler({maxConcurrency: 1});
+  const fetch = vi.fn(async () => new Response(JSON.stringify(model)));
+  const source = await GLTFSource.open('https://example.com/model.gltf', {
+    fetch,
+    requestScheduler: scheduler
+  });
+  const slot = await scheduler.scheduleRequest({});
+  try {
+    const pending = source.resolveBuffer(0);
+    source.close();
+    await expect(pending).rejects.toMatchObject({name: 'AbortError'});
+  } finally {
+    slot!.done();
+  }
+  const next = await scheduler.scheduleRequest({});
+  next!.done();
+  expect(fetch).toHaveBeenCalledTimes(1);
 });
 
 test('GLTFSource#cycle detection', async () => {
@@ -210,4 +273,45 @@ test('GLTFSource#invalid resources and failed root response', async () => {
   await expect(source.resolveFile(1)).rejects.toThrow(/exactly one/);
   await expect(source.resolveFile(2)).rejects.toThrow(/Invalid/);
   source.close();
+});
+
+test('GLTFSource resolves only requested URI and buffer-view images alongside geometry', async () => {
+  const urls: string[] = [];
+  const manifest = {
+    ...model,
+    images: [{uri: 'image.png'}, {bufferView: 0}, {uri: 'unused.png'}],
+    bufferViews: [{buffer: 0, byteOffset: 1, byteLength: 2}]
+  };
+  let finishBuffer!: (response: Response) => void;
+  const source = await GLTFSource.open('https://example.com/model.gltf', {
+    fetch: async input => {
+      const url = String(input);
+      urls.push(url);
+      if (url.endsWith('.gltf')) return new Response(JSON.stringify(manifest));
+      if (url.endsWith('.bin'))
+        return await new Promise<Response>(resolve => {
+          finishBuffer = resolve;
+        });
+      return new Response(new Uint8Array([7]));
+    }
+  });
+  try {
+    expect(urls).toHaveLength(1);
+    const geometry = source.resolveBuffer(0);
+    const embedded = source.resolveImage(1);
+    expect((await source.resolveImage(0)).byteLength).toBe(1);
+    finishBuffer(new Response(new Uint8Array([1, 2, 3, 4])));
+    expect(await embedded).toEqual({
+      arrayBuffer: (await geometry).arrayBuffer,
+      byteOffset: 1,
+      byteLength: 2
+    });
+    expect(urls.map(url => new URL(url).pathname)).toEqual([
+      '/model.gltf',
+      '/shared.bin',
+      '/image.png'
+    ]);
+  } finally {
+    source.close();
+  }
 });

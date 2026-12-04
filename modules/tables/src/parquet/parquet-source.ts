@@ -116,7 +116,7 @@ import {
   type RowGroup,
   type Statistics as ParquetThriftStatistics
 } from './parquetjs/parquet-thrift';
-import {ParquetReader} from './parquetjs/parser/parquet-reader';
+import {ParquetReader, getColumnChunkPath} from './parquetjs/parser/parquet-reader';
 import type {ParquetField} from './parquetjs/schema/declare';
 import type {ParquetSchema} from './parquetjs/schema/schema';
 import * as Types from './parquetjs/schema/types';
@@ -162,7 +162,6 @@ export type {
   ParquetPredicate,
   ParquetPredicateProperty,
   ParquetPredicateValue,
-  ParquetRangeRequestOptions,
   ParquetReadOptions,
   ParquetRowGroupMetadata,
   ParquetSortingColumn,
@@ -257,11 +256,6 @@ const PARQUET_SOURCE_DEFAULT_OPTIONS = {
     verifyFooterSignature: true,
     onTelemetry: undefined!,
     workerUrl: undefined!
-  },
-  rangeRequests: {
-    batchDelayMs: 0,
-    maxGapBytes: 0,
-    rangeExpansionBytes: 0
   }
 };
 
@@ -1418,8 +1412,14 @@ export class ParquetSource
 
   /** Opens the readable file and decodes its footer and schema once. */
   private async initialize(signal?: AbortSignal): Promise<ParquetSourceInitialization> {
-    const file = await this.openFile(signal);
+    const {footer, fileByteLength} = this.options.parquet ?? {};
+    const file = await this.openFile(signal, Boolean(footer));
     try {
+      if (footer && fileByteLength !== undefined && file.size !== fileByteLength) {
+        throw new Error(
+          'Parquet file length differs from the supplied fileByteLength (stale footer?)'
+        );
+      }
       const reader = new ParquetReader(file, {
         preserveBinary: this.options.parquet?.preserveBinary,
         int96AsTimestamp: this.options.parquet?.int96AsTimestamp,
@@ -1429,8 +1429,9 @@ export class ParquetSource
         aadPrefix: this.options.parquet?.aadPrefix,
         signal
       });
-      const fileMetadata = await reader.getFileMetadata();
+      const fileMetadata = await reader.getFileMetadata(signal, footer && toUint8Array(footer));
       const parquetSchema = await reader.getSchema();
+      if (footer) validateSuppliedChunks(fileMetadata, parquetSchema, file.size);
       const schema = deepFreeze(await getSchemaFromParquetReader(reader));
       const metadata = createParquetSourceMetadata(
         this.data,
@@ -1449,8 +1450,11 @@ export class ParquetSource
     }
   }
 
-  /** Opens a Blob file or probes a remote object with one bounded range request. */
-  private async openFile(signal?: AbortSignal): Promise<ReadableFile> {
+  /**
+   * Opens a Blob file or probes a remote object with one bounded range request. With a supplied
+   * footer, a known file length and object version, a remote object is opened without any request.
+   */
+  private async openFile(signal?: AbortSignal, suppliedFooter = false): Promise<ReadableFile> {
     if (typeof this.data !== 'string') {
       this.readableFile = new BlobFile(this.data);
       return this.readableFile;
@@ -1458,7 +1462,12 @@ export class ParquetSource
     const file = new ParquetRangeFile(this.url, {
       fetch: this.fetch,
       headers: this.options.parquet?.headers,
-      rangeRequests: this.options.rangeRequests,
+      byteLength: this.options.parquet?.fileByteLength,
+      objectVersion: this.options.parquet?.objectVersion,
+      suppliedFooter,
+      supportsSuffixRangeRequests: this.options.core?.supportsSuffixRangeRequests,
+      rangeRequestScheduler: this.options.core?.rangeRequestScheduler,
+      footerPrefetchBytes: this.options.parquet?.footerPrefetchBytes,
       onTelemetry: event =>
         this.recordTelemetry(
           event.type,
@@ -1520,6 +1529,33 @@ function getParquetColumnRoles(columnNames: readonly string[]): Record<string, S
     }
   }
   return roles;
+}
+
+/** Checks catalog chunk paths and inline ranges using the decoded schema and range planner. */
+function validateSuppliedChunks(metadata: FileMetaData, schema: ParquetSchema, size: number): void {
+  const leaves = schema.fieldList.filter(field => !field.isNested);
+  for (const group of metadata.row_groups) {
+    const remaining = new Set(leaves);
+    if (group.columns.length !== leaves.length) {
+      throw new Error('Supplied Parquet footer must include one chunk per schema leaf');
+    }
+    for (const chunk of group.columns) {
+      const path = getColumnChunkPath(chunk);
+      // An authenticated footer-key encrypted chunk hides its path until decryption.
+      if (
+        path
+          ? !remaining.delete(schema.findField(path))
+          : !(chunk.crypto_metadata?.ENCRYPTION_WITH_FOOTER_KEY && chunk.encrypted_column_metadata)
+      ) {
+        throw new Error('Supplied Parquet footer has an unknown or duplicate chunk path');
+      }
+      if (chunk.meta_data && !chunk.file_path) {
+        const {offset, length} = getColumnChunkRange(chunk);
+        if (offset + length > size)
+          throw new Error('Supplied Parquet chunk extends beyond the file');
+      }
+    }
+  }
 }
 
 /** Normalizes a decoded Parquet footer into source metadata. */

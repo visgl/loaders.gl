@@ -6,8 +6,6 @@ import type {RecordBatch, Table} from 'apache-arrow';
 
 import type {
   DataSourceOptions,
-  RangeRequestScheduler,
-  RangeRequestSchedulerProps,
   TableQueryExecutionOptions,
   StrictLoaderOptions
 } from '@loaders.gl/core/loader-utils';
@@ -470,12 +468,6 @@ export type ParquetDecodedBatch<
 /** Compatibility alias for Arrow batches returned by `ParquetSource.read()`. */
 export type ParquetSourceBatch = ParquetBatch;
 
-/** Range transport options for `ParquetSourceLoader`. */
-export type ParquetRangeRequestOptions = RangeRequestSchedulerProps & {
-  /** Reusable scheduler shared with other range-addressable sources. */
-  scheduler?: RangeRequestScheduler;
-};
-
 /** Options for constructing a `ParquetSource`. */
 export type ParquetSourceLoaderOptions = DataSourceOptions & {
   /** Source integration and worker execution options. */
@@ -489,6 +481,8 @@ export type ParquetSourceLoaderOptions = DataSourceOptions & {
     offset?: number;
     /** @deprecated Pass the limit to `read()` or put it in a logical query. */
     limit?: number;
+    /** Tail bytes prefetched at open. Defaults to 32 KiB. Zero disables prefetch. */
+    footerPrefetchBytes?: number;
     /** HTTP headers forwarded to every remote Parquet request. */
     headers?: HeadersInit;
     /** Preserve binary values when the TypeScript decoder is used for later reads. */
@@ -507,9 +501,25 @@ export type ParquetSourceLoaderOptions = DataSourceOptions & {
     onTelemetry?: (event: ParquetTelemetryEvent) => void;
     /** Overrides the package-local worker used for selective source decoding. */
     workerUrl?: string;
+    /**
+     * Serialized Parquet footer: the Thrift-compact `FileMetaData` struct from the end of the file.
+     * When supplied, the source decodes it instead of reading the file's header, footer or tail.
+     *
+     * The canonical form is the bare struct. A copy followed by the 4-byte little-endian metadata
+     * length and `PAR1` magic is also accepted. Encrypted (`PARE`) footers are not supported.
+     */
+    footer?: ArrayBuffer | Uint8Array;
+    /**
+     * Total byte length of the Parquet object. With `footer` and `objectVersion`, it avoids the
+     * opening probe. Every range response's total length is checked against it.
+     */
+    fileByteLength?: number;
+    /**
+     * Expected object validators. Every range response is checked against them, so a changed
+     * object fails instead of being decoded with stale footer offsets.
+     */
+    objectVersion?: ParquetObjectVersion;
   };
-  /** Byte-range scheduling and diagnostics configuration. */
-  rangeRequests?: ParquetRangeRequestOptions;
 };
 
 /** Four-, six-, or eight-dimensional extent used for conservative Parquet dataset file pruning. */

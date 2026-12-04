@@ -187,7 +187,7 @@ export async function load(
 
   // Select fetch function
   if (resolvedOptions) resolvedOptions = resolveAuthenticationOptions(resolvedOptions);
-  const fetch = getFetchFunction(resolvedOptions);
+  const fetch = getFetchFunction(resolvedOptions, context);
 
   // at this point, `url` could be already loaded binary data
   let data = url;

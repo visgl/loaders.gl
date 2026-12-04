@@ -2,7 +2,11 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) vis.gl contributors
 
-import {normalizeCRSIdentifier, type CRSIdentifier} from '@math.gl/geospatial/crs';
+import {
+  getCRSAuthorityAxisOrder,
+  normalizeCRSIdentifier,
+  type CRSIdentifier
+} from '@math.gl/geospatial/crs';
 
 /** A CRS identifier accepted by OGC and ArcGIS services. */
 export type ServiceCRS = CRSIdentifier | number;
@@ -44,7 +48,7 @@ const WEB_MERCATOR_EPSG_CODES = new Set([3857, 3785]);
  * (ellipsoidal 2D CS; axes latitude, longitude; orientations north, east; unit degree).
  * The source of each row is the CRS entry at `https://epsg.org/crs_<code>/`.
  */
-const LATITUDE_FIRST_EPSG_CODES: ReadonlyMap<number, string> = new Map([
+const DEGREE_EPSG_CODES: ReadonlyMap<number, string> = new Map([
   [4148, 'Hartebeesthoek94'],
   [4167, 'NZGD2000'],
   [4171, 'ETRS89-FRA [RGF93 v1]'],
@@ -85,10 +89,6 @@ const PROJECTED_EPSG_COORDINATE_SYSTEMS: ReadonlyMap<number, number> = new Map([
   [21781, 4498],
   [21782, 4498],
   [23700, 4498],
-  // Coordinate system EPSG:4500: Northing (N), easting (E).
-  [2193, 4500],
-  [3006, 4500],
-  [3034, 4500],
   // Coordinate system EPSG:4530: Northing (X), easting (Y).
   [31466, 4530],
   [31467, 4530],
@@ -285,11 +285,9 @@ export function selectServiceCRS(
  * origins. Decoded response geometry is not swapped: for example, WFS GML coordinates are
  * returned in the order of the response.
  *
- * The result is `yx` for a small built-in table of EPSG geographic 2D CRSs (latitude first, for
- * example EPSG:4326 and EPSG:4258) and EPSG projected CRSs with northing or southing first. Versioned EPSG identifiers use the table entry of their code. All CRS84 forms,
- * other EPSG codes, other authorities and the legacy `epsg.xml#<code>` form are `xy`.
- * `options.axisOrder` overrides the table. A later math.gl authority axis-order query will
- * replace the built-in table.
+ * Latitude-first, northing-first and southing-first EPSG systems use `yx`. Versioned EPSG
+ * identifiers use the authority order of their code. Unknown identifiers default to `xy`.
+ * `options.axisOrder` overrides the authority order.
  */
 export function getServiceCRSAxisOrder(
   crs: ServiceCRS | undefined,
@@ -299,13 +297,10 @@ export function getServiceCRSAxisOrder(
   const code = getEPSGCode(crs);
   if (code === undefined) return 'xy';
   const coordinateSystem = PROJECTED_EPSG_COORDINATE_SYSTEMS.get(code);
-  return LATITUDE_FIRST_EPSG_CODES.has(code) ||
-    (coordinateSystem !== undefined &&
-      coordinateSystem !== 4498 &&
-      coordinateSystem !== 6502 &&
-      coordinateSystem !== 6503)
-    ? 'yx'
-    : 'xy';
+  if (coordinateSystem === 6501 || coordinateSystem === 6509) return 'yx';
+  const authorityOrder = getCRSAuthorityAxisOrder('EPSG:' + code);
+  // The upstream table includes EPSG:2180 but omits the four CS2000 zones.
+  return authorityOrder ?? (coordinateSystem === 4531 ? 'yx' : 'xy');
 }
 
 /**
@@ -320,6 +315,6 @@ export function getServiceCRSMetersPerUnit(crs: ServiceCRS | undefined): number 
   if (WEB_MERCATOR_CRS.has(normalizedCRS)) return 1;
   const code = getEPSGCode(crs);
   if (code === undefined) return undefined;
-  if (LATITUDE_FIRST_EPSG_CODES.has(code)) return METERS_PER_DEGREE;
+  if (DEGREE_EPSG_CODES.has(code)) return METERS_PER_DEGREE;
   return WEB_MERCATOR_EPSG_CODES.has(code) ? 1 : undefined;
 }

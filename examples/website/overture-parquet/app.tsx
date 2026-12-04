@@ -16,18 +16,16 @@ import {FullscreenWidget} from '@deck.gl/widgets';
 import {GeoArrowLayer} from '@deck.gl-community/layers/source-layers';
 import {ParquetDatasetSource} from '@loaders.gl/tables/parquet/bundled';
 import {type ParquetDatasetTelemetry} from '@loaders.gl/tables/parquet';
-import type {Table as ArrowTable} from 'apache-arrow';
-import * as maplibregl from 'maplibre-gl';
-import {Map} from 'react-map-gl/maplibre';
-import {CatalogExplorerPanel} from '@site/src/components/docs/catalog-explorer-panel';
+import {Table as ArrowTable} from 'apache-arrow';
+import {CatalogExplorerPanel} from '../../../website/src/components/docs/catalog-explorer-panel';
 
 import {OverturePlacesCatalog, type OvertureRelease} from './overture-catalog';
+import {createOpenFreeMapBasemap, OpenFreeMapAttribution} from '../shared/openfreemap-basemap';
 import './style.css';
-import 'maplibre-gl/dist/maplibre-gl.css';
 
-maplibregl.setWorkerUrl(new URL('maplibre-gl/dist/maplibre-gl-worker.mjs', import.meta.url).toString());
+/** OpenFreeMap style for the basemap and attribution. */
+const BASEMAP_STYLE = 'dark';
 
-const MAP_STYLE = 'https://tiles.openfreemap.org/styles/dark';
 const PARQUET_SOURCE_WORKER_URL = new URL(
   '../../../modules/tables/dist/parquet-source-worker.js',
   import.meta.url
@@ -102,10 +100,9 @@ export default function App(props: AppProps = {}) {
     await activeSource.current?.close();
     const bbox = getViewBoundingBox(viewState);
     const source = new ParquetDatasetSource(query => catalog.getFiles(query), {
-      core: {worker: true},
+      core: {worker: true, rangeRequestScheduler: {coalesceMaxGapBytes: 0}},
       parquet: {preserveBinary: true, workerUrl: PARQUET_SOURCE_WORKER_URL},
-      parquetDataset: {fileConcurrency: 2},
-      rangeRequests: {batchDelayMs: 0, maxGapBytes: 32_768, rangeExpansionBytes: 0}
+      parquetDataset: {fileConcurrency: 2}
     });
     activeSource.current = source;
     setLoading(true);
@@ -139,11 +136,11 @@ export default function App(props: AppProps = {}) {
           return;
         }
         const nextBatch: ResultBatch = {
-          id: `overture-${batch.datasetFileIndex}-${batch.rowGroupIndex}-${batchIndex++}`,
-          table: batch.data,
-          rowCount: batch.length
+          id: `overture-${batchIndex++}`,
+          table: new ArrowTable(batch.schema, [batch]),
+          rowCount: batch.numRows
         };
-        rowCount += batch.length;
+        rowCount += batch.numRows;
         setResultBatches(current => [...current, nextBatch]);
         setTelemetry(source.getTelemetry());
         setStatus(`Streaming ${formatInteger(rowCount)} candidate places into Arrow layers…`);
@@ -188,9 +185,11 @@ export default function App(props: AppProps = {}) {
     };
   }, []); // Run once for the initial Boston viewport.
 
+  const basemap = useMemo(() => createOpenFreeMapBasemap(BASEMAP_STYLE), []);
   const layers = useMemo(
-    () =>
-      resultBatches.map(
+    () => [
+      basemap,
+      ...resultBatches.map(
         batch =>
           new GeoArrowLayer({
             id: batch.id,
@@ -209,8 +208,9 @@ export default function App(props: AppProps = {}) {
               lineWidthMinPixels: 1
             }
           })
-      ),
-    [resultBatches]
+      )
+    ],
+    [basemap, resultBatches]
   );
   const widgets = useMemo(() => [new FullscreenWidget({id: 'overture-fullscreen'})], []);
 
@@ -224,7 +224,7 @@ export default function App(props: AppProps = {}) {
         widgets={widgets}
         getTooltip={getPlaceTooltip}
       >
-        <Map reuseMaps mapLib={maplibregl as never} mapStyle={MAP_STYLE} />
+        <OpenFreeMapAttribution style={BASEMAP_STYLE} />
       </DeckGL>
 
       {!props.hideChrome ? (

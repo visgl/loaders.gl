@@ -41,7 +41,10 @@ import {DocOrientation, ReferenceBoundary} from '@site/src/components/docs/desig
   tone="mint"
 />
 
-The `GLBWriter` is a writer for the GLB binary "envelope" format.
+The `GLBWriter` writes the GLB binary envelope. It accepts a structured GLB object or the
+default raw Arrow chunk table returned by `GLBLoader` for GLB v2 and v3. The writer preserves
+chunk payloads, ordering, and container version when given a raw chunk table. The
+`buffer-views` layout represents only embedded views and cannot reconstruct the container.
 
 Note: applications that want to encode GLB-formatted glTF files should normally use the `GLTFWriter` instead. The `GLBWriter` enables applications to save custom data that combines JSON and binary resources.
 
@@ -56,10 +59,10 @@ Note: applications that want to encode GLB-formatted glTF files should normally 
 ## Usage
 
 ```typescript
-import {GLBWriter} from '@loaders.gl/scene/gltf/bundled';
-import {encodeSync} from '@loaders.gl/core';
+import {parseSync} from '@loaders.gl/core';
+import {GLBLoader, GLBWriter} from '@loaders.gl/scene/glb/bundled';
 
-const arrayBuffer = encodeSync(gltf, GLBWriter, options);
+const roundTripped = GLBWriter.encodeSync(parseSync(arrayBuffer, GLBLoader));
 ```
 
 ## Options
@@ -74,4 +77,4 @@ See [`GLBLoader`](/docs/modules/scene/gltf/api-reference/glb-loader).
 
 ## Remarks
 
-- While the `GLBLoader` supports reading both GLB v1 and v2, only GLB v2 can be written.
+- GLB v2 is the default. Pass `glb: {version: 3}` to write the GLB v3 review-draft format.

@@ -172,3 +172,11 @@
   font-variant-numeric: tabular-nums;
   pointer-events: none;
 }
+.clustering-attribution {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  padding: 0 5px;
+  background: rgba(255, 255, 255, 0.9);
+  font-size: 11px;
+}

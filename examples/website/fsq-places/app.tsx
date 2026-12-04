@@ -17,25 +17,33 @@ import {GeoArrowLayer} from '@deck.gl-community/layers/source-layers';
 import {ParquetDatasetSource} from '@loaders.gl/tables/parquet/bundled';
 import {type ParquetDatasetTelemetry} from '@loaders.gl/tables/parquet';
 import type {ParquetPredicate} from '@loaders.gl/tables/parquet';
-import type {Table as ArrowTable} from 'apache-arrow';
-import * as maplibregl from 'maplibre-gl';
-import {Map} from 'react-map-gl/maplibre';
+import {Table as ArrowTable} from 'apache-arrow';
 
 import {
   FsqPlacesCatalogProvider,
   type FsqPlacesCatalogSummary
 } from './fsq-places-catalog';
+import {createOpenFreeMapBasemap, OpenFreeMapAttribution} from '../shared/openfreemap-basemap';
 import './style.css';
-import 'maplibre-gl/dist/maplibre-gl.css';
 
-maplibregl.setWorkerUrl(new URL('maplibre-gl/dist/maplibre-gl-worker.mjs', import.meta.url).toString());
+/** OpenFreeMap style for the basemap and attribution. */
+const BASEMAP_STYLE = 'dark';
 
-const MAP_STYLE = 'https://tiles.openfreemap.org/styles/dark';
 const PARQUET_SOURCE_WORKER_URL = new URL(
   '../../../modules/tables/dist/parquet-source-worker.js',
   import.meta.url
 ).toString();
 const MAX_RESULT_ROWS = 100_000;
+/**
+ * Row groups read at the same time. Each request to the FSQ host waits about 0.5-12 s for its
+ * first byte, so more parallel row groups keep one slow response from stalling the query.
+ */
+const ROW_GROUP_CONCURRENCY = 4;
+/**
+ * Range coalescing for the FSQ host. Selected column chunks are separated by unselected columns,
+ * so a 1 MiB gap joins one row group's chunks, and neighboring row groups, into few requests.
+ */
+const FSQ_RANGE_SCHEDULER = {coalesceMaxGapBytes: 1_048_576};
 const INITIAL_VIEW_STATE: MapViewState = {
   longitude: -71.064,
   latitude: 42.357,
@@ -90,10 +98,9 @@ export default function App(props: AppProps = {}) {
     await activeSource.current?.close();
     const bbox = getViewBoundingBox(viewState);
     const source = new ParquetDatasetSource(query => catalog.getFiles(query), {
-      core: {worker: true},
+      core: {worker: true, rangeRequestScheduler: FSQ_RANGE_SCHEDULER},
       parquet: {preserveBinary: true, workerUrl: PARQUET_SOURCE_WORKER_URL},
-      parquetDataset: {fileConcurrency: 2},
-      rangeRequests: {batchDelayMs: 0, maxGapBytes: 32_768, rangeExpansionBytes: 0}
+      parquetDataset: {fileConcurrency: 2}
     });
     activeSource.current = source;
     setLoading(true);
@@ -132,18 +139,18 @@ export default function App(props: AppProps = {}) {
         ],
         predicate: createBoundingBoxPredicate(bbox),
         batchSize: 12_500,
-        concurrency: 2,
+        concurrency: ROW_GROUP_CONCURRENCY,
         fileConcurrency: 2
       })) {
         if (generation !== queryGeneration.current) {
           return;
         }
         const nextBatch: ResultBatch = {
-          id: `fsq-${batch.datasetFileIndex}-${batch.rowGroupIndex}-${batchIndex++}`,
-          table: batch.data,
-          rowCount: batch.length
+          id: `fsq-${batchIndex++}`,
+          table: new ArrowTable(batch.schema, [batch]),
+          rowCount: batch.numRows
         };
-        rowCount += batch.length;
+        rowCount += batch.numRows;
         setResultBatches(current => [...current, nextBatch]);
         setTelemetry(source.getTelemetry());
         setStatus(`Streaming ${formatInteger(rowCount)} exact viewport matches into Arrow layers…`);
@@ -183,9 +190,11 @@ export default function App(props: AppProps = {}) {
     };
   }, []);
 
+  const basemap = useMemo(() => createOpenFreeMapBasemap(BASEMAP_STYLE), []);
   const layers = useMemo(
-    () =>
-      resultBatches.map(
+    () => [
+      basemap,
+      ...resultBatches.map(
         batch =>
           new GeoArrowLayer({
             id: batch.id,
@@ -204,8 +213,9 @@ export default function App(props: AppProps = {}) {
               lineWidthMinPixels: 1
             }
           })
-      ),
-    [resultBatches]
+      )
+    ],
+    [basemap, resultBatches]
   );
   const widgets = useMemo(() => [new FullscreenWidget({id: 'fsq-fullscreen'})], []);
 
@@ -219,7 +229,7 @@ export default function App(props: AppProps = {}) {
         widgets={widgets}
         getTooltip={getPlaceTooltip}
       >
-        <Map reuseMaps mapLib={maplibregl as never} mapStyle={MAP_STYLE} />
+        <OpenFreeMapAttribution style={BASEMAP_STYLE} />
       </DeckGL>
 
       {!props.hideChrome ? (

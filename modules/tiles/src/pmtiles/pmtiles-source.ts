@@ -10,8 +10,7 @@ import type {
   GetTileParameters,
   GetTileDataParameters,
   ImageTileSource,
-  ImageType,
-  RangeRequestSchedulerProps
+  ImageType
 } from '@loaders.gl/core/loader-utils';
 import {
   DataSource,
@@ -33,12 +32,6 @@ import {parsePMTilesHeader} from './lib/parse-pmtiles';
 import {BlobSource} from './lib/blob-source';
 import {RangeRequestSource} from './lib/range-request-source';
 
-/** Range request options for PMTiles URL sources. */
-export type PMTilesRangeRequestOptions = RangeRequestSchedulerProps & {
-  /** Reserved concurrency hint for range-request transports. */
-  maxConcurrentRequests?: number;
-};
-
 export type PMTilesSourceLoaderOptions = DataSourceOptions &
   TileJSONLoaderOptions &
   MLTLoaderOptions &
@@ -47,6 +40,8 @@ export type PMTilesSourceLoaderOptions = DataSourceOptions &
     /** Preferred encoding for Arrow geometry output. */
     geoarrow?: {encodingPreference?: GeoArrowEncodingPreference};
     pmtiles?: {
+      /** Wait in milliseconds to group URL tile lookups before reading their byte ranges. */
+      tileBatchDelayMs?: number;
       /** Explicit source CRS contract; PMTiles addressing alone does not establish geographic geometry. */
       coordinateReferenceSystem?: 'EPSG:3857';
       /** Logical XYZ pixel frame, independent of encoded tile dimensions or vector extent. */
@@ -56,7 +51,6 @@ export type PMTilesSourceLoaderOptions = DataSourceOptions &
       /** Preferred encoding for Arrow geometry output. */
       geoarrow?: {encodingPreference?: GeoArrowEncodingPreference};
     };
-    rangeRequests?: PMTilesRangeRequestOptions;
   };
 
 /** Creates a reusable PMTiles source over a URL or Blob. */
@@ -84,12 +78,10 @@ export class PMTilesTileSource
 
   constructor(data: string | Blob, options: PMTilesSourceLoaderOptions, coreApi?: CoreAPI) {
     super(data, options, {pmtiles: {}}, coreApi);
-    const rangeRequestOptions = options.rangeRequests;
     const urlOrBlob =
       typeof data === 'string'
         ? new RangeRequestSource(resolvePath(data), {
-            ...rangeRequestOptions,
-            batchDelayMs: 0,
+            scheduler: this.options.core?.rangeRequestScheduler,
             fetch: this.fetch
           })
         : new BlobSource(data, 'pmtiles');
@@ -275,8 +267,8 @@ export class PMTilesTileSource
       return;
     }
 
-    const batchDelayMs = this.options.rangeRequests?.batchDelayMs ?? 50;
-    this.tileBatchTimer = setTimeout(() => this.flushTileBatch(), batchDelayMs);
+    const tileBatchDelayMs = this.options.pmtiles?.tileBatchDelayMs ?? 50;
+    this.tileBatchTimer = setTimeout(() => this.flushTileBatch(), tileBatchDelayMs);
   }
 
   private flushTileBatch(): void {

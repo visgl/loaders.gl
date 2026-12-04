@@ -76,9 +76,10 @@ identifier (for example `L04`) rather than assuming that a zoom level is its ide
 Decoded response geometry is not swapped. For example, WFS GML coordinates keep the order of the
 response.
 
-- `yx` for a small built-in table of EPSG CRSs. The table has EPSG geographic 2D CRSs
+- `yx` for the EPSG CRSs in the math.gl authority axis-order table, plus the Polish CS2000 zones.
+  The table includes EPSG geographic 2D CRSs
   (latitude first), for example EPSG:4326, EPSG:4258, EPSG:4269 and EPSG:4283. It also has
-  projected CRSs with northing first: EPSG:2180, EPSG:2193, EPSG:3006, EPSG:3034, EPSG:3035 and
+  projected CRSs with northing first, for example EPSG:2176–2179, EPSG:2180, EPSG:2193, EPSG:3006, EPSG:3034, EPSG:3035 and
   EPSG:31466-31469. The source of each entry is its EPSG registry record.
 - A versioned EPSG identifier, such as `urn:ogc:def:crs:EPSG:6.3:4326`, uses the order and the
   unit of its code.
@@ -97,8 +98,7 @@ The table is not complete. If a service uses a CRS that is not in the table, set
 option of the source: `wms.axisOrder`, `wmts.axisOrder`, `wfs.axisOrder` or
 `'ogc-api'.axisOrder`. For OGC API Features, the override applies only when the request includes
 `bbox-crs`. For OGC API Tiles, it also overrides the declared `orderedAxes`.
-`convertOGCTileMatrixSetToTileGrid` takes the same `axisOrder` option. A later math.gl authority
-axis-order query will replace the built-in table.
+`convertOGCTileMatrixSetToTileGrid` takes the same `axisOrder` option.
 
 Built-in units: all CRS84 forms and the geographic CRSs of the table use degrees. Web Mercator
 uses meters. The projected CRSs of the table have no built-in unit: set `metersPerUnit`.
@@ -108,3 +108,14 @@ order. For feature queries, pass `requestCrs` when the input bounding box uses a
 the output `crs`; WFS and OGC API adapters translate the canonical values to their wire-axis rules.
 
 For a cross-format explanation of geometry, addressing, and availability, see [Tile matrices and tile matrix sets](/docs/developer-guide/tile-matrices).
+
+### Embedded TileMatrixSet CRS definitions
+
+OGC API Tiles retains embedded WKT or PROJJSON in `tileGrid.crsDefinition`. The
+[TileMatrixSet CRS schema](https://schemas.opengis.net/tms/2.0/json/crs.json) places PROJJSON
+under `crs.wkt`. The loader also accepts a WKT string in that field and recognizes PROJJSON
+in `crs.referenceSystem`. A co-declared URI
+remains the grid identifier in `tileGrid.crs`. If the document omits `orderedAxes`, the embedded
+definition can supply the authority axis order. The source still needs a URI for complete
+TileMatrix geometry and either `cellSize` or a known unit conversion for scale denominators.
+For an unfamiliar CRS reported only with scale denominators, supply `metersPerUnit` explicitly.

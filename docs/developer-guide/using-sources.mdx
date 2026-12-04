@@ -247,6 +247,15 @@ const source = await createDataSource(url, [PMTilesLoader, MVTLoader], {
 | `core.loaders` | Additional loaders for sources that support dynamic parser selection. |
 | `core.attributions` | Attribution text for the source. |
 | `core.onError` | Callback for source initialization or metadata errors. |
+| `core.rangeRequestScheduler` | Shared byte-range scheduler or props for a source-owned scheduler. |
+| `core.supportsSuffixRangeRequests` | Whether the server honors suffix reads and the client can read `Content-Range`. |
+
+Parquet, GeoTIFF, PMTiles, COPC, I3S point-cloud SLPK, and indexed 3TZ and SLPK sources accept
+`core.rangeRequestScheduler`. Pass an instance to share a transfer budget or props such as
+`{maxConcurrency: 4}` to configure a private scheduler. Set `core.supportsSuffixRangeRequests`
+for a source that implements suffix reads when its host honors suffix ranges and exposes
+`Content-Range` to the client.
+Format-specific limits, such as `parquet.footerPrefetchBytes`, belong in the format options.
 
 ### Forwarding and precedence
 

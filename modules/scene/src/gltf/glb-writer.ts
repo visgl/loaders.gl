@@ -3,7 +3,8 @@
 // Copyright (c) vis.gl contributors
 
 import type {WriterWithEncoder, WriterOptions} from '@loaders.gl/core/loader-utils';
-import type {GLB} from './lib/types/glb-types';
+import type {GLBWriterInput} from './glb-writer-types';
+import {encodeGLBChunkTable} from './lib/encoders/encode-glb-chunk-table';
 import type {GLBEncodeOptions} from './lib/encoders/encode-glb';
 import {encodeGLBSync} from './lib/encoders/encode-glb';
 import {GLB_WRITER_METADATA} from './glb-writer-types';
@@ -12,6 +13,8 @@ export type {GLBChunk} from './lib/types/glb-types';
 
 export type GLBWriterOptions = WriterOptions & {
   glb?: GLBEncodeOptions;
+  /** Output offset for the start of the GLB container. */
+  byteOffset?: number;
 };
 
 /**
@@ -22,11 +25,19 @@ export const GLBWriter = {
   ...GLB_WRITER_METADATA,
   encode: async (glb, options: GLBWriterOptions = {}) => encodeSync(glb, options),
   encodeSync
-} as const satisfies WriterWithEncoder<GLB, never, GLBWriterOptions>;
+} as const satisfies WriterWithEncoder<GLBWriterInput, never, GLBWriterOptions>;
 
-function encodeSync(glb, options) {
+/** Encodes a structured GLB or a raw Arrow chunk table. */
+function encodeSync(glb: GLBWriterInput, options?: GLBWriterOptions): ArrayBuffer {
   const {byteOffset = 0} = options ?? {};
   const glbOptions = options?.glb ?? {};
+
+  if ('schema' in glb && 'getChild' in glb) {
+    return encodeGLBChunkTable(glb, byteOffset, glbOptions);
+  }
+  if (!('json' in glb)) {
+    throw new Error('GLBWriter requires a GLB object or a raw GLB chunk table.');
+  }
 
   // Calculate length and allocate buffer
   const byteLength = encodeGLBSync(glb, null, byteOffset, glbOptions);

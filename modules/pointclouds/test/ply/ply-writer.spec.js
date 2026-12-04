@@ -41,3 +41,23 @@ test('PLYWriter#encode plain and Arrow mesh data', async () => {
     9
   );
 });
+
+test('PLYWriter#binary Arrow vertices, custom Gaussian scalars and triangle indices', async () => {
+  const splatAttributes = {
+    ...attributes,
+    scale_0: {value: new Float32Array([-1.25, 0, 2.5]), size: 1}
+  };
+  const input = {...mesh, attributes: splatAttributes, schema: deduceMeshSchema(splatAttributes)};
+  const buffer = await encode(convertMeshToArrowTable(input), PLYWriter, {
+    ply: {format: 'binary_little_endian'}
+  });
+  expect(new TextDecoder().decode(buffer.slice(0, 40))).toContain(
+    'format binary_little_endian 1.0'
+  );
+  const result = await parse(buffer, PLYLoader, {core: {worker: false}, ply: {shape: 'mesh'}});
+  expect(Array.from(result.attributes.scale_0.value)).toEqual([-1.25, 0, 2.5]);
+  expect(Array.from(result.indices.value)).toEqual([0, 1, 2]);
+  expect(Array.from(result.attributes.POSITION.value)).toEqual(
+    Array.from(attributes.POSITION.value)
+  );
+});

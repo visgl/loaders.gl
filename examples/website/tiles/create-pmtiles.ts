@@ -249,9 +249,9 @@ export async function createPMTilesExampleArchive(
     );
     signal.throwIfAborted();
     const source = new GeoTIFFRasterSource(sourceInput, {
-      geotiff: {
-        requireContentRange: true,
-        rangeSchedulerProps: {
+      geotiff: {requireContentRange: true},
+      core: {
+        rangeRequestScheduler: {
           maxTotalBytes: PMTILES_EXAMPLE_LIMITS.inputBytes,
           onEvent(event) {
             if (event.type === 'response')

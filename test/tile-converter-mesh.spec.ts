@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) vis.gl contributors
 
+import {readGLBForTest} from 'test/common/glb';
 import {beforeAll, expect, test} from 'vitest';
 import {fetchFile, parse} from '@loaders.gl/core';
 import {GLBLoader, GLTFLoader} from '@loaders.gl/scene/gltf';
@@ -35,7 +36,7 @@ test.each([
   const mesh = createMesh();
   if (IndexArray) mesh.indices = {value: new IndexArray([0, 1, 2]), size: 1};
   const output = encodeMeshTile(mesh);
-  const container = await parse(output, GLBLoader, {glb: {strict: true}});
+  const container = readGLBForTest(await parse(output.slice(0), GLBLoader, {glb: {strict: true}}));
   const validation = GLTF2Schema.safeParse(container.json);
   expect(validation.success, validation.error?.message).toBe(true);
   expect(container.version).toBe(2);
@@ -329,9 +330,11 @@ test.each([
     ...(alphaMode === 'MASK' ? {alphaCutoff: 0.25} : {})
   };
   const before = structuredClone(material);
-  const container = await parse(encodeMeshTile(createMesh(), {material}), GLBLoader, {
-    glb: {strict: true}
-  });
+  const container = readGLBForTest(
+    await parse(encodeMeshTile(createMesh(), {material}), GLBLoader, {
+      glb: {strict: true}
+    })
+  );
   expect(container.json.meshes[0].primitives[0].material).toBe(0);
   expect(container.json.materials).toEqual([
     {
@@ -350,20 +353,24 @@ test.each([
 });
 
 test('mesh encoder retains glTF defaults when material properties are omitted', async () => {
-  const container = await parse(encodeMeshTile(createMesh(), {material: {}}), GLBLoader);
+  const container = readGLBForTest(
+    await parse(encodeMeshTile(createMesh(), {material: {}}), GLBLoader)
+  );
   expect(container.json.materials).toEqual([{pbrMetallicRoughness: {}}]);
-  const boundary = await parse(
-    encodeMeshTile(createMesh(), {
-      material: {
-        baseColorFactor: [0, 1, 0, 1],
-        metallicFactor: 1,
-        roughnessFactor: 0,
-        alphaMode: 'MASK',
-        alphaCutoff: 2,
-        doubleSided: false
-      }
-    }),
-    GLBLoader
+  const boundary = readGLBForTest(
+    await parse(
+      encodeMeshTile(createMesh(), {
+        material: {
+          baseColorFactor: [0, 1, 0, 1],
+          metallicFactor: 1,
+          roughnessFactor: 0,
+          alphaMode: 'MASK',
+          alphaCutoff: 2,
+          doubleSided: false
+        }
+      }),
+      GLBLoader
+    )
   );
   expect(boundary.json.materials[0]).toMatchObject({alphaCutoff: 2, doubleSided: false});
   expect(GLTF2Schema.safeParse(boundary.json).success).toBe(true);
@@ -441,7 +448,7 @@ test.each([
   mesh.attributes.TEXCOORD_0.value = coordinateStorage.subarray(1, -1);
   const before = structuredClone({mesh, texture});
   const output = encodeMeshTile(mesh, {material: {baseColorTexture: texture}});
-  const container = await parse(output, GLBLoader, {glb: {strict: true}});
+  const container = readGLBForTest(await parse(output.slice(0), GLBLoader, {glb: {strict: true}}));
   expect(GLTF2Schema.safeParse(container.json).success).toBe(true);
   const primitive = container.json.meshes[0].primitives[0];
   expect(container.json.accessors[primitive.attributes.TEXCOORD_0]).toMatchObject({
@@ -477,7 +484,7 @@ test.each([
 });
 
 test('mesh encoder preserves UVs without requiring a material', async () => {
-  const container = await parse(encodeMeshTile(createTexturedMesh()), GLBLoader);
+  const container = readGLBForTest(await parse(encodeMeshTile(createTexturedMesh()), GLBLoader));
   expect(container.json.meshes[0].primitives[0].attributes.TEXCOORD_0).toBeDefined();
   expect(container.json.materials).toBeUndefined();
 });
@@ -579,7 +586,7 @@ test.each([
   const output = encodeMeshTile(createTexturedMesh(), {
     material: {baseColorTexture: {data: pngImage, mimeType: 'image/png', sampler}}
   });
-  const container = await parse(output, GLBLoader, {glb: {strict: true}});
+  const container = readGLBForTest(await parse(output, GLBLoader, {glb: {strict: true}}));
   expect(GLTF2Schema.safeParse(container.json).success).toBe(true);
   expect(container.json.textures).toEqual([{source: 0, sampler: 0}]);
   expect(container.json.samplers).toEqual([JSON.parse(JSON.stringify(sampler))]);
@@ -636,12 +643,14 @@ test.each([
   const transform = selection as MeshTileTextureTransform;
   const mesh = createTexturedMesh();
   const before = structuredClone({mesh, transform});
-  const container = await parse(
-    encodeBrowserMeshTile(mesh, {
-      material: {baseColorTexture: {data: pngImage, mimeType: 'image/png', transform}}
-    }),
-    GLBLoader,
-    {glb: {strict: true}}
+  const container = readGLBForTest(
+    await parse(
+      encodeBrowserMeshTile(mesh, {
+        material: {baseColorTexture: {data: pngImage, mimeType: 'image/png', transform}}
+      }),
+      GLBLoader,
+      {glb: {strict: true}}
+    )
   );
   expect(GLTF2Schema.safeParse(container.json).success).toBe(true);
   expect(container.json.materials[0].pbrMetallicRoughness.baseColorTexture).toEqual({
@@ -718,7 +727,8 @@ test('mesh encoder UV transform renders through the shared glTF extension reader
   const coordinates = scenegraph.getTypedArrayForAccessor(
     primitive.attributes[`TEXCOORD_${textureInfo.texCoord}`]
   );
-  [0, 0.5, 0, 1.5, 1, 1].forEach((value, index) =>
+  // Scale, then rotate with u' = cos * u + sin * v and v' = -sin * u + cos * v, then offset.
+  [0, 1.5, 0, 0.5, -1, 1].forEach((value, index) =>
     expect(coordinates[index]).toBeCloseTo(value, 6)
   );
   expect(textureInfo.extensions).toBeUndefined();
@@ -733,11 +743,13 @@ test.each([
   const coordinates: [number, number] = [0, 1];
   Object.defineProperty(coordinates, '0', {get: () => (readCount++ === 0 ? 0 : NaN)});
   const transform: MeshTileTextureTransform = {[property]: coordinates};
-  const container = await parse(
-    encodeMeshTile(createTexturedMesh(), {
-      material: {baseColorTexture: {data: pngImage, mimeType: 'image/png', transform}}
-    }),
-    GLBLoader
+  const container = readGLBForTest(
+    await parse(
+      encodeMeshTile(createTexturedMesh(), {
+        material: {baseColorTexture: {data: pngImage, mimeType: 'image/png', transform}}
+      }),
+      GLBLoader
+    )
   );
   expect(
     container.json.materials[0].pbrMetallicRoughness.baseColorTexture.extensions
@@ -786,7 +798,9 @@ test.each([
   });
   expect(scenegraph.getTypedArrayForAccessor(accessorIndex)).toBeInstanceOf(ArrayType);
   expect(Array.from(scenegraph.getTypedArrayForAccessor(accessorIndex))).toEqual(values);
-  expect(GLTF2Schema.safeParse((await parse(output, GLBLoader)).json).success).toBe(true);
+  expect(
+    GLTF2Schema.safeParse(readGLBForTest(await parse(output.slice(0), GLBLoader)).json).success
+  ).toBe(true);
   if (name === 'TEXCOORD_0') {
     const primitive = scenegraph.json.meshes![0].primitives[0];
     const textureInfo = scenegraph.json.materials![0].pbrMetallicRoughness!.baseColorTexture!;

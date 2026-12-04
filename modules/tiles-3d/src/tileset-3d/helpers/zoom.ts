@@ -14,6 +14,15 @@ const WGS84_RADIUS_Z = 6356752.3142451793;
 const scratchVector = new Vector3();
 
 /**
+ * Returns the elevation of a cartographic position, or 0 below sea level.
+ * Content below sea level (bathymetry) gets the zoom of content at sea level. A negative
+ * elevation would make the zoom too high, and NaN when the depth is larger than the content.
+ */
+function getElevationAboveSeaLevel(cartographicCenter: Vector3): number {
+  return Math.max(cartographicCenter[2], 0);
+}
+
+/**
  * Calculate appropriate zoom value for a particular boundingVolume
  * @param boundingVolume - the instance of bounding volume
  * @param cartorgraphicCenter - cartographic center of the bounding volume
@@ -29,12 +38,12 @@ export function getZoomFromBoundingVolume(
     const obbSize = getObbSize(halfAxes);
     // Use WGS84_RADIUS_Z to allign with BoundingSphere algorithm
     // Add the tile elevation value for correct zooming to elevated tiles
-    return Math.log2(WGS84_RADIUS_Z / (obbSize + cartorgraphicCenter[2]));
+    return Math.log2(WGS84_RADIUS_Z / (obbSize + getElevationAboveSeaLevel(cartorgraphicCenter)));
   } else if (boundingVolume instanceof BoundingSphere) {
     // BoundingSphere
     const {radius} = boundingVolume;
     // Add the tile elevation value for correct zooming to elevated tiles
-    return Math.log2(WGS84_RADIUS_Z / (radius + cartorgraphicCenter[2]));
+    return Math.log2(WGS84_RADIUS_Z / (radius + getElevationAboveSeaLevel(cartorgraphicCenter)));
   } else if (boundingVolume.width && boundingVolume.height) {
     // BoundingRectangle
     const {width, height} = boundingVolume;
@@ -82,7 +91,7 @@ export function getZoomFromFullExtent(
       Math.pow(scratchVector[1] - cartesianCenter[1], 2) +
       Math.pow(scratchVector[2] - cartesianCenter[2], 2)
   );
-  return Math.log2(WGS84_RADIUS_Z / (extentSize + cartorgraphicCenter[2]));
+  return Math.log2(WGS84_RADIUS_Z / (extentSize + getElevationAboveSeaLevel(cartorgraphicCenter)));
 }
 
 /**

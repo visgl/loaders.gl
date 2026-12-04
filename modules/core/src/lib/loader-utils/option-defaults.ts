@@ -12,6 +12,9 @@ export const DEFAULT_LOADER_OPTIONS: LoaderOptions = {
     baseUrl: undefined,
     // baseUrl
     fetch: null,
+    requestScheduler: undefined,
+    rangeRequestScheduler: undefined,
+    supportsSuffixRangeRequests: undefined,
     mimeType: undefined,
     fallbackMimeType: undefined,
     ignoreRegisteredLoaders: undefined,

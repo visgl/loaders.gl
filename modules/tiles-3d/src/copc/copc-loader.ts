@@ -16,6 +16,7 @@ import type {
   CoreAPI,
   SourceLoader,
   DataSourceOptions,
+  RangeRequestSchedulerOptions,
   StrictLoaderOptions,
   TileSource,
   TileSourceMetadata,
@@ -29,6 +30,7 @@ import {
   BlobFile,
   DataSource,
   HttpFile,
+  ScheduledReadableFile,
   isBrowser,
   NodeFile,
   filterColumnarRowIndices,
@@ -311,7 +313,12 @@ export class COPCTileSource
 
   constructor(data: string | Blob, options: COPCLoaderOptions, coreApi?: CoreAPI) {
     super(data, options, COPCLoader.defaultOptions, coreApi);
-    this._readableFile = createCOPCReadableFile(data, this.url, this.fetch);
+    this._readableFile = createCOPCReadableFile(
+      data,
+      this.url,
+      this.fetch,
+      this.options.core?.rangeRequestScheduler
+    );
     const readRange = createCachedCOPCRangeReader(this._readableFile);
     this._readRange = async (begin, end, signal) => {
       const readSignal = signal
@@ -1922,13 +1929,16 @@ function readCOPCPointValues(pointData: Uint8Array, header: COPCHeader): number[
 function createCOPCReadableFile(
   data: string | Blob,
   url: string,
-  fetchFunction: (url: string, options?: RequestInit) => Promise<Response>
+  fetchFunction: (url: string, options?: RequestInit) => Promise<Response>,
+  rangeRequestScheduler?: RangeRequestSchedulerOptions
 ): ReadableFile {
   if (typeof data !== 'string') {
     return new BlobFile(data);
   }
   if (isBrowser || /^https?:\/\//i.test(url)) {
-    return new HttpFile(url, {fetch: fetchFunction});
+    return new ScheduledReadableFile(new HttpFile(url, {fetch: fetchFunction}), {
+      scheduler: rangeRequestScheduler
+    });
   }
   return new NodeFile(url, 'r');
 }

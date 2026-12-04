@@ -219,9 +219,28 @@ test('Table consumer uses the native matrix before clipping geometry', async () 
         geometry: {type: 'Point', coordinates}
       }))
     } as GeoJSONTable,
-    {table: {maxZoom: 3}}
+    {table: {maxZoom: 3, extent: 4096}}
   );
-  expect(await source.getTileData({index: {z: 0, x: 0, y: 0}, tileMatrix: '1'})).toHaveLength(1);
+  const {tileGrid} = await source.getMetadata();
+  expect(tileGrid).toMatchObject({
+    crs: 'EPSG:3857',
+    tileSize: [256, 256],
+    matrixIds: ['0', '1', '2', '3'],
+    matrixSizes: [
+      [1, 1],
+      [2, 2],
+      [4, 4],
+      [8, 8]
+    ]
+  });
+  expect(tileGrid?.limits).toBeUndefined();
+  const [, matrix] = tileGrid!.tileMatrixSet!.matrices;
+  expect(await source.getTileData({index: {z: 0, x: 0, y: 0}, tileMatrix: matrix.id})).toHaveLength(
+    1
+  );
+  expect(await source.getTileData({index: {z: 0, x: 1, y: 0}, tileMatrix: matrix.id})).toHaveLength(
+    0
+  );
   expect(await source.getTileData({index: {z: 1, x: 0, y: 0}, tileMatrix: '0'})).toHaveLength(2);
   await expect(source.getTileData({index: {z: 0, x: 0, y: 0}, tileMatrix: '02'})).rejects.toThrow(
     /Unknown/

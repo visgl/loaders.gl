@@ -113,7 +113,7 @@ export async function* processOnWorkerInBatches<InputBatch = any, OutputBatch = 
   context: CallerThreadContext = {},
   jobContext: WorkerJobContext = {}
 ): AsyncIterable<OutputBatch> {
-  const taskInput = wrapInput(input);
+  const taskInput = wrapInput(input, (options.inputOwnership ?? 'transfer') === 'transfer');
   let session: Awaited<ReturnType<typeof openSession>> | undefined;
   try {
     session = await openSession(worker, options, context, jobContext);
@@ -299,7 +299,8 @@ async function openSession(
 
 /** Maps iterator values without hiding return() behind an async generator's blocked next(). */
 function wrapInput<Input>(
-  input: Iterable<Input> | AsyncIterable<Input>
+  input: Iterable<Input> | AsyncIterable<Input>,
+  transfer: boolean
 ): AsyncIterableIterator<WorkerTaskPayload> {
   const iterator =
     Symbol.asyncIterator in input ? input[Symbol.asyncIterator]() : input[Symbol.iterator]();
@@ -315,7 +316,10 @@ function wrapInput<Input>(
         inputClosed = true;
         return {done: true as const, value: undefined};
       }
-      return {done: false as const, value: {value: next.value}};
+      return {
+        done: false as const,
+        value: {value: transfer ? isolateSlicedBinaryView(next.value) : next.value}
+      };
     },
     async return() {
       if (!inputClosed) {
@@ -325,6 +329,17 @@ function wrapInput<Input>(
       return {done: true as const, value: undefined};
     }
   };
+}
+
+/** Copies a subview before transfer so sibling input fragments retain their backing buffer. */
+function isolateSlicedBinaryView(input: unknown): unknown {
+  if (!ArrayBuffer.isView(input) || input.byteLength === input.buffer.byteLength) {
+    return input;
+  }
+  const bytes = new Uint8Array(input.buffer, input.byteOffset, input.byteLength).slice();
+  if (input instanceof Uint8Array) return bytes;
+  const View = input.constructor as new (buffer: ArrayBuffer) => ArrayBufferView;
+  return new View(bytes.buffer);
 }
 
 /** Imports cross-origin entrypoints through a same-origin module shim without evaluating fetched source. */

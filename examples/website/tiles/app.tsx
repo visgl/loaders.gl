@@ -115,16 +115,12 @@ export default function App(props: AppProps = {}) {
         ? {
             tilejson: {maxValues: 10},
             pmtiles: {shape: 'arrow'},
-            rangeRequests: {
-              batchDelayMs: 50,
-              stats: rangeStatsObjectRef.current,
-              onEvent: onTileRangeRequest
-            },
             table: {coordinates: 'wgs84'},
             mvt: {shape: 'arrow', metadataUrl: currentExample.metadataUrl},
             mlt: {shape: 'arrow'},
             core: {
               worker: false,
+              rangeRequestScheduler: {stats: rangeStatsObjectRef.current, onEvent: onTileRangeRequest},
               type: currentExample.sourceType,
               attributions: currentExample.attributions
             }

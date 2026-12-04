@@ -78,8 +78,7 @@ export class FsqPlacesCatalogProvider {
   /** Reads aggregate metadata and groups row groups by their external child path. */
   private async loadCatalog(): Promise<FsqPlacesCatalog> {
     const source = new ParquetSource(`${FSQ_DATASET_URL}_metadata`, {
-      core: {worker: false},
-      rangeRequests: {batchDelayMs: 0, maxGapBytes: 32_768, rangeExpansionBytes: 0}
+      core: {worker: false, rangeRequestScheduler: {coalesceMaxGapBytes: 0}}
     });
     try {
       const metadata = await source.getMetadata();

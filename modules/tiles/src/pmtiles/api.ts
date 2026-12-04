@@ -5,7 +5,7 @@
 export {encodePMTiles} from './lib/encode-pmtiles';
 export type {PMTilesLoaderOptions} from './pmtiles-loader-with-parser';
 export type {PMTilesMetadata} from './lib/parse-pmtiles';
-export type {PMTilesRangeRequestOptions, PMTilesSourceLoaderOptions} from './pmtiles-source';
+export type {PMTilesSourceLoaderOptions} from './pmtiles-source';
 export type {PMTilesWriterOptions} from './pmtiles-writer';
 export type {
   PMTilesTile,

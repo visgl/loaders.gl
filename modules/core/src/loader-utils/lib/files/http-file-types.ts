@@ -2,11 +2,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) vis.gl contributors
 
-import type {
-  RangeRequestScheduler,
-  RangeRequestSchedulerProps
-} from '../request-utils/range-request-scheduler';
-
 /** Controls how rigorously an HTTP file verifies response validators. */
 export type HttpFileConsistency = 'strict' | 'best-effort';
 
@@ -27,10 +22,6 @@ export type HttpFileOptions = {
   lastModified?: string;
   /** Whether missing validators are rejected. Defaults to best-effort. */
   consistency?: HttpFileConsistency;
-  /** Optional shared byte-range scheduler. */
-  rangeScheduler?: RangeRequestScheduler;
-  /** Configuration used when creating a private scheduler. */
-  rangeSchedulerProps?: RangeRequestSchedulerProps;
   /** Receives cumulative transport counters after a request or failure completes. */
   onTelemetry?: (telemetry: HttpFileTelemetry, error?: unknown) => void;
 };
@@ -47,7 +38,7 @@ export type HttpFileIdentity = Readonly<{
 
 /** Immutable snapshot of one HTTP file's transport counters. */
 export type HttpFileTelemetry = Readonly<{
-  /** Bytes requested from HTTP after range coalescing, including the opening probe. */
+  /** Bytes requested from HTTP, including the opening probe. */
   requestedBytes: number;
   /** Response body bytes consumed by the file. */
   downloadedBytes: number;

@@ -6,7 +6,7 @@ import {expect, test} from 'vitest';
 
 import {hydrateArrowTable} from '@math.gl/core/arrow';
 import {createDataSource, createDataSourceSync, encode, fetchFile, load, isBrowser} from '@loaders.gl/core';
-import {BlobFile} from '@loaders.gl/core/loader-utils';
+import {BlobFile, RequestScheduler} from '@loaders.gl/core/loader-utils';
 import {query, queryInBatches} from '@loaders.gl/core/query/sql';
 import type {ObjectRowTable} from '@loaders.gl/core/schema';
 import {PARQUET_SOURCE_CAPABILITIES} from '../../src/parquet/parquet-source-capabilities';
@@ -26,6 +26,8 @@ import {getSchemaFromParquetReader} from '../../src/parquet/lib/parsers/get-parq
 import {decodeParquetSourceWorkerInput} from '../../src/parquet/lib/parquet-source-worker-decoder';
 import type {ParquetSourceWorkerInput} from '../../src/parquet/lib/parquet-source-worker-types';
 import {ParquetRangeFile} from '../../src/parquet/lib/sources/parquet-range-file';
+import {CompactInt64} from '../../src/parquet/parquetjs/utils/uint8-array-compact-protocol';
+import {decodeFileMetadata, serializeThrift} from '../../src/parquet/parquetjs/utils/read-utils';
 import {ParquetReader} from '../../src/parquet/parquetjs/parser/parquet-reader';
 
 const FIXTURE_URL = '@loaders.gl/tables/parquet/test/data/apache/good/alltypes_plain.parquet';
@@ -644,7 +646,8 @@ test('ParquetSource#prunes row groups and reports exact cumulative telemetry', a
   expect(telemetry.rangeRequestCount).toBe(requests.length);
   expect(telemetry.requestedBytes).toBe(downloadedBytes);
   expect(telemetry.downloadedBytes).toBe(downloadedBytes);
-  expect(telemetry.cacheHits).toBe(1);
+  // The header, trailer and footer reads all come from the opening prefetch.
+  expect(telemetry.cacheHits).toBe(3);
   expect(telemetry.rowGroupsRequested).toBe(3);
   expect(telemetry.rowGroupsPruned).toBe(1);
   expect(telemetry.rowGroupsDecoded).toBe(2);
@@ -693,7 +696,7 @@ test('ParquetLoader#URL uses bounded, versioned range requests', async () => {
   await source.getMetadata();
   await source.getSchema();
 
-  expect(requests[0].headers.get('Range')).toBe('bytes=0-0');
+  expect(requests[0].headers.get('Range')).toBe('bytes=0-3');
   expect(requests[0].headers.get('Authorization')).toBe('Bearer test');
   expect(requests.every(request => !request.headers.has('If-Match'))).toBe(true);
   expect(requests.length).toBe(requestCount);
@@ -732,6 +735,135 @@ test('ParquetLoader#abort and close cancel initialization', async () => {
   await expect(closeSource.getMetadata()).rejects.toThrow(/closed/i);
   });
 
+test('ParquetSource#getMetadata discovers size from the header and prefetches the tail', async () => {
+  const fixture = await createLargeFixture();
+  const requests: RangeRequestRecord[] = [];
+  const source = createRemoteSource(createRangeFetch(fixture, {requests}));
+  try {
+    const metadata = await source.getMetadata();
+
+    expect(fixture.byteLength >= 65_536).toBe(true);
+    expect(metadata.rowGroupCount).toBe(2);
+    expect(metadata.rowCount).toBe(4);
+    // The header pins the identity and the tail satisfies the footer reads.
+    expect(requests.map(request => [request.start, request.end])).toEqual([
+      [0, 3],
+      [fixture.byteLength - 32_768, fixture.byteLength - 1]
+    ]);
+    expect(source.getTelemetry().rangeRequestCount).toBe(2);
+    expect(source.getTelemetry().cacheHits).toBe(3);
+  } finally {
+    await source.close();
+  }
+});
+
+test('ParquetSource#getMetadata opens with a configured suffix and checks the same object', async () => {
+  const fixture = await createLargeFixture();
+  const requests: RangeRequestRecord[] = [];
+  const responseSizes: number[] = [];
+  const source = createRemoteSource(createRangeFetch(fixture, {requests}), {
+    core: {
+      supportsSuffixRangeRequests: true,
+      rangeRequestScheduler: {
+        onEvent(event) {
+          if (event.type === 'response') responseSizes.push(event.responseBytes ?? 0);
+        }
+      }
+    },
+    parquet: {footerPrefetchBytes: 16_384}
+  });
+  try {
+    expect((await source.getMetadata()).rowCount).toBe(4);
+    expect(requests.map(request => request.headers.get('Range'))).toEqual([
+      'bytes=-16384', 'bytes=0-3'
+    ]);
+    expect(responseSizes).toEqual([16_384, 4]);
+  } finally {
+    await source.close();
+  }
+
+  const changed = createRemoteSource(createRangeFetch(fixture, {
+    getEtag: requestIndex => requestIndex === 0 ? '"first"' : '"second"'
+  }), {core: {supportsSuffixRangeRequests: true}});
+  try {
+    await expect(changed.getMetadata()).rejects.toThrow(/ETag changed/);
+  } finally {
+    await changed.close();
+  }
+});
+
+test('ParquetSource#getMetadata reads a footer larger than the tail prefetch', async () => {
+  const largeMetadataValue = 'm'.repeat(40_000);
+  const fixture = await createLargeFixture({large: largeMetadataValue});
+  const requests: RangeRequestRecord[] = [];
+  const source = createRemoteSource(createRangeFetch(fixture, {requests}));
+  try {
+    const schema = await source.getSchema();
+    const batches = await collectParquetBatches(source.read({columns: ['x']}));
+    const footerRequest = requests[2];
+
+    expect(schema.metadata.large).toBe(largeMetadataValue);
+    expect(batches.flatMap(batch => Array.from(batch.getChild('x')?.toArray() || []))).toEqual([
+      0, 1, 2, 3
+    ]);
+    expect(requests.slice(0, 2).map(request => [request.start, request.end])).toEqual([
+      [0, 3],
+      [fixture.byteLength - 32_768, fixture.byteLength - 1]
+    ]);
+    const footerLength = new DataView(fixture).getUint32(fixture.byteLength - 8, true);
+    expect(footerRequest.start).toBe(fixture.byteLength - 8 - footerLength);
+    expect(footerRequest.end).toBe(fixture.byteLength - 32_769);
+  } finally {
+    await source.close();
+  }
+});
+
+test('ParquetSource#getMetadata keeps exact footer reads for a small file', async () => {
+  const fixture = await loadFixture();
+  const requests: RangeRequestRecord[] = [];
+  const source = createRemoteSource(createRangeFetch(fixture, {requests}));
+  try {
+    const metadata = await source.getMetadata();
+
+    expect(fixture.byteLength < 65_536).toBe(true);
+    expect(metadata.rowCount).toBe(8);
+    expect(requests.slice(0, 2).map(request => [request.start, request.end])).toEqual([
+      [0, 3],
+      [fixture.byteLength - 8, fixture.byteLength - 1]
+    ]);
+    expect(requests).toHaveLength(3);
+  } finally {
+    await source.close();
+  }
+});
+
+test('ParquetRangeFile#open keeps the opening reads exact with the FSQ range options', async () => {
+  // The FSQ example's options: a 1 MiB range expansion would merge the header and tail reads
+  // of this file into one full-file request.
+  const fixture = new ArrayBuffer(100_000);
+  new Uint8Array(fixture).set([0x50, 0x41, 0x52, 0x31]);
+  const requests: RangeRequestRecord[] = [];
+  const file = new ParquetRangeFile(REMOTE_URL, {
+    fetch: createRangeFetch(fixture, {requests}),
+    rangeRequestScheduler: {coalesceMaxGapBytes: 1_048_576}
+  });
+
+  try {
+    await file.open();
+
+    expect(requests.map(request => [request.start, request.end])).toEqual([
+      [0, 3],
+      [67_232, 99_999]
+    ]);
+    // The header and tail come from the cache, with no new request.
+    expect(new Uint8Array(await file.read(0, 4))).toEqual(Uint8Array.of(0x50, 0x41, 0x52, 0x31));
+    expect((await file.read(99_992, 8)).byteLength).toBe(8);
+    expect(requests).toHaveLength(2);
+  } finally {
+    await file.close();
+  }
+});
+
 test('ParquetRangeFile#close cancels oversized uncached reads', async () => {
   const fileByteLength = 100_000;
   let requestCount = 0;
@@ -743,10 +875,14 @@ test('ParquetRangeFile#close cancels oversized uncached reads', async () => {
     fetch: async (_url, options = {}) => {
       requestCount++;
       if (requestCount <= 2) {
-        const length = requestCount === 1 ? 1 : 4;
-        return new Response(new Uint8Array(length), {
+        // Opening reads the 4-byte header and the 32 KiB tail.
+        const {start, end} = parseRangeHeader(new Headers(options.headers).get('Range'));
+        return new Response(new Uint8Array(end - start + 1), {
           status: 206,
-          headers: {'Content-Range': `bytes 0-${length - 1}/${fileByteLength}`, ETag: '"fixture-v1"'}
+          headers: {
+            'Content-Range': `bytes ${start}-${end}/${fileByteLength}`,
+            ETag: '"fixture-v1"'
+          }
         });
       }
       markReadStarted();
@@ -800,6 +936,34 @@ async function createSelectiveFixture(): Promise<ArrayBuffer> {
     {parquet: {rowGroupSize: 2}}
   );
   return await selectiveFixturePromise;
+}
+
+/**
+ * Encodes a two-row-group fixture of more than 64 KiB. Its payload is pseudo-random, so
+ * compression cannot shrink the file below the tail-prefetch threshold.
+ */
+async function createLargeFixture(metadata: Record<string, string> = {}): Promise<ArrayBuffer> {
+  let state = 12_345;
+  const createPayload = (): string =>
+    Array.from({length: 32_768}, () => {
+      state = (state * 1_103_515_245 + 12_345) % 2_147_483_648;
+      return String.fromCharCode(33 + (state % 94));
+    }).join('');
+  return await encode(
+    {
+      shape: 'object-row-table',
+      schema: {
+        fields: [
+          {name: 'x', type: 'int32', nullable: false},
+          {name: 'payload', type: 'utf8', nullable: false}
+        ],
+        metadata
+      },
+      data: Array.from({length: 4}, (_, index) => ({x: index, payload: createPayload()}))
+    } satisfies ObjectRowTable,
+    ParquetWriter,
+    {parquet: {rowGroupSize: 2}}
+  );
 }
 
 /** Creates a direct worker job from one fixture row group for shared decoder tests. */
@@ -924,7 +1088,11 @@ function createRangeFetch(
   return async (url: string, requestOptions: RequestInit = {}): Promise<Response> => {
     throwIfAborted(requestOptions.signal);
     const headers = new Headers(requestOptions.headers);
-    const {start, end} = parseRangeHeader(headers.get('Range'));
+    const range = headers.get('Range');
+    const suffix = /^bytes=-(\d+)$/.exec(range ?? '');
+    const {start, end} = suffix
+      ? {start: Math.max(0, fixture.byteLength - Number(suffix[1])), end: fixture.byteLength - 1}
+      : parseRangeHeader(range);
     const requestIndex = requests.length;
     const request = {url, headers, start, end};
     requests.push(request);
@@ -1024,4 +1192,131 @@ test('Parquet scan plans preserve the source offset and allow per-read overrides
   } finally {
     await source.close();
   }
+});
+
+/** Returns a view into the fixture's footer, optionally including its original trailer. */
+function getFixtureFooter(file: ArrayBuffer, includeTrailer = false): Uint8Array {
+  const length = new DataView(file).getUint32(file.byteLength - 8, true);
+  return new Uint8Array(file, file.byteLength - 8 - length, length + (includeTrailer ? 8 : 0));
+}
+
+test('supplied full and projected footers open without requests and preserve physical ranges', async () => {
+  const file = await createSelectiveFixture();
+  const {metadata} = decodeFileMetadata(getFixtureFooter(file));
+  // The fixture has four flat columns. Keep only x in the schema and each row group.
+  metadata.schema = metadata.schema.slice(0, 2);
+  metadata.schema[0].num_children = 1;
+  metadata.column_orders = metadata.column_orders?.slice(0, 1);
+  for (const group of metadata.row_groups) {
+    group.columns = group.columns.slice(0, 1);
+    group.columns[0].meta_data!.statistics = undefined;
+  }
+
+  const reference = createRemoteSource(createRangeFetch(file));
+  const original = await reference.getMetadata();
+  await reference.close();
+  for (const [footer, fieldCount] of [
+    [getFixtureFooter(file, true), 4],
+    [serializeThrift(metadata), 1]
+  ] as const) {
+    const requests: RangeRequestRecord[] = [];
+    const source = createRemoteSource(createRangeFetch(file, {requests}), {
+      core: {worker: false, supportsSuffixRangeRequests: true},
+      parquet: {footer, fileByteLength: file.byteLength, objectVersion: {etag: '"fixture-v1"'}}
+    });
+    const schema = await source.getSchema();
+    expect(schema.fields.length).toBe(fieldCount);
+    expect(requests).toHaveLength(0);
+    const batches = await collectParquetBatches(source.read({rowGroups: [2, 0], columns: ['x']}));
+    expect(batches.flatMap(batch => Array.from(batch.getChild('x')!.toArray()))).toEqual([
+      4, 5, 0, 1
+    ]);
+    expect(requests.map(({start, end}) => ({start, end}))).toEqual(
+      [2, 0].flatMap(index => getColumnRanges(original, index, ['x']))
+    );
+    await source.close();
+  }
+  const chunk = metadata.row_groups[1].columns[0].meta_data!;
+  const checkInvalidFooter = async (message: RegExp) => {
+    const source = createDataSourceSync(new Blob([file]), ParquetLoaderWithParser, {
+      parquet: {footer: serializeThrift(metadata)}
+    }) as ParquetSource;
+    await expect(source.getMetadata()).rejects.toThrow(message);
+    await source.close();
+  };
+  chunk.path_in_schema = ['y'];
+  await checkInvalidFooter(/chunk path/);
+  chunk.path_in_schema = ['x'];
+  chunk.total_compressed_size = new CompactInt64(file.byteLength);
+  await checkInvalidFooter(/beyond the file/);
+  metadata.row_groups[1].columns = [];
+  await checkInvalidFooter(/one chunk per schema leaf/);
+});
+
+test('probes once and pins the ETag when only fileByteLength is supplied', async () => {
+  const fixture = await createSelectiveFixture();
+  const footer = getFixtureFooter(fixture);
+  const requests: RangeRequestRecord[] = [];
+  let etag = '"fixture-v1"';
+  const scheduledLengths: number[] = [];
+  const requestScheduler = new RequestScheduler({maxConcurrency: 1});
+  const fetch = createRangeFetch(fixture, {requests, getEtag: () => etag});
+  const source = (await createDataSource(REMOTE_URL, ParquetLoader, {
+    core: {
+      fetch: (url: string, options?: RequestInit) => {
+        expect(requestScheduler.activeRequestCount).toBe(1);
+        return fetch(url, options);
+      },
+      worker: false,
+      supportsSuffixRangeRequests: true,
+      rangeRequestScheduler: {
+        requestScheduler,
+        onEvent(event) {
+          if (event.type === 'request') scheduledLengths.push(event.length ?? 0);
+        }
+      }
+    },
+    parquet: {footer, fileByteLength: fixture.byteLength}
+  })) as ParquetSource;
+  await source.getMetadata();
+  expect(scheduledLengths).toEqual([1]);
+  expect(requests.map(({start, end}) => ({start, end}))).toEqual([{start: 0, end: 0}]);
+  await collectParquetBatches(source.read({rowGroups: [0], columns: ['x']}));
+  expect(scheduledLengths.length).toBeGreaterThan(1);
+
+  etag = '"fixture-v2"';
+  await expect(
+    collectParquetBatches(source.read({rowGroups: [2], columns: ['x']}))
+  ).rejects.toThrow(/stale footer.*ETag changed/);
+  await source.close();
+});
+
+test('Last-Modified alone needs visible Content-Range on the first selective read', async () => {
+  const file = await createSelectiveFixture();
+  const lastModified = 'Thu, 03 Dec 2026 12:34:56 GMT';
+  const requests: RangeRequestRecord[] = [];
+  const fetch = createRangeFetch(file, {requests});
+  const source = createRemoteSource(
+    async (url, options) => {
+      const response = await fetch(url, options);
+      response.headers.delete('ETag');
+      response.headers.delete('Content-Range');
+      response.headers.set('Last-Modified', lastModified);
+      return response;
+    },
+    {
+      parquet: {
+        footer: getFixtureFooter(file),
+        fileByteLength: file.byteLength,
+        objectVersion: {lastModified}
+      }
+    }
+  );
+  await source.getMetadata();
+  expect(requests).toHaveLength(0);
+  await expect(
+    collectParquetBatches(source.read({columns: ['x'], rowGroups: [0]}))
+  ).rejects.toThrow(/Content-Range/);
+  expect(requests).toHaveLength(1);
+  await source.close();
 });

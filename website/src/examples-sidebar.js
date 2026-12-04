@@ -66,7 +66,8 @@ const sidebars = {
         'geospatial/kml',
         'geospatial/gpx',
         'geospatial/tcx',
-        'geospatial/gtfs'
+        'geospatial/gtfs',
+        'geospatial/swmm'
       ]
     },
     {
@@ -121,6 +122,11 @@ const sidebars = {
       type: 'category',
       label: 'Bioimaging Raster Formats',
       items: ['bioimaging/ome-tiff', 'bioimaging/ome-zarr']
+    },
+    {
+      type: 'category',
+      label: 'Space Science Formats',
+      items: ['space/suvi-sun']
     },
     {
       type: 'category',

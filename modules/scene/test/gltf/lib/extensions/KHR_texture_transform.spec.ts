@@ -6,6 +6,7 @@
 import {expect, test} from 'vitest';
 
 import {parse, fetchFile} from '@loaders.gl/core';
+import {encodeArrayBufferToBase64} from '@loaders.gl/core/loader-utils';
 import {GLTFLoader} from '@loaders.gl/scene/gltf';
 import {getGLTFAccessorValue} from '@loaders.gl/scene/api';
 import type {GLTFWithBuffers} from '../../../../src/gltf/lib/types/gltf-types';
@@ -336,4 +337,79 @@ test.each([
     new Float32Array([minimum === 0 ? 1 : -1, 2, 3, 5])
   );
   expect(values).toEqual(before);
+});
+
+/** The corners (0, 0), (1, 0), (0, 1) and (1, 1) of the unit square, as packed UV pairs. */
+const UNIT_SQUARE_TEXCOORDS = [0, 0, 1, 0, 0, 1, 1, 1];
+/** Cosine of the Rotation texture angle in the Khronos TextureTransformTest model. */
+const COS_PI_OVER_8 = Math.cos(Math.PI / 8);
+/** Sine of the Rotation texture angle in the Khronos TextureTransformTest model. */
+const SIN_PI_OVER_8 = Math.sin(Math.PI / 8);
+
+// The extension rotates UVs counter-clockwise in glTF's V-down texture space, so
+// u' = cos * u + sin * v and v' = -sin * u + cos * v, applied after the scale and before the offset.
+// The GLSL sample in the extension README has the two sines swapped, as KhronosGroup/glTF#1563
+// reports.
+test.each([
+  [
+    'a rotation',
+    {rotation: Math.PI / 8},
+    [
+      0,
+      0,
+      COS_PI_OVER_8,
+      -SIN_PI_OVER_8,
+      SIN_PI_OVER_8,
+      COS_PI_OVER_8,
+      COS_PI_OVER_8 + SIN_PI_OVER_8,
+      COS_PI_OVER_8 - SIN_PI_OVER_8
+    ]
+  ],
+  // The example in the extension README selects the lower-left quadrant of the image, turned
+  // 90 degrees clockwise.
+  [
+    'the offset, rotation and scale of the extension example',
+    {offset: [0, 1], rotation: Math.PI / 2, scale: [0.5, 0.5]},
+    [0, 1, 0, 0.5, 0.5, 1, 0.5, 0.5]
+  ],
+  [
+    'a rotation with an offset and a non-uniform scale',
+    {offset: [0.25, 0.5], rotation: Math.PI / 6, scale: [2, 3]},
+    [0.25, 0.5, 1.9820508, -0.5, 1.75, 3.0980762, 3.4820508, 2.0980762]
+  ]
+] as const)('GLTFLoader#KHR_texture_transform bakes %s in the direction of the extension', async (_name, transform, expectedTexCoords) => {
+  const texCoords = new Float32Array(UNIT_SQUARE_TEXCOORDS);
+  const json = {
+    asset: {version: '2.0'},
+    extensionsUsed: ['KHR_texture_transform'],
+    buffers: [
+      {
+        byteLength: texCoords.byteLength,
+        uri: `data:application/octet-stream;base64,${encodeArrayBufferToBase64(texCoords.buffer)}`
+      }
+    ],
+    bufferViews: [{buffer: 0, byteLength: texCoords.byteLength}],
+    accessors: [{bufferView: 0, componentType: 5126, count: 4, type: 'VEC2'}],
+    textures: [{}],
+    materials: [
+      {
+        pbrMetallicRoughness: {
+          baseColorTexture: {index: 0, extensions: {KHR_texture_transform: transform}}
+        }
+      }
+    ],
+    meshes: [{primitives: [{attributes: {TEXCOORD_0: 0}, material: 0}]}]
+  };
+
+  const gltf = await parse(JSON.stringify(json), GLTFLoader, {gltf: {loadImages: false}});
+
+  const primitive = gltf.json.meshes![0].primitives[0];
+  expect(gltf.json.materials![0].pbrMetallicRoughness?.baseColorTexture?.texCoord).toBe(1);
+  // `|| 0` turns -0 into 0, which toEqual would tell apart.
+  const roundToFiveDecimals = (value: number) => Math.round(value * 1e5) / 1e5 || 0;
+  const bakedTexCoords = Array.from(
+    getGLTFAccessorValue(gltf, primitive.attributes.TEXCOORD_1) as Float32Array,
+    roundToFiveDecimals
+  );
+  expect(bakedTexCoords).toEqual(expectedTexCoords.map(roundToFiveDecimals));
 });

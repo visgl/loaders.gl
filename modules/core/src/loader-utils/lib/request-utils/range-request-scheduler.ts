@@ -4,6 +4,8 @@
 
 import {Stats} from 'probe.gl/stats';
 
+import type RequestScheduler from './request-scheduler';
+
 /** Typed snapshot of the byte-range scheduler counters stored in a probe.gl `Stats` object. */
 export type RangeStats = {
   /** Number of caller-requested byte ranges. */
@@ -37,13 +39,13 @@ export type RangeStats = {
 /** Options for the byte-range request scheduler. */
 export type RangeRequestSchedulerProps = {
   /** Fixed window from the first queued range; later arrivals and completions do not extend it. */
-  batchDelayMs?: number;
-  /** Maximum byte gap that can be over-fetched when merging two adjacent requests. */
-  maxGapBytes?: number;
+  coalesceDelayMs?: number;
   /** Maximum byte gap that can be over-fetched when expanding one range to include the next request. */
-  rangeExpansionBytes?: number;
+  coalesceMaxGapBytes?: number;
   /** Maximum total byte length of one merged range request. */
-  maxMergedBytes?: number;
+  coalesceMaxBytes?: number;
+  /** Optional scheduler for sharing network slots with general request tasks. */
+  requestScheduler?: RequestScheduler;
   /** Maximum simultaneous transports; defaults to six. */
   maxConcurrency?: number;
   /** Maximum unsettled logical requests; defaults to 4096. */
@@ -57,6 +59,9 @@ export type RangeRequestSchedulerProps = {
   /** Optional event callback for range batching diagnostics. */
   onEvent?: (event: RangeRequestEvent) => void;
 };
+
+/** A shared range scheduler or options for creating a private one. */
+export type RangeRequestSchedulerOptions = RangeRequestScheduler | RangeRequestSchedulerProps;
 
 /** One logical byte-range request handled by `RangeRequestScheduler.scheduleRequest()`. */
 export type RangeRequest = {
@@ -180,11 +185,10 @@ const RANGE_STATS_KEYS: Record<keyof RangeStats, string> = {
   fullResponseFallbacks: 'Full Response Fallbacks'
 };
 
-const DEFAULT_PROPS: Required<RangeRequestSchedulerProps> = {
-  batchDelayMs: 50,
-  maxGapBytes: 65536,
-  rangeExpansionBytes: 65536,
-  maxMergedBytes: 8388608,
+const DEFAULT_PROPS: Required<Omit<RangeRequestSchedulerProps, 'requestScheduler'>> = {
+  coalesceDelayMs: 0,
+  coalesceMaxGapBytes: 65536,
+  coalesceMaxBytes: 8388608,
   maxConcurrency: 6,
   maxQueueSize: 4096,
   maxRangeBytes: 64 * 1024 * 1024,
@@ -199,12 +203,16 @@ const DEFAULT_PROPS: Required<RangeRequestSchedulerProps> = {
  */
 export class RangeRequestScheduler {
   /** Runtime scheduler configuration with defaults filled in. */
-  readonly props: Required<Omit<RangeRequestSchedulerProps, 'stats' | 'onEvent'>>;
+  readonly props: Required<
+    Omit<RangeRequestSchedulerProps, 'stats' | 'onEvent' | 'requestScheduler'>
+  >;
   /** Runtime counters for range batching and transport behavior. */
   readonly stats: Stats;
   /** Optional event callback for range batching diagnostics. */
   readonly onEvent?: (event: RangeRequestEvent) => void;
 
+  /** Shared slots for physical transfers, when configured. */
+  private readonly requestScheduler?: RequestScheduler;
   private pendingRequests: PendingRequest[] = [];
   /** Merged transports waiting for a concurrency slot. */
   private transportQueue: MergedRequest[] = [];
@@ -223,15 +231,22 @@ export class RangeRequestScheduler {
   /** Pending batch window, independent of in-flight transport requests. */
   private flushTimer: ReturnType<typeof setTimeout> | null = null;
 
+  /** Reuses a caller-owned scheduler or creates one with optional source defaults. */
+  static from(
+    scheduler?: RangeRequestSchedulerOptions,
+    defaults?: RangeRequestSchedulerProps
+  ): RangeRequestScheduler {
+    return scheduler instanceof RangeRequestScheduler
+      ? scheduler
+      : new RangeRequestScheduler({...defaults, ...scheduler});
+  }
+
   /** Creates a scheduler for one group of byte-range-addressable resources. */
   constructor(props: RangeRequestSchedulerProps = {}) {
-    const rangeExpansionBytes =
-      props.rangeExpansionBytes ?? props.maxGapBytes ?? DEFAULT_PROPS.rangeExpansionBytes;
     this.props = {
-      batchDelayMs: props.batchDelayMs ?? DEFAULT_PROPS.batchDelayMs,
-      maxGapBytes: props.maxGapBytes ?? rangeExpansionBytes,
-      rangeExpansionBytes,
-      maxMergedBytes: props.maxMergedBytes ?? DEFAULT_PROPS.maxMergedBytes,
+      coalesceDelayMs: props.coalesceDelayMs ?? DEFAULT_PROPS.coalesceDelayMs,
+      coalesceMaxGapBytes: props.coalesceMaxGapBytes ?? DEFAULT_PROPS.coalesceMaxGapBytes,
+      coalesceMaxBytes: props.coalesceMaxBytes ?? DEFAULT_PROPS.coalesceMaxBytes,
       maxConcurrency: props.maxConcurrency ?? 6,
       maxQueueSize: props.maxQueueSize ?? 4096,
       maxRangeBytes: props.maxRangeBytes ?? 64 * 1024 * 1024,
@@ -246,6 +261,7 @@ export class RangeRequestScheduler {
       if (!Number.isSafeInteger(value) || value <= 0)
         throw new Error('Range scheduler limits must be positive integers');
     }
+    this.requestScheduler = props.requestScheduler;
     this.stats = props.stats || createRangeStats('range-request-scheduler');
     this.onEvent = props.onEvent;
     initializeStats(this.stats);
@@ -396,7 +412,7 @@ export class RangeRequestScheduler {
       return;
     }
 
-    this.flushTimer = setTimeout(() => this.flush(), this.props.batchDelayMs);
+    this.flushTimer = setTimeout(() => this.flush(), this.props.coalesceDelayMs);
   }
 
   /** Sorts active requests and combines requests for the same source when thresholds allow. */
@@ -434,10 +450,12 @@ export class RangeRequestScheduler {
 
   /** Loads one merged range and resolves each child request with its sliced bytes. */
   private async fetchMergedRequest(mergedRequest: MergedRequest): Promise<void> {
-    const {offset, endOffset, fetchRange, requests} = mergedRequest;
+    const {fetchRange, requests} = mergedRequest;
+    let {offset, endOffset} = mergedRequest;
+    let dispatchedRequests = requests;
     const abortController = new AbortController();
     this.transportControllers.add(abortController);
-    const requestStartTime = getTimestamp();
+    let requestStartTime = getTimestamp();
     const abortTransportIfUnused = () => {
       if (requests.every(request => request.settled || request.signal?.aborted)) {
         abortController.abort();
@@ -453,27 +471,38 @@ export class RangeRequestScheduler {
         return;
       }
 
-      const logicalBytes = getLogicalRequestBytes(requests);
-      const length = endOffset - offset;
-      if (length > this.props.maxTotalBytes - this.reservedTransportBytes)
-        throw new RangeError('Range request total byte limit exceeded');
-      // Reserve synchronously before awaiting transport so concurrent reads share one budget.
-      this.reservedTransportBytes += length;
-      this.trackEvent({
-        type: 'request',
-        sourceId: mergedRequest.sourceId,
-        offset,
-        length,
-        logicalRequestCount: requests.length,
-        logicalBytes,
-        transportBytes: length,
-        overfetchBytes: Math.max(length - logicalBytes, 0)
-      });
-
+      /** Reserves bytes and records a request when its physical transfer starts. */
+      const startTransport = async () => {
+        if (this.requestScheduler) {
+          dispatchedRequests = requests.filter(request => !request.settled);
+          ({offset, endOffset} = getMergedRangeBounds(dispatchedRequests));
+        }
+        requestStartTime = getTimestamp();
+        const length = endOffset - offset;
+        const logicalBytes = getLogicalRequestBytes(dispatchedRequests);
+        if (length > this.props.maxTotalBytes - this.reservedTransportBytes)
+          throw new RangeError('Range request total byte limit exceeded');
+        this.reservedTransportBytes += length;
+        this.trackEvent({
+          type: 'request',
+          sourceId: mergedRequest.sourceId,
+          offset,
+          length,
+          logicalRequestCount: dispatchedRequests.length,
+          logicalBytes,
+          transportBytes: length,
+          overfetchBytes: Math.max(length - logicalBytes, 0)
+        });
+        return fetchRange(offset, length, abortController.signal);
+      };
       const transportResult = normalizeTransportResult(
-        await fetchRange(offset, length, abortController.signal)
+        this.requestScheduler
+          ? await this.requestScheduler.scheduleTask(startTransport, abortController.signal)
+          : await startTransport()
       );
       const {arrayBuffer} = transportResult;
+      const length = endOffset - offset;
+      const logicalBytes = getLogicalRequestBytes(dispatchedRequests);
       const isClampedFullResponse =
         transportResult.fullResponse && offset === 0 && arrayBuffer.byteLength < length;
       const isClampedEndOfFile =
@@ -492,7 +521,7 @@ export class RangeRequestScheduler {
         sourceId: mergedRequest.sourceId,
         offset,
         length,
-        logicalRequestCount: requests.length,
+        logicalRequestCount: dispatchedRequests.length,
         logicalBytes,
         transportBytes: length,
         responseBytes: transportResult.transportBytes ?? arrayBuffer.byteLength,
@@ -518,8 +547,8 @@ export class RangeRequestScheduler {
           sourceId: mergedRequest.sourceId,
           offset,
           length: endOffset - offset,
-          logicalRequestCount: requests.length,
-          logicalBytes: getLogicalRequestBytes(requests),
+          logicalRequestCount: dispatchedRequests.length,
+          logicalBytes: getLogicalRequestBytes(dispatchedRequests),
           networkTimeMs: getTimestamp() - requestStartTime,
           error
         });
@@ -557,10 +586,7 @@ export class RangeRequestScheduler {
     for (const group of this.transportQueue) {
       group.requests = group.requests.filter(pending => !pending.settled);
       if (group.requests.length) {
-        group.offset = Math.min(...group.requests.map(pending => pending.offset));
-        group.endOffset = Math.max(
-          ...group.requests.map(pending => pending.offset + pending.length)
-        );
+        Object.assign(group, getMergedRangeBounds(group.requests));
       }
     }
     this.transportQueue = this.transportQueue.filter(group => group.requests.length > 0);
@@ -751,7 +777,7 @@ export async function fetchHttpRange(
 function canMergeRequests(
   mergedRequest: MergedRequest,
   request: RangeRequest,
-  props: Required<Omit<RangeRequestSchedulerProps, 'stats' | 'onEvent'>>
+  props: Required<Omit<RangeRequestSchedulerProps, 'stats' | 'onEvent' | 'requestScheduler'>>
 ): boolean {
   if (mergedRequest.sourceId !== request.sourceId) {
     return false;
@@ -764,7 +790,15 @@ function canMergeRequests(
   const gapBytes = request.offset - mergedRequest.endOffset;
   const mergedBytes = Math.max(mergedRequest.endOffset, requestEndOffset) - mergedRequest.offset;
 
-  return gapBytes <= props.rangeExpansionBytes && mergedBytes <= props.maxMergedBytes;
+  return gapBytes <= props.coalesceMaxGapBytes && mergedBytes <= props.coalesceMaxBytes;
+}
+
+/** Returns the smallest contiguous span covering the remaining logical reads. */
+function getMergedRangeBounds(requests: RangeRequest[]): {offset: number; endOffset: number} {
+  return {
+    offset: Math.min(...requests.map(request => request.offset)),
+    endOffset: Math.max(...requests.map(request => request.offset + request.length))
+  };
 }
 
 /** Initializes the Stats keys used by the range scheduler. */

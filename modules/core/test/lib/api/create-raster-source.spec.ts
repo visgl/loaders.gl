@@ -186,7 +186,7 @@ test('GeoTIFFRasterSource uses RangeRequestScheduler for remote byte-range reads
   const schedulerEvents: string[] = [];
   const rangeRequests: Array<{start: number; end: number}> = [];
   const rangeScheduler = new RangeRequestScheduler({
-    batchDelayMs: 0,
+    coalesceDelayMs: 0,
     onEvent: event => schedulerEvents.push(event.type)
   });
 
@@ -233,7 +233,7 @@ test('GeoTIFFRasterSource uses RangeRequestScheduler for remote byte-range reads
 
 test('GeoTIFFRasterSource isolates clients that share a range scheduler', async () => {
   const file = await readFixtureBytes(TIFF_URL);
-  const rangeScheduler = new RangeRequestScheduler({batchDelayMs: 0});
+  const rangeScheduler = new RangeRequestScheduler({coalesceDelayMs: 0});
   const firstRanges: string[] = [];
   const secondRanges: string[] = [];
 
@@ -268,7 +268,7 @@ test('GeoTIFFRasterSource isolates clients that share a range scheduler', async 
   expect(secondRanges.length).toBeGreaterThan(0);
 });
 
-test('GeoTIFFRasterSource preserves rangeSchedulerProps object references', async () => {
+test('GeoTIFFRasterSource preserves legacy rangeSchedulerProps object references', async () => {
   const file = await readFixtureBytes(TIFF_URL);
   const rangeStats = createRangeStats('geotiff-range-scheduler-props');
   const mockFetch = async (_url: string, options?: RequestInit) => {
@@ -292,12 +292,7 @@ test('GeoTIFFRasterSource preserves rangeSchedulerProps object references', asyn
   };
 
   const source = new GeoTIFFRasterSource('https://example.com/gfw-azores.tif', {
-    geotiff: {
-      rangeSchedulerProps: {
-        batchDelayMs: 0,
-        stats: rangeStats
-      }
-    },
+    geotiff: {rangeSchedulerProps: {coalesceDelayMs: 0, stats: rangeStats}},
     core: {fetch: mockFetch as typeof fetch}
   });
 
@@ -331,13 +326,10 @@ test('GeoTIFFRasterSource ignores late aborts without poisoning subsequent raste
   };
 
   const source = new GeoTIFFRasterSource('https://example.com/gfw-azores.tif', {
-    geotiff: {
-      rangeSchedulerProps: {
-        batchDelayMs: 0,
-        stats: createRangeStats('geotiff-abort-recovery')
-      }
-    },
-    core: {fetch: mockFetch as typeof fetch}
+    core: {
+      fetch: mockFetch as typeof fetch,
+      rangeRequestScheduler: {stats: createRangeStats('geotiff-abort-recovery')}
+    }
   });
   const metadata = await source.getMetadata();
   const abortController = new AbortController();

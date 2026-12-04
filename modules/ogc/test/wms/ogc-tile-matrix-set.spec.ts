@@ -636,3 +636,65 @@ test('TileSourceAdapter restores native westing and southing for WMS BBOX', asyn
   await new TileSourceAdapter(source, grid).getTile({x: 2, y: 1, z: 0, layers: ['x']});
   expect(getMap).toHaveBeenCalledOnce();
 });
+
+/** A WKT definition whose declared coordinates are northing, then easting. */
+const NORTHING_FIRST_WKT =
+  'PROJCRS["Local survey",CS[Cartesian,2],AXIS["Northing",north],AXIS["Easting",east],LENGTHUNIT["foot",0.3048]]';
+
+/** Equivalent axis declaration in PROJJSON. */
+const NORTHING_FIRST_PROJJSON = {
+  type: 'ProjectedCRS',
+  name: 'Local survey',
+  coordinate_system: {
+    subtype: 'Cartesian',
+    axis: [
+      {name: 'Northing', abbreviation: 'N', direction: 'north', unit: 'foot'},
+      {name: 'Easting', abbreviation: 'E', direction: 'east', unit: 'foot'}
+    ]
+  }
+};
+
+test.each([
+  {definition: {wkt: NORTHING_FIRST_WKT}, expected: NORTHING_FIRST_WKT},
+  {definition: {wkt: NORTHING_FIRST_PROJJSON}, expected: NORTHING_FIRST_PROJJSON},
+  {definition: {referenceSystem: NORTHING_FIRST_PROJJSON}, expected: NORTHING_FIRST_PROJJSON}
+])('OGC tile metadata retains a structured definition and uses its declared axes', async ({
+  definition,
+  expected
+}) => {
+  const uri = 'https://example.invalid/crs/local-survey';
+  const tileMatrixSet: OGCTileMatrixSet = {
+    crs: {uri, ...definition},
+    tileMatrices: [
+      {
+        id: 'survey',
+        scaleDenominator: 1088.5714285714287,
+        pointOfOrigin: [2000, 1000],
+        tileWidth: 256,
+        tileHeight: 128,
+        matrixWidth: 2,
+        matrixHeight: 2
+      }
+    ]
+  };
+  const source = OGCAPITilesLoader.createDataSourceSync('https://example.invalid/ogc', {
+    core: {fetch: async () => Response.json({title: 'Local survey'})},
+    'ogc-api': {tileMatrixSet, metersPerUnit: 0.3048}
+  });
+  const {tileGrid} = await source.getMetadata();
+  expect(tileGrid?.crs).toBe(uri);
+  expect(tileGrid?.crsDefinition).toEqual(expected);
+  const matrix = tileGrid!.tileMatrixSet!.matrices[0];
+  expect(matrix.origin).toEqual([1000, 2000]);
+  expect(matrix.resolution).toBeCloseTo(1);
+  expect(getTileBounds(matrix, 1, 1)).toEqual([
+    expect.closeTo(1256),
+    expect.closeTo(1744),
+    expect.closeTo(1512),
+    expect.closeTo(1872)
+  ]);
+
+  const identifierless = convertOGCTileMatrixSetToTileGrid({...tileMatrixSet, crs: definition});
+  expect(identifierless.crsDefinition).toEqual(expected);
+  expect(identifierless.tileMatrixSet).toBeUndefined();
+});

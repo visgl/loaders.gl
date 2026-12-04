@@ -129,3 +129,29 @@ test.each([
   header[byteOffset] = 255;
   expect(getBinaryImageMetadata(header.buffer)).toBeNull();
 });
+
+test('JPEG metadata reads big-endian EXIF and ignores malformed orientation records', () => {
+  // Big-endian EXIF with one SHORT orientation tag, followed by a 4 × 2 JPEG frame header.
+  const jpeg = Uint8Array.from([
+    0xff, 0xd8, 0xff, 0xe1, 0, 34, 69, 120, 105, 102, 0, 0, 0x4d, 0x4d, 0, 42, 0, 0, 0, 8, 0, 1, 1,
+    0x12, 0, 3, 0, 0, 0, 1, 0, 8, 0, 0, 0, 0, 0, 0, 0xff, 0xc0, 0, 11, 8, 0, 2, 0, 4, 1, 1, 0x11, 0
+  ]);
+  const dimensions = {mimeType: 'image/jpeg', width: 4, height: 2};
+  expect(getBinaryImageMetadata(jpeg.buffer)).toEqual({...dimensions, orientation: 8});
+
+  for (const [offset, value] of [
+    [6, 0], // APP1 with a non-EXIF signature
+    [12, 0], // Unknown TIFF byte order
+    [19, 255], // Directory beyond the APP1 segment
+    [19, 24], // Directory count fits, but its first entry is truncated
+    [23, 0], // Unrelated TIFF tag
+    [31, 9] // Orientation outside the defined range
+  ]) {
+    const malformed = jpeg.slice();
+    malformed[offset] = value;
+    if (offset === 19 && value === 24) malformed[37] = 1;
+    expect(getBinaryImageMetadata(malformed.buffer)).toEqual(dimensions);
+  }
+  const truncated = jpeg.slice(0, 24);
+  expect(getBinaryImageMetadata(truncated.buffer)).toBeNull();
+});

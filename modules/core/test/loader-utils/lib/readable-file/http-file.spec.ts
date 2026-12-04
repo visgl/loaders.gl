@@ -5,6 +5,7 @@
 import {expect, test, vi} from 'vitest';
 import {
   HttpFile,
+  ScheduledReadableFile,
   RangeRequestScheduler,
   getRangeStats,
   type HttpFileFetch
@@ -133,6 +134,23 @@ test('HttpFile#open recognizes an empty 416 identity probe', async () => {
     requestCount: 1,
     errorCount: 0
   });
+});
+
+test('HttpFile preserves exact and suffix read semantics on an initially empty object', async () => {
+  const requestedRanges: string[] = [];
+  const fetch: HttpFileFetch = async (_url, options) => {
+    requestedRanges.push(new Headers(options?.headers).get('Range')!);
+    return new Response(null, {status: 416, headers: {'Content-Range': 'bytes */0'}});
+  };
+
+  const exactFile = new HttpFile(URL, {fetch});
+  await expect(exactFile.read(0, 1)).rejects.toThrow(/extends beyond the end/);
+  await expect(exactFile.stat()).resolves.toMatchObject({size: 0});
+
+  const suffixFile = new HttpFile(URL, {fetch});
+  await expect(suffixFile.readSuffix(4)).resolves.toEqual(new ArrayBuffer(0));
+  await expect(suffixFile.stat()).resolves.toMatchObject({size: 0});
+  expect(requestedRanges).toEqual(['bytes=0-0', 'bytes=-4']);
 });
 
 test('HttpFile#open pins identity and reports frozen transport telemetry', async () => {
@@ -403,6 +421,44 @@ test('HttpFile#read aborts an in-flight request and remains observable', async (
   });
 });
 
+test('HttpFile cancels the first range body and lets another reader discover identity', async () => {
+  const requests: string[] = [];
+  const controller = new AbortController();
+  const bodyStarted = Promise.withResolvers<void>();
+  const file = new HttpFile(URL, {
+    fetch: async (_url, options) => {
+      const range = new Headers(options?.headers).get('Range')!;
+      requests.push(range);
+      if (range !== 'bytes=4-19') {
+        return createRangeResponse(options);
+      }
+
+      const response = new Response(null, {
+        status: 206,
+        headers: {'Content-Range': 'bytes 4-19/32'}
+      });
+      vi.spyOn(response, 'arrayBuffer').mockImplementation(() => {
+        const body = Promise.withResolvers<ArrayBuffer>();
+        const signal = options?.signal;
+        signal?.addEventListener('abort', () => body.reject(signal.reason), {once: true});
+        bodyStarted.resolve();
+        return body.promise;
+      });
+      return response;
+    }
+  });
+
+  const firstRead = file.read(4, 16, controller.signal);
+  await bodyStarted.promise;
+  const secondRead = file.read(20, 4);
+  const cancelled = expect(firstRead).rejects.toMatchObject({name: 'AbortError'});
+  controller.abort();
+  await cancelled;
+  expect(new Uint8Array(await secondRead)).toEqual(DATA.slice(20, 24));
+  expect(requests).toEqual(['bytes=4-19', 'bytes=0-0', 'bytes=20-23']);
+  expect(file.getTelemetry()).toMatchObject({abortCount: 1, downloadedBytes: 5});
+});
+
 test('HttpFile#read honors the persistent fetch-options signal after opening', async () => {
   let markStarted: () => void = () => {};
   const started = new Promise<void>(resolve => {
@@ -485,27 +541,31 @@ test('HttpFile#concurrent callers cancel identity waits independently', async ()
   });
 });
 
-test('HttpFile#shared scheduler isolates request contexts', async () => {
-  const scheduler = new RangeRequestScheduler({batchDelayMs: 0, rangeExpansionBytes: 32});
+test('ScheduledReadableFile#shared scheduler isolates request contexts', async () => {
+  const scheduler = new RangeRequestScheduler({coalesceDelayMs: 0, coalesceMaxGapBytes: 32});
   const authorizations: (string | null)[] = [];
   const fetch: HttpFileFetch = async (_url, options) => {
     authorizations.push(new Headers(options?.headers).get('Authorization'));
     return createRangeResponse(options, {etag: '"version-1"'});
   };
-  const firstFile = await HttpFile.open(URL, {
-    fetch,
-    fetchOptions: {headers: {Authorization: 'Bearer first'}},
-    byteLength: DATA.byteLength,
-    etag: '"version-1"',
-    rangeScheduler: scheduler
-  });
-  const secondFile = await HttpFile.open(URL, {
-    fetch,
-    fetchOptions: {headers: {Authorization: 'Bearer second'}},
-    byteLength: DATA.byteLength,
-    etag: '"version-1"',
-    rangeScheduler: scheduler
-  });
+  const firstFile = new ScheduledReadableFile(
+    await HttpFile.open(URL, {
+      fetch,
+      fetchOptions: {headers: {Authorization: 'Bearer first'}},
+      byteLength: DATA.byteLength,
+      etag: '"version-1"'
+    }),
+    {scheduler}
+  );
+  const secondFile = new ScheduledReadableFile(
+    await HttpFile.open(URL, {
+      fetch,
+      fetchOptions: {headers: {Authorization: 'Bearer second'}},
+      byteLength: DATA.byteLength,
+      etag: '"version-1"'
+    }),
+    {scheduler}
+  );
 
   await Promise.all([firstFile.read(0, 2), secondFile.read(4, 2)]);
   expect(authorizations.sort(), 'preserves both authentication contexts').toEqual([
@@ -629,6 +689,52 @@ test.each([
   ).rejects.toThrow(/HEAD did not provide a valid file length/);
 });
 
+test.each([
+  'strict',
+  'best-effort'
+] as const)('HttpFile#hidden size with explicit Last-Modified and %s consistency', async consistency => {
+  const lastModified = 'Tue, 02 Jan 2024 00:00:00 GMT';
+  let cancelled = false;
+  const file = await HttpFile.open(URL, {
+    consistency,
+    byteLength: DATA.length,
+    lastModified,
+    fetch: async (_url, options) => {
+      const response =
+        consistency === 'strict'
+          ? createCancelableResponse(options, {lastModified}, () => {
+              cancelled = true;
+            })
+          : createRangeResponse(options, {lastModified});
+      response.headers.delete('Content-Range');
+      return response;
+    }
+  });
+  expect(file.getTelemetry().requestCount).toBe(0);
+  const read = file.read(4, 3);
+  if (consistency === 'strict') {
+    await expect(read).rejects.toMatchObject({
+      code: 'HTTP_FILE_IDENTITY',
+      message: expect.stringContaining('Content-Range')
+    });
+    expect(cancelled).toBe(true);
+  } else {
+    await expect(read).resolves.toHaveProperty('byteLength', 3);
+  }
+  expect(file.getTelemetry().requestCount).toBe(1);
+  await file.close();
+});
+
+test('HttpFile#unsatisfiable data read reports its HTTP status', async () => {
+  const file = new HttpFile(URL, {
+    byteLength: DATA.length,
+    etag: '"old"',
+    fetch: async () => new Response(null, {status: 416})
+  });
+  await expect(file.read(4, 3)).rejects.toMatchObject({status: 416});
+  await file.close();
+});
+
 test('HttpFile#hidden ranges retain strict validator checks', async () => {
   const file = new HttpFile(URL, {
     byteLength: DATA.length,
@@ -668,4 +774,92 @@ test('HttpFile#HEAD and range validators must agree', async () => {
           : new Response(new Uint8Array(1), {status: 206, headers: {ETag: '"old"'}})
     })
   ).rejects.toThrow(/ETag changed/);
+});
+
+test('ScheduledReadableFile merges nearby reads while direct HTTP reads stay exact', async () => {
+  const ranges: (string | null)[] = [];
+  const file = await HttpFile.open(URL, {
+    byteLength: DATA.byteLength,
+    etag: '"version-1"',
+    fetch: async (_url, options) => {
+      ranges.push(new Headers(options?.headers).get('Range'));
+      return createRangeResponse(options, {etag: '"version-1"'});
+    }
+  });
+  const scheduled = new ScheduledReadableFile(file);
+  try {
+    await Promise.all([file.read(0, 2), file.read(4, 2)]);
+    const [first, second] = await Promise.all([scheduled.read(0, 2), scheduled.read(4, 2)]);
+    expect(ranges).toEqual(['bytes=0-1', 'bytes=4-5', 'bytes=0-5']);
+    expect(new Uint8Array(first)).toEqual(DATA.slice(0, 2));
+    expect(new Uint8Array(second)).toEqual(DATA.slice(4, 6));
+    expect(scheduled.handle).toBe(file.handle);
+    expect(scheduled.size).toBe(DATA.byteLength);
+    expect(scheduled.bigsize).toBe(BigInt(DATA.byteLength));
+    expect(await scheduled.stat()).toEqual(await file.stat());
+  } finally {
+    await scheduled.close();
+  }
+  await expect(scheduled.read(0, 1)).rejects.toThrow(/abort/i);
+  await expect(file.read(0, 1)).rejects.toThrow(/closed/i);
+});
+
+test('ScheduledReadableFile rejects an out-of-bounds lazy read without failing a valid neighbor', async () => {
+  const fetch = vi.fn(async (_url: string, options?: RequestInit) =>
+    createRangeResponse(options, {etag: '"version-1"'})
+  );
+  const scheduled = new ScheduledReadableFile(new HttpFile(URL, {fetch}));
+  try {
+    const [valid, invalid] = await Promise.allSettled([
+      scheduled.read(28, 4),
+      scheduled.read(30, 4)
+    ]);
+    expect(valid).toEqual({status: 'fulfilled', value: DATA.slice(28).buffer});
+    expect(invalid).toEqual({
+      status: 'rejected',
+      reason: expect.objectContaining({message: expect.stringContaining('end of the file')})
+    });
+    expect(
+      fetch.mock.calls.map(([, options]) => new Headers(options?.headers).get('Range'))
+    ).toEqual(['bytes=0-0', 'bytes=28-31']);
+  } finally {
+    await scheduled.close();
+  }
+});
+
+test('HttpFile reads a clamped suffix and pins the identity before subsequent reads', async () => {
+  const requests: (string | null)[] = [];
+  const file = new HttpFile(URL, {
+    fetch: async (_url, options) => {
+      const range = new Headers(options?.headers).get('Range');
+      requests.push(range);
+      if (range === 'bytes=-64') {
+        return new Response(DATA, {
+          status: 206,
+          headers: {'Content-Range': 'bytes 0-31/32', ETag: '"version-1"'}
+        });
+      }
+      return createRangeResponse(options, {etag: '"version-1"'});
+    }
+  });
+  try {
+    expect(new Uint8Array(await file.readSuffix(64))).toEqual(DATA);
+    expect(file.getIdentitySnapshot()?.etag).toBe('"version-1"');
+    expect(new Uint8Array(await file.readSuffix(4))).toEqual(DATA.slice(-4));
+    expect(requests).toEqual(['bytes=-64', 'bytes=28-31']);
+  } finally {
+    await file.close();
+  }
+});
+
+test('HttpFile rejects a suffix response without visible Content-Range', async () => {
+  const file = new HttpFile(URL, {
+    fetch: async () => new Response(DATA, {status: 206})
+  });
+  try {
+    await expect(file.readSuffix(4)).rejects.toThrow(/Content-Range/);
+    expect(file.getIdentitySnapshot()).toBeNull();
+  } finally {
+    await file.close();
+  }
 });

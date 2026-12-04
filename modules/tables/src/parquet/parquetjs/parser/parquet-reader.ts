@@ -392,10 +392,15 @@ export class ParquetReader {
     return md;
   }
 
-  async getFileMetadata(signal?: AbortSignal): Promise<FileMetaData> {
+  /** Initializes metadata from the supplied footer or reads it from the file on first access. */
+  async getFileMetadata(signal?: AbortSignal, footer?: Uint8Array): Promise<FileMetaData> {
     if (!this.metadata) {
-      await this.readHeader(signal);
-      this.metadata = this.readFooter(signal);
+      if (footer) {
+        this.metadata = this.decodePlaintextFooter(getSuppliedParquetFooterBytes(footer), true);
+      } else {
+        await this.readHeader(signal);
+        this.metadata = this.readFooter(signal);
+      }
     }
     return this.metadata;
   }
@@ -435,12 +440,30 @@ export class ParquetReader {
     }
 
     const metadataBuf = await this.readBytes(metadataOffset, metadataSize, signal);
-    // let metadata = new parquet_thrift.FileMetaData();
-    // parquet_util.decodeThrift(metadata, metadataBuf);
+    return await this.decodePlaintextFooter(metadataBuf);
+  }
 
+  /** Decodes plaintext `FileMetaData` bytes and verifies a footer signature when present. */
+  private async decodePlaintextFooter(
+    metadataBuf: Uint8Array,
+    supplied = false
+  ): Promise<FileMetaData> {
     const decoded = decodeFileMetadata(metadataBuf);
     const {metadata} = decoded;
     this.setEncryptionContext(metadata);
+    // Encrypted modules authenticate physical column ordinals. An unsigned projection
+    // can renumber those columns even when all of its byte ranges are in bounds.
+    if (
+      supplied &&
+      metadata.row_groups.some(group =>
+        group.columns.some(chunk => chunk.crypto_metadata || chunk.encrypted_column_metadata)
+      ) &&
+      (!this.props.verifyFooterSignature || !this.encryptionContext?.footerSigningKeyMetadata)
+    ) {
+      throw new Error(
+        'Encrypted columns require the original signed footer with signature verification enabled'
+      );
+    }
     if (this.props.verifyFooterSignature && this.encryptionContext?.footerSigningKeyMetadata) {
       // The compact-protocol decoder may consume bytes from the signature that
       // happen to look like valid Thrift fields. The format defines the
@@ -1422,8 +1445,19 @@ export class ParquetReader {
   }
 }
 
+/** Strips the optional length and magic trailer from supplied Thrift metadata. */
+function getSuppliedParquetFooterBytes(footer: Uint8Array): Uint8Array {
+  const size = footer.byteLength - 8;
+  if (size >= 0 && readUInt32LE(footer, size) === size) {
+    const magic = decodeString(footer.subarray(size + 4));
+    if (magic === PARQUET_MAGIC_ENCRYPTED) throw new Error('Unsupported encrypted (PARE) footer');
+    if (magic === PARQUET_MAGIC) return footer.subarray(0, size);
+  }
+  return footer;
+}
+
 /** Returns a column path available without decrypting column metadata when possible. */
-function getColumnChunkPath(columnChunk: ColumnChunk): string[] | undefined {
+export function getColumnChunkPath(columnChunk: ColumnChunk): string[] | undefined {
   return (
     columnChunk.meta_data?.path_in_schema ??
     columnChunk.crypto_metadata?.ENCRYPTION_WITH_COLUMN_KEY?.path_in_schema

@@ -1,0 +1,12 @@
+[project]
+name = "swmm-example-scripts"
+version = "0.1.0"
+description = "Fetch and check the Sioux Falls stormwater sources for the loaders.gl SWMM example"
+requires-python = ">=3.11,<3.13"
+dependencies = [
+  "numpy==2.2.6",
+  "pyproj==3.7.1",
+  "rasterio==1.4.3",
+  "scipy==1.15.3",
+  "shapely==2.1.1",
+]

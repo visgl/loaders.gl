@@ -4,15 +4,16 @@
 
 import {
   RangeRequestScheduler,
+  RequestScheduler,
   createRangeStats,
   getRangeStats
 } from '@loaders.gl/core/loader-utils';
-import {expect, test} from 'vitest';
+import {expect, test, vi} from 'vitest';
 import {advanceTimersAndFlush, createDeferred, withFakeTimers} from '@loaders.gl/test-utils/vitest';
 const BYTES = new Uint8Array(256).map((_, index) => index);
-test('RangeRequestScheduler#merges ranges within rangeExpansionBytes', async () => {
+test('RangeRequestScheduler#merges ranges within coalesceMaxGapBytes', async () => {
   await withFakeTimers(async () => {
-    const scheduler = new RangeRequestScheduler({batchDelayMs: 0, rangeExpansionBytes: 8});
+    const scheduler = new RangeRequestScheduler({coalesceDelayMs: 0, coalesceMaxGapBytes: 8});
     const fetches: {
       offset: number;
       length: number;
@@ -53,8 +54,8 @@ test('RangeRequestScheduler#stats and events describe coalesced ranges', async (
       transportRequestCount?: number;
     }[] = [];
     const scheduler = new RangeRequestScheduler({
-      batchDelayMs: 0,
-      rangeExpansionBytes: 8,
+      coalesceDelayMs: 0,
+      coalesceMaxGapBytes: 8,
       stats,
       onEvent: event => events.push(event)
     });
@@ -119,9 +120,35 @@ test('RangeRequestScheduler#stats and events describe coalesced ranges', async (
     ).toBeTruthy();
   });
 });
-test('RangeRequestScheduler#accepts maxGapBytes as rangeExpansionBytes alias', async () => {
+test.each([
+  {coalesceMaxGapBytes: 2, coalesceMaxBytes: 10, expected: [{offset: 10, length: 10}]},
+  {
+    coalesceMaxGapBytes: 1,
+    coalesceMaxBytes: 10,
+    expected: [
+      {offset: 10, length: 4},
+      {offset: 16, length: 4}
+    ]
+  },
+  {
+    coalesceMaxGapBytes: 2,
+    coalesceMaxBytes: 9,
+    expected: [
+      {offset: 10, length: 4},
+      {offset: 16, length: 4}
+    ]
+  }
+])('RangeRequestScheduler limits coalescing to a $coalesceMaxGapBytes-byte gap and $coalesceMaxBytes-byte span', async ({
+  coalesceMaxGapBytes,
+  coalesceMaxBytes,
+  expected
+}) => {
   await withFakeTimers(async () => {
-    const scheduler = new RangeRequestScheduler({batchDelayMs: 0, maxGapBytes: 8});
+    const scheduler = new RangeRequestScheduler({
+      coalesceDelayMs: 0,
+      coalesceMaxGapBytes,
+      coalesceMaxBytes
+    });
     const fetches: {
       offset: number;
       length: number;
@@ -147,12 +174,12 @@ test('RangeRequestScheduler#accepts maxGapBytes as rangeExpansionBytes alias', a
     await advanceTimersAndFlush();
     await Promise.all([firstRequest, secondRequest]);
 
-    expect(fetches, 'uses legacy maxGapBytes value').toEqual([{offset: 10, length: 10}]);
+    expect(fetches).toEqual(expected);
   });
 });
 test('RangeRequestScheduler#fetch sends merged HTTP range and preserves headers', async () => {
   await withFakeTimers(async () => {
-    const scheduler = new RangeRequestScheduler({batchDelayMs: 0, rangeExpansionBytes: 8});
+    const scheduler = new RangeRequestScheduler({coalesceDelayMs: 0, coalesceMaxGapBytes: 8});
     const isolationKey = {};
     const fetches: {
       url: string;
@@ -206,7 +233,7 @@ test('RangeRequestScheduler#fetch sends merged HTTP range and preserves headers'
 });
 test('RangeRequestScheduler#fetch isolates request contexts by default', async () => {
   await withFakeTimers(async () => {
-    const scheduler = new RangeRequestScheduler({batchDelayMs: 0, rangeExpansionBytes: 8});
+    const scheduler = new RangeRequestScheduler({coalesceDelayMs: 0, coalesceMaxGapBytes: 8});
     const authorizations: (string | null)[] = [];
     const fetch = async (_url: string, options?: RequestInit) => {
       authorizations.push(new Headers(options?.headers).get('Authorization'));
@@ -248,7 +275,7 @@ test('RangeRequestScheduler#fetch isolates request contexts by default', async (
 });
 test('RangeRequestScheduler#fetch preserves the offset-zero 416 clamp fallback', async () => {
   await withFakeTimers(async () => {
-    const scheduler = new RangeRequestScheduler({batchDelayMs: 0});
+    const scheduler = new RangeRequestScheduler({coalesceDelayMs: 0});
     let fetchCount = 0;
     const request = scheduler.fetch({
       url: 'https://example.com/archive.pmtiles',
@@ -276,7 +303,7 @@ test('RangeRequestScheduler#fetch preserves the offset-zero 416 clamp fallback',
 });
 test('RangeRequestScheduler#fetch accepts an HTTP range clamped at end of file', async () => {
   await withFakeTimers(async () => {
-    const scheduler = new RangeRequestScheduler({batchDelayMs: 0});
+    const scheduler = new RangeRequestScheduler({coalesceDelayMs: 0});
     const request = scheduler.fetch({
       url: 'https://example.com/archive.pmtiles',
       offset: 250,
@@ -295,7 +322,7 @@ test('RangeRequestScheduler#fetch accepts an HTTP range clamped at end of file',
 });
 test('RangeRequestScheduler#fetch validates Content-Range against the request and body', async () => {
   await withFakeTimers(async () => {
-    const scheduler = new RangeRequestScheduler({batchDelayMs: 0});
+    const scheduler = new RangeRequestScheduler({coalesceDelayMs: 0});
     const request = scheduler.fetch({
       url: 'https://example.com/archive.pmtiles',
       offset: 10,
@@ -316,7 +343,7 @@ test('RangeRequestScheduler#fetch validates Content-Range against the request an
 });
 test('RangeRequestScheduler#fetch rejects ignored range responses', async () => {
   await withFakeTimers(async () => {
-    const scheduler = new RangeRequestScheduler({batchDelayMs: 0});
+    const scheduler = new RangeRequestScheduler({coalesceDelayMs: 0});
     const request = scheduler.fetch({
       url: 'https://example.com/archive.pmtiles',
       offset: 0,
@@ -337,7 +364,7 @@ test('RangeRequestScheduler#fetch rejects ignored range responses', async () => 
 });
 test('RangeRequestScheduler#keeps distant ranges separate', async () => {
   await withFakeTimers(async () => {
-    const scheduler = new RangeRequestScheduler({batchDelayMs: 0, rangeExpansionBytes: 8});
+    const scheduler = new RangeRequestScheduler({coalesceDelayMs: 0, coalesceMaxGapBytes: 8});
     const fetches: {
       offset: number;
       length: number;
@@ -368,9 +395,34 @@ test('RangeRequestScheduler#keeps distant ranges separate', async () => {
     ]);
   });
 });
-test('RangeRequestScheduler#batchDelayMs delays fetch', async () => {
+test('RangeRequestScheduler coalesces queued reads without waiting by default', async () => {
   await withFakeTimers(async () => {
-    const scheduler = new RangeRequestScheduler({batchDelayMs: 20});
+    const scheduler = new RangeRequestScheduler();
+    const fetchRange = vi.fn(async (offset: number, length: number) =>
+      BYTES.buffer.slice(offset, offset + length)
+    );
+    const firstRead = scheduler.scheduleRequest({
+      sourceId: 'source',
+      offset: 0,
+      length: 1,
+      fetchRange
+    });
+    const secondRead = scheduler.scheduleRequest({
+      sourceId: 'source',
+      offset: 2,
+      length: 1,
+      fetchRange
+    });
+
+    expect(fetchRange).not.toHaveBeenCalled();
+    await advanceTimersAndFlush();
+    expect(fetchRange).toHaveBeenCalledExactlyOnceWith(0, 3, expect.any(AbortSignal));
+    await Promise.all([firstRead, secondRead]);
+  });
+});
+test('RangeRequestScheduler#coalesceDelayMs delays fetch', async () => {
+  await withFakeTimers(async () => {
+    const scheduler = new RangeRequestScheduler({coalesceDelayMs: 20});
     let fetchCount = 0;
     const fetchRange = async (offset: number, length: number) => {
       fetchCount++;
@@ -394,7 +446,7 @@ test('RangeRequestScheduler#batchDelayMs delays fetch', async () => {
 });
 test('RangeRequestScheduler#abort before flush rejects one child request', async () => {
   await withFakeTimers(async () => {
-    const scheduler = new RangeRequestScheduler({batchDelayMs: 20});
+    const scheduler = new RangeRequestScheduler({coalesceDelayMs: 20});
     const abortController = new AbortController();
     const fetchRange = async (offset: number, length: number) =>
       BYTES.buffer.slice(offset, offset + length);
@@ -414,7 +466,7 @@ test('RangeRequestScheduler#abort before flush rejects one child request', async
   });
 });
 test('RangeRequestScheduler#zero-length ranges do not call the transport', async () => {
-  const scheduler = new RangeRequestScheduler({batchDelayMs: 0});
+  const scheduler = new RangeRequestScheduler({coalesceDelayMs: 0});
   let fetchCount = 0;
   const result = await scheduler.scheduleRequest({
     sourceId: 'source',
@@ -432,7 +484,7 @@ test('RangeRequestScheduler#zero-length ranges do not call the transport', async
 });
 test('RangeRequestScheduler#rejects a short merged response', async () => {
   await withFakeTimers(async () => {
-    const scheduler = new RangeRequestScheduler({batchDelayMs: 0});
+    const scheduler = new RangeRequestScheduler({coalesceDelayMs: 0});
     const request = scheduler.scheduleRequest({
       sourceId: 'source',
       offset: 10,
@@ -450,7 +502,7 @@ test('RangeRequestScheduler#rejects a short merged response', async () => {
 });
 test('RangeRequestScheduler#accepts a short response clamped at a declared end of file', async () => {
   await withFakeTimers(async () => {
-    const scheduler = new RangeRequestScheduler({batchDelayMs: 0});
+    const scheduler = new RangeRequestScheduler({coalesceDelayMs: 0});
     const request = scheduler.scheduleRequest({
       sourceId: 'source',
       offset: 250,
@@ -468,7 +520,7 @@ test('RangeRequestScheduler#accepts a short response clamped at a declared end o
 });
 test('RangeRequestScheduler#rejects a short response not ending at the declared source length', async () => {
   await withFakeTimers(async () => {
-    const scheduler = new RangeRequestScheduler({batchDelayMs: 0});
+    const scheduler = new RangeRequestScheduler({coalesceDelayMs: 0});
     const request = scheduler.scheduleRequest({
       sourceId: 'source',
       offset: 10,
@@ -489,7 +541,7 @@ test('RangeRequestScheduler#rejects a short response not ending at the declared 
 });
 test('RangeRequestScheduler#rejects an oversized nonzero full-response result', async () => {
   await withFakeTimers(async () => {
-    const scheduler = new RangeRequestScheduler({batchDelayMs: 0});
+    const scheduler = new RangeRequestScheduler({coalesceDelayMs: 0});
     const request = scheduler.scheduleRequest({
       sourceId: 'source',
       offset: 10,
@@ -510,7 +562,7 @@ test('RangeRequestScheduler#rejects an oversized nonzero full-response result', 
 test('RangeRequestScheduler#diagnostic callback errors do not affect reads or telemetry', async () => {
   await withFakeTimers(async () => {
     const scheduler = new RangeRequestScheduler({
-      batchDelayMs: 0,
+      coalesceDelayMs: 0,
       onEvent: () => {
         throw new Error('diagnostic failure');
       }
@@ -533,7 +585,7 @@ test('RangeRequestScheduler#diagnostic callback errors do not affect reads or te
 });
 test('RangeRequestScheduler#counts an in-flight abort', async () => {
   await withFakeTimers(async () => {
-    const scheduler = new RangeRequestScheduler({batchDelayMs: 0});
+    const scheduler = new RangeRequestScheduler({coalesceDelayMs: 0});
     const abortController = new AbortController();
     const request = scheduler.scheduleRequest({
       sourceId: 'source',
@@ -564,7 +616,7 @@ test('RangeRequestScheduler#counts an in-flight abort', async () => {
 });
 test('RangeRequestScheduler#settles coalesced aborts without poisoning active siblings', async () => {
   await withFakeTimers(async () => {
-    const scheduler = new RangeRequestScheduler({batchDelayMs: 0});
+    const scheduler = new RangeRequestScheduler({coalesceDelayMs: 0});
     const firstAbortController = new AbortController();
     const secondAbortController = new AbortController();
     let transportAbortCount = 0;
@@ -618,7 +670,7 @@ test('RangeRequestScheduler#settles coalesced aborts without poisoning active si
 
 test('RangeRequestScheduler#new arrivals preserve the first range batching deadline', async () => {
   await withFakeTimers(async () => {
-    const scheduler = new RangeRequestScheduler({batchDelayMs: 10});
+    const scheduler = new RangeRequestScheduler({coalesceDelayMs: 10});
     const fetches: number[] = [];
     const fetchRange = async (offset: number, length: number) => {
       fetches.push(offset);
@@ -648,7 +700,7 @@ test('RangeRequestScheduler#new arrivals preserve the first range batching deadl
 
 test('RangeRequestScheduler#completion preserves a later batch deadline', async () => {
   await withFakeTimers(async () => {
-    const scheduler = new RangeRequestScheduler({batchDelayMs: 10});
+    const scheduler = new RangeRequestScheduler({coalesceDelayMs: 10});
     const firstTransport = createDeferred<ArrayBuffer>();
     const fetches: number[] = [];
     const fetchRange = async (offset: number, length: number) => {
@@ -681,7 +733,7 @@ test('RangeRequestScheduler#completion preserves a later batch deadline', async 
 
 test('RangeRequestScheduler#later batches start while an earlier transport is pending', async () => {
   await withFakeTimers(async () => {
-    const scheduler = new RangeRequestScheduler({batchDelayMs: 10});
+    const scheduler = new RangeRequestScheduler({coalesceDelayMs: 10});
     const firstTransport = createDeferred<ArrayBuffer>();
     const fetches: number[] = [];
     const fetchRange = async (offset: number, length: number) => {
@@ -716,7 +768,7 @@ test('RangeRequestScheduler#later batches start while an earlier transport is pe
 
 test('range scheduler bounds transport concurrency and rejects queue/range overflow', async () => {
   const scheduler = new RangeRequestScheduler({
-    batchDelayMs: 0,
+    coalesceDelayMs: 0,
     maxConcurrency: 1,
     maxQueueSize: 2,
     maxRangeBytes: 4
@@ -752,7 +804,7 @@ test('range scheduler bounds transport concurrency and rejects queue/range overf
 
 test('range scheduler prunes canceled queued groups and disposes owned work', async () => {
   const scheduler = new RangeRequestScheduler({
-    batchDelayMs: 0,
+    coalesceDelayMs: 0,
     maxConcurrency: 1,
     maxQueueSize: 2
   });
@@ -800,8 +852,8 @@ test('range scheduler prunes canceled queued groups and disposes owned work', as
 test('RangeRequestScheduler total budget includes merged gaps and rejects before transport', async () => {
   await withFakeTimers(async () => {
     const scheduler = new RangeRequestScheduler({
-      batchDelayMs: 0,
-      rangeExpansionBytes: 8,
+      coalesceDelayMs: 0,
+      coalesceMaxGapBytes: 8,
       maxTotalBytes: 4
     });
     let transports = 0;
@@ -828,7 +880,7 @@ test('RangeRequestScheduler total budget includes merged gaps and rejects before
 test('RangeRequestScheduler concurrent transports share a lifetime budget across sources and batches', async () => {
   await withFakeTimers(async () => {
     const scheduler = new RangeRequestScheduler({
-      batchDelayMs: 0,
+      coalesceDelayMs: 0,
       maxConcurrency: 2,
       maxTotalBytes: 6
     });
@@ -865,7 +917,7 @@ test('RangeRequestScheduler concurrent transports share a lifetime budget across
 
 test('RangeRequestScheduler retains failed transport reservations', async () => {
   await withFakeTimers(async () => {
-    const scheduler = new RangeRequestScheduler({batchDelayMs: 0, maxTotalBytes: 4});
+    const scheduler = new RangeRequestScheduler({coalesceDelayMs: 0, maxTotalBytes: 4});
     const first = scheduler.scheduleRequest({
       sourceId: 'source',
       offset: 0,
@@ -896,7 +948,7 @@ test('RangeRequestScheduler validates the total-byte budget', () => {
 });
 
 test('RangeRequestScheduler charges overlapping coalesced ranges once and retains its budget when stats reset', async () => {
-  const scheduler = new RangeRequestScheduler({batchDelayMs: 0, maxTotalBytes: 4});
+  const scheduler = new RangeRequestScheduler({coalesceDelayMs: 0, maxTotalBytes: 4});
   const fetchRange = async (_offset: number, length: number) => new ArrayBuffer(length);
   const first = scheduler.scheduleRequest({sourceId: 'source', offset: 0, length: 4, fetchRange});
   const overlap = scheduler.scheduleRequest({sourceId: 'source', offset: 2, length: 2, fetchRange});
@@ -916,7 +968,7 @@ test.each([
   'before',
   'after'
 ] as const)('RangeRequestScheduler cancellation %s transport start preserves lifetime accounting', async phase => {
-  const scheduler = new RangeRequestScheduler({batchDelayMs: 0, maxTotalBytes: 4});
+  const scheduler = new RangeRequestScheduler({coalesceDelayMs: 0, maxTotalBytes: 4});
   let transfers = 0;
   const fetchRange = async (_offset: number, length: number) => {
     transfers++;
@@ -944,4 +996,103 @@ test.each([
   await completion;
   expect(transfers).toBe(1);
   scheduler.finalize();
+});
+
+test('RangeRequestScheduler shares a slot with general work and coalesces before taking it', async () => {
+  await withFakeTimers(async () => {
+    const requestScheduler = new RequestScheduler({maxConcurrency: 1});
+    const scheduler = new RangeRequestScheduler({requestScheduler});
+    const holdSlot = createDeferred<void>();
+    const generalRequest = requestScheduler.scheduleTask(() => holdSlot.promise);
+    await advanceTimersAndFlush();
+
+    const fetchRange = vi.fn(async (offset: number, length: number) =>
+      BYTES.buffer.slice(offset, offset + length)
+    );
+    const left = scheduler.scheduleRequest({sourceId: 'file', offset: 1, length: 2, fetchRange});
+    const right = scheduler.scheduleRequest({sourceId: 'file', offset: 3, length: 2, fetchRange});
+    scheduler.flush();
+    await advanceTimersAndFlush();
+    expect(fetchRange).not.toHaveBeenCalled();
+
+    holdSlot.resolve();
+    await generalRequest;
+    await advanceTimersAndFlush();
+    const result = await Promise.all([left, right]);
+    expect(fetchRange).toHaveBeenCalledExactlyOnceWith(1, 4, expect.any(AbortSignal));
+    expect(result.map(buffer => new Uint8Array(buffer))).toEqual([
+      BYTES.slice(1, 3),
+      BYTES.slice(3, 5)
+    ]);
+    expect(requestScheduler.activeRequestCount).toBe(0);
+  });
+});
+
+test('RangeRequestScheduler does not charge the budget for cancellation before a shared slot opens', async () => {
+  await withFakeTimers(async () => {
+    const requestScheduler = new RequestScheduler({maxConcurrency: 1});
+    const scheduler = new RangeRequestScheduler({requestScheduler, maxTotalBytes: 4});
+    const holdSlot = createDeferred<void>();
+    const generalRequest = requestScheduler.scheduleTask(() => holdSlot.promise);
+    await advanceTimersAndFlush();
+
+    const fetchRange = vi.fn(async (_offset: number, length: number) => new ArrayBuffer(length));
+    const controller = new AbortController();
+    const aborted = scheduler.scheduleRequest({
+      sourceId: 'file',
+      offset: 0,
+      length: 4,
+      signal: controller.signal,
+      fetchRange
+    });
+    scheduler.flush();
+    controller.abort();
+    await expect(aborted).rejects.toBe(controller.signal.reason);
+
+    holdSlot.resolve();
+    await generalRequest;
+    const next = scheduler.scheduleRequest({sourceId: 'file', offset: 4, length: 4, fetchRange});
+    scheduler.flush();
+    await advanceTimersAndFlush();
+    await expect(next).resolves.toEqual(new ArrayBuffer(4));
+    expect(fetchRange).toHaveBeenCalledExactlyOnceWith(4, 4, expect.any(AbortSignal));
+  });
+});
+
+test('RangeRequestScheduler shrinks a merged range when a reader aborts before a shared slot opens', async () => {
+  await withFakeTimers(async () => {
+    const requestScheduler = new RequestScheduler({maxConcurrency: 1});
+    const scheduler = new RangeRequestScheduler({requestScheduler, maxTotalBytes: 2});
+    const holdSlot = createDeferred<void>();
+    const generalRequest = requestScheduler.scheduleTask(() => holdSlot.promise);
+    await advanceTimersAndFlush();
+
+    const fetchRange = vi.fn(async (offset: number, length: number) =>
+      BYTES.buffer.slice(offset, offset + length)
+    );
+    const controller = new AbortController();
+    const aborted = scheduler.scheduleRequest({
+      sourceId: 'file',
+      offset: 0,
+      length: 2,
+      signal: controller.signal,
+      fetchRange
+    });
+    const surviving = scheduler.scheduleRequest({
+      sourceId: 'file',
+      offset: 4,
+      length: 2,
+      fetchRange
+    });
+    scheduler.flush();
+    expect(fetchRange).not.toHaveBeenCalled();
+    controller.abort();
+    await expect(aborted).rejects.toBe(controller.signal.reason);
+
+    holdSlot.resolve();
+    await generalRequest;
+    await advanceTimersAndFlush();
+    expect(new Uint8Array(await surviving)).toEqual(BYTES.slice(4, 6));
+    expect(fetchRange).toHaveBeenCalledExactlyOnceWith(4, 2, expect.any(AbortSignal));
+  });
 });

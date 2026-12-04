@@ -213,6 +213,7 @@ export type {
   RangeFetchRequest,
   RangeRequest,
   RangeRequestEvent,
+  RangeRequestSchedulerOptions,
   RangeRequestSchedulerProps,
   RangeRequestTransportResult,
   RangeStats
@@ -293,6 +294,10 @@ export type {ReadableFile, WritableFile, Stat} from './lib/files/file';
 export {ArrayBufferFile} from './lib/files/array-buffer-file';
 export {BlobFile} from './lib/files/blob-file';
 export {HttpFile} from './lib/files/http-file';
+export {
+  ScheduledReadableFile,
+  type ScheduledReadableFileOptions
+} from './lib/files/scheduled-readable-file';
 export type {
   HttpFileConsistency,
   HttpFileFetch,
@@ -314,7 +319,10 @@ export type {
 } from './source-types';
 export {isSourceLoader, supportsSourceCreation} from './source-types';
 
-export type {CoreAPI, DataSourceOptions} from './lib/sources/data-source';
+export type {
+  CoreAPI,
+  DataSourceOptions
+} from './lib/sources/data-source';
 export {getSourceLoaderOptions} from './lib/sources/data-source';
 export {DataSource} from './lib/sources/data-source';
 export type {
@@ -576,3 +584,5 @@ export type {
   TableQueryPushdownPlan
 } from './lib/scan-utils/scan-query-metadata';
 export type {QueryPushdownCapabilityHints} from './lib/scan-utils/table-query';
+
+export {applySearchParamsToUrl} from './lib/request-utils/apply-search-params';

@@ -8,7 +8,7 @@ import type {
   ReadableFile,
   StrictLoaderOptions
 } from '@loaders.gl/core/loader-utils';
-import {BlobFile, HttpFile} from '@loaders.gl/core/loader-utils';
+import {BlobFile, HttpFile, ScheduledReadableFile} from '@loaders.gl/core/loader-utils';
 import {makeMeshArrowTable} from '@loaders.gl/core/schema-utils';
 import {convertColorArrayToFloat16} from '@loaders.gl/core/schema';
 import type {MeshAttributes} from '@loaders.gl/core/schema';
@@ -302,8 +302,8 @@ export class I3SPointCloudSource
       getUrlWithToken(this.url, this.options.i3s?.token || null),
       this.options.searchParams
     );
-    return new HttpFile(url, {
-      fetch: this.fetch
+    return new ScheduledReadableFile(new HttpFile(url, {fetch: this.fetch}), {
+      scheduler: this.options.core?.rangeRequestScheduler
     });
   }
 

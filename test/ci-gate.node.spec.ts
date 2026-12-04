@@ -51,7 +51,7 @@ test('merge groups run the same workflow and required gate without PR-only guard
   expect(gate.if).toBe('always()');
   expect([...gate.needs].sort()).toEqual(
     Object.keys(jobs)
-      .filter(name => name !== 'required-ci')
+      .filter(name => name !== 'required-ci' && name !== 'coveralls')
       .sort()
   );
   const commands = gate.steps.map((step: {run?: string}) => step.run);
@@ -70,4 +70,39 @@ test('merge groups run the same workflow and required gate without PR-only guard
   expect(workflow).toMatch(
     /LOADERS_GL_TEST_BASE_REF:.*github.base_ref \|\| github.event.merge_group.base_ref/
   );
+});
+
+test('Coveralls runs after Required CI and cannot block it', () => {
+  const coveralls = jobs.coveralls;
+  expect(gate.needs).not.toContain('coveralls');
+  expect(coveralls.needs).toBe('required-ci');
+  expect(coveralls.if).toBe("${{ !cancelled() && needs.required-ci.result == 'success' }}");
+  expect(coveralls['continue-on-error']).toBe(true);
+  expect(coveralls['timeout-minutes']).toBe(3);
+});
+
+test('test matrix jobs finish independently while their aggregate result stays required', () => {
+  expect(jobs.test.strategy['fail-fast']).toBe(false);
+  expect(gate.needs).toContain('test');
+});
+
+test('stable workflow artifact names can be reused on job retries', () => {
+  const artifactNames = [
+    'coverage-blob-${{ matrix.coverage-flag }}',
+    'test-profile-${{ matrix.profile-name }}',
+    'merged-coverage',
+    'coverage-blob-slow',
+    'package-build'
+  ];
+  const artifacts = Object.values(jobs)
+    .flatMap(
+      (job: {steps: {uses?: string; with?: {name?: string; overwrite?: boolean}}[]}) => job.steps
+    )
+    .filter(step => step.uses?.startsWith('actions/upload-artifact@'))
+    .map(step => step.with);
+  for (const name of artifactNames) {
+    expect(artifacts.filter(artifact => artifact?.name === name)).toEqual([
+      expect.objectContaining({overwrite: true})
+    ]);
+  }
 });

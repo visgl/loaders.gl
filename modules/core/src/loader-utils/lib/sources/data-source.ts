@@ -196,11 +196,20 @@ export function getSourceLoaderOptions(options: DataSourceOptions): StrictLoader
       'Source loadOptions and core.loadOptions were removed. Use core and root loader namespaces directly.'
     );
   }
-  const loadOptions: LoaderOptions = {...options};
+  const loadOptions = {...options};
   if (options?.core) {
     loadOptions.core = {...options.core};
     const parserCore = loadOptions.core as Record<string, unknown>;
-    for (const key of ['type', 'name', 'attributions', 'loaders', 'onError', 'loadOptions']) {
+    for (const key of [
+      'type',
+      'name',
+      'attributions',
+      'loaders',
+      'onError',
+      'loadOptions',
+      'rangeRequestScheduler',
+      'supportsSuffixRangeRequests'
+    ]) {
       delete parserCore[key];
     }
     if (Object.keys(parserCore).length === 0) {

@@ -123,7 +123,7 @@ describe('service CRS identifier semantics', () => {
       4148, 4167, 4171, 4230, 4258, 4267, 4269, 4277, 4283, 4314, 4326, 4490, 4612, 4617, 4619,
       4674, 6318, 6668, 7844
     ].map(code => [code, METERS_PER_DEGREE] as const),
-    ...[2193, 3006, 3034, 2180, 3035, 31466, 31467, 31468, 31469].map(
+    ...[2193, 3006, 3034, 2176, 2177, 2178, 2179, 2180, 3035, 31466, 31467, 31468, 31469].map(
       code => [code, undefined] as const
     )
   ])('table code EPSG:%i is y first', (code, metersPerUnit) => {

@@ -230,6 +230,7 @@
               "modules/core/loader-utils/api-reference/data-source-manager",
               "modules/core/loader-utils/api-reference/readable-file",
               "modules/core/loader-utils/api-reference/http-file",
+              "modules/core/loader-utils/api-reference/scheduled-readable-file",
               "modules/core/loader-utils/api-reference/request-scheduler",
               "modules/core/loader-utils/api-reference/request-cache",
               "modules/core/loader-utils/api-reference/range-request-scheduler",
@@ -1512,6 +1513,11 @@
           },
           {
             "type": "doc",
+            "id": "modules/scientific/fits/README",
+            "label": "@loaders.gl/scientific/fits"
+          },
+          {
+            "type": "doc",
             "id": "modules/scientific/pdb/README",
             "label": "@loaders.gl/scientific/pdb"
           },
@@ -1742,7 +1748,10 @@
             "type": "doc",
             "id": "modules/graphs/gexf/README",
             "label": "@loaders.gl/graphs/gexf"
-          }
+          },
+          "modules/graphs/api-reference/swmm-loader",
+          "modules/graphs/api-reference/swmm-output-loader",
+          "modules/graphs/formats/swmm"
         ]
       },
       {

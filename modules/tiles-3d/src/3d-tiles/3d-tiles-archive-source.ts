@@ -4,7 +4,7 @@
 
 import {IndexedArchiveTilesetSource} from '../tileset-3d/common/indexed-archive-tileset-source';
 import {Tiles3DSource} from '../tileset-3d/format-3d-tiles/tiles-3d-source';
-import type {CoreAPI, Loader, LoaderOptions} from '@loaders.gl/core/loader-utils';
+import type {CoreAPI, DataSourceOptions, Loader} from '@loaders.gl/core/loader-utils';
 import {parse3DTilesArchive} from './3d-tiles-archive/3d-tiles-archive-parser';
 
 /** Constructor input for {@link Tiles3DArchiveSource}. */
@@ -31,11 +31,12 @@ export class Tiles3DArchiveSource extends Tiles3DSource {
    * @param input Archive source input
    * @param loadOptions Loader options forwarded to inner resource parsing
    */
-  constructor(input: Tiles3DArchiveSourceInput, loadOptions: LoaderOptions = {}) {
+  constructor(input: Tiles3DArchiveSourceInput, loadOptions: DataSourceOptions = {}) {
     let source: Tiles3DArchiveSource | undefined;
     const getCoreApi = () => source?.coreApi || input.coreApi;
     const archiveSource = new IndexedArchiveTilesetSource({
       data: input.url,
+      rangeRequestScheduler: loadOptions.core?.rangeRequestScheduler,
       fallbackFilename: 'tileset.3tz',
       archiveExtension: '3tz',
       rootPath: 'tileset.json',

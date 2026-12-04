@@ -57,7 +57,7 @@ jobs:
           path: ${{ runner.temp }}/package-build
 
       - name: Restore package and worker build
-        run: tar -xf "$RUNNER_TEMP/package-build/package-build.tar"
+        run: node scripts/restore-ci-build.mjs "$RUNNER_TEMP/package-build/package-build.tar.zst"
 
       - name: Run tile-converter tests
         run: yarn test-tile-converter
@@ -66,11 +66,15 @@ jobs:
     name: Tests (Node ${{ matrix.node-version }} - ${{ matrix.scope }})
     needs: build
     runs-on: ubuntu-22.04
-    # Keep the image version aligned with the Playwright resolution in package.json.
-    # All coverage producers and the merge job share container workspace paths.
-    container: ${{ matrix.coverage && fromJSON('{"image":"mcr.microsoft.com/playwright:v1.59.1-jammy","options":"--ipc=host"}') || '' }}
+    # Keep the Playwright image version aligned with the resolution in package.json.
+    # Both coverage images share the container workspace layout with Required CI.
+    container: >-
+      ${{ matrix.playwright && fromJSON('{"image":"mcr.microsoft.com/playwright:v1.59.1-jammy","options":"--ipc=host"}')
+          || matrix.coverage && fromJSON('{"image":"node:24-bookworm"}') || '' }}
     timeout-minutes: 15
     strategy:
+      # Let healthy jobs finish so failed-only reruns can reuse their results.
+      fail-fast: false
       matrix:
         include:
           - node-version: 26
@@ -178,11 +182,13 @@ jobs:
           path: ${{ runner.temp }}/package-build
 
       - name: Restore package and worker build
-        run: tar -xf "$RUNNER_TEMP/package-build/package-build.tar"
+        run: node scripts/restore-ci-build.mjs "$RUNNER_TEMP/package-build/package-build.tar.zst"
 
       - name: Run tests
         env:
           LOADERS_GL_TEST_PROFILE_OUTPUT: test-results/${{ matrix.profile-name }}.json
+          # The Node 24 coverage job checks the same declarations with the same TypeScript version.
+          LOADERS_GL_CI_NODE_RUNTIME_ONLY: ${{ matrix.test-command == 'test-node' && '1' || '0' }}
         run: |
           yarn run ${{ matrix.test-command }} ${{ matrix.test-arguments }} --reporter=default --reporter=./scripts/test-profile-reporter.mjs
 
@@ -195,6 +201,7 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: coverage-blob-${{ matrix.coverage-flag }}
+          overwrite: true
           path: .vitest-reports/
           include-hidden-files: true
           if-no-files-found: error
@@ -204,6 +211,7 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: test-profile-${{ matrix.profile-name }}
+          overwrite: true
           path: test-results/${{ matrix.profile-name }}.json
           if-no-files-found: warn
 
@@ -249,15 +257,8 @@ jobs:
       - name: Install dependencies
         run: yarn install --immutable
 
-      - name: Download browser coverage blobs
-        uses: actions/download-artifact@v4
-        with:
-          pattern: coverage-blob-headless-*
-          path: .vitest-reports/browser
-          merge-multiple: true
-
       - name: Download all coverage blobs
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           pattern: coverage-blob-*
           path: .vitest-reports/all
@@ -267,7 +268,10 @@ jobs:
         run: yarn vitest --config vitest.config.ts --merge-reports=.vitest-reports/all --coverage --coverage.reportsDirectory=coverage
 
       - name: Merge browser coverage
-        run: yarn vitest --config vitest.config.ts --merge-reports=.vitest-reports/browser --coverage --coverage.reportsDirectory=coverage/browser
+        run: |
+          mkdir -p .vitest-reports/browser
+          ln .vitest-reports/all/blob-headless-*.json .vitest-reports/browser/
+          yarn vitest --config vitest.config.ts --merge-reports=.vitest-reports/browser --coverage --coverage.reportsDirectory=coverage/browser
 
       - name: Enforce per-package coverage ratchets
         run: yarn test-coverage-check
@@ -279,24 +283,43 @@ jobs:
       - name: Sanitize lcov for Coveralls
         run: node ./scripts/sanitize-lcov.mjs coverage/lcov.info
 
-      - name: Upload coverage to Coveralls
-        uses: coverallsapp/github-action@648a8eb78e6d50909eff900e4ec85cab4524a45b # v2.3.6
-        with:
-          github-token: ${{ secrets.GITHUB_TOKEN }}
-          file: coverage/lcov.info
-          format: lcov
-          fail-on-error: false
-
       - name: Upload merged coverage
         if: always() && steps.upstream.outcome == 'success'
         uses: actions/upload-artifact@v7
         with:
           name: merged-coverage
+          overwrite: true
           path: |
             coverage/
             test-results/coverage-check.json
             test-results/coverage-summary.md
           if-no-files-found: warn
+
+  coveralls:
+    name: Report coverage to Coveralls
+    needs: required-ci
+    if: ${{ !cancelled() && needs.required-ci.result == 'success' }}
+    runs-on: ubuntu-22.04
+    # External reporting must not hold the required coverage gate open.
+    continue-on-error: true
+    timeout-minutes: 3
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Download merged coverage
+        uses: actions/download-artifact@v8
+        with:
+          name: merged-coverage
+          path: ${{ runner.temp }}/merged-coverage
+
+      - name: Upload coverage to Coveralls
+        uses: coverallsapp/github-action@648a8eb78e6d50909eff900e4ec85cab4524a45b # v2.3.6
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          file: ${{ runner.temp }}/merged-coverage/coverage/lcov.info
+          format: lcov
+          fail-on-error: false
 
   slow-tests:
     name: Affected hermetic slow tests
@@ -310,8 +333,6 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
 
       - name: Setup Node (with Corepack)
         uses: actions/setup-node@v7
@@ -342,7 +363,7 @@ jobs:
           path: ${{ runner.temp }}/package-build
 
       - name: Restore package and worker build
-        run: tar -xf "$RUNNER_TEMP/package-build/package-build.tar"
+        run: node scripts/restore-ci-build.mjs "$RUNNER_TEMP/package-build/package-build.tar.zst"
 
       - name: Run full slow suite for comparable coverage
         env:
@@ -359,6 +380,7 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: coverage-blob-slow
+          overwrite: true
           path: .vitest-reports/
           include-hidden-files: true
           if-no-files-found: warn
@@ -406,7 +428,7 @@ jobs:
           path: ${{ runner.temp }}/package-build
 
       - name: Restore package and worker build
-        run: tar -xf "$RUNNER_TEMP/package-build/package-build.tar"
+        run: node scripts/restore-ci-build.mjs "$RUNNER_TEMP/package-build/package-build.tar.zst"
 
       - name: Run external smoke suite
         env:
@@ -479,15 +501,18 @@ jobs:
 
       # A tar preserves paths and permissions across jobs, including copied runtime libraries.
       - name: Archive package and worker build
+        shell: bash
         run: |
           find modules apps -mindepth 2 -maxdepth 2 -type d -name dist -print0 |
-            tar --null -T - -cf "$RUNNER_TEMP/package-build.tar"
+            tar --exclude='*.map' --null -T - -cf - |
+            zstd -T2 -6 --long=27 -o "$RUNNER_TEMP/package-build.tar.zst"
 
       - name: Upload package and worker build
         uses: actions/upload-artifact@v7
         with:
           name: package-build
-          path: ${{ runner.temp }}/package-build.tar
+          path: ${{ runner.temp }}/package-build.tar.zst
+          compression-level: 0
           retention-days: 7
           overwrite: true
           if-no-files-found: error

@@ -81,6 +81,9 @@
       "@loaders.gl/graphs/gexf/bundled": [
         "modules/graphs/src/gexf-bundled.ts"
       ],
+      "@loaders.gl/graphs/swmm/bundled": [
+        "modules/graphs/src/swmm-bundled.ts"
+      ],
       "@loaders.gl/traces/chrome-trace/bundled": [
         "modules/traces/src/chrome-trace-bundled-entry.ts"
       ],
@@ -251,6 +254,12 @@
       ],
       "@loaders.gl/graphs/gexf-loader": [
         "modules/graphs/src/gexf-loader.ts"
+      ],
+      "@loaders.gl/graphs/swmm-loader": [
+        "modules/graphs/src/swmm-loader.ts"
+      ],
+      "@loaders.gl/graphs/swmm-output-loader": [
+        "modules/graphs/src/swmm-output-loader.ts"
       ],
       "@loaders.gl/arcgis": [
         "modules/arcgis/src"
@@ -437,6 +446,18 @@
       ],
       "@loaders.gl/scientific/test/*": [
         "modules/scientific/test/*"
+      ],
+      "@loaders.gl/scene/colmap": [
+        "modules/scene/src/colmap/metadata-entry.ts"
+      ],
+      "@loaders.gl/scene/colmap/parser": [
+        "modules/scene/src/colmap/colmap-loader.ts"
+      ],
+      "@loaders.gl/scene/colmap/source": [
+        "modules/scene/src/colmap/colmap-source.ts"
+      ],
+      "@loaders.gl/scene/colmap/bundled": [
+        "modules/scene/src/colmap/bundled.ts"
       ],
       "@loaders.gl/scene/obj": [
         "modules/scene/src/obj/metadata-entry.ts"
@@ -1272,6 +1293,15 @@
       "@loaders.gl/scientific/npy": [
         "modules/scientific/src/npy/metadata-entry.ts"
       ],
+      "@loaders.gl/scientific/fits": [
+        "modules/scientific/src/fits/metadata-entry.ts"
+      ],
+      "@loaders.gl/scientific/fits/parser": [
+        "modules/scientific/src/fits-loader.ts"
+      ],
+      "@loaders.gl/scientific/fits/bundled": [
+        "modules/scientific/src/fits-bundled.ts"
+      ],
       "@loaders.gl/scientific/nrrd": [
         "modules/scientific/src/nrrd/metadata-entry.ts"
       ],
@@ -1472,6 +1502,9 @@
       ],
       "@loaders.gl/graphs/gexf": [
         "modules/graphs/src/gexf.ts"
+      ],
+      "@loaders.gl/graphs/swmm": [
+        "modules/graphs/src/swmm.ts"
       ],
       "@loaders.gl/ogc/gml-loader": [
         "modules/ogc/src/wms/gml-loader.ts"

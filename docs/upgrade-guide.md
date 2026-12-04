@@ -18,6 +18,16 @@ import {DocPageHeader} from '@site/src/components/docs/doc-page-header';
 
 ## Updating from 5.0.0
 
+To retain HTTP range coalescing, wrap `HttpFile` in `ScheduledReadableFile`. Move
+`rangeScheduler` to the wrapper’s `scheduler` option and `rangeSchedulerProps` to
+`schedulerProps`. Direct `HttpFile.read()` calls issue their exact ranges. See
+[ScheduledReadableFile](./modules/core/loader-utils/api-reference/scheduled-readable-file.md).
+
+`GLBLoader` returns native Arrow tables and record batches. Replace reads of the former
+`glb.json` property with `getGLBJSONBytes(table)` from `@loaders.gl/scene/glb` followed by
+UTF-8 decoding and JSON parsing. Read raw BIN bytes from the table's `chunkData` column, using
+`chunkType` and `chunkIndex` to identify the chunk. Use `GLTFLoader` for the decoded scene.
+
 Format packages now expose their loaders through subpaths. Replace a package-root loader
 import with `@loaders.gl/<package>/<format>`. For eager parsing, writers, and direct source
 construction, use `@loaders.gl/<package>/<format>/bundled`. Both paths export loaders
@@ -49,6 +59,17 @@ Some helper results also change:
   and URI forms, for the built-in EPSG geographic CRSs (for example EPSG:4258) and for versioned
   EPSG:4326 identifiers. So WMTS and OGC TileMatrixSet grids in these CRSs now get resolutions
   from their scale denominators, and the unit wins over `metersPerUnit`.
+
+`GLTFLoader` now bakes `KHR_texture_transform` rotations in the direction the extension defines,
+`u' = cos(rotation) * u + sin(rotation) * v` and `v' = -sin(rotation) * u + cos(rotation) * v`.
+Before, it turned the UVs the opposite way, so every rotated texture was turned the wrong way.
+Offsets and scales are unchanged. If your code negated `rotation` to make up for this, remove that.
+
+`encodeI3SMeshLayer` and `encodeI3SMeshLayerWithDraco` now bake
+`material.baseColorTexture.transform.rotation` in the same direction, so SLPK output from the tile
+converter turns a rotated source texture the way 3D Tiles output does. Before, the writer turned the
+UVs the opposite way. Offsets and scales are unchanged. If your code negated `rotation` before it
+called the writer, remove that.
 
 Remove `json.backend` from JSON loading options. `JSONLoader` and `JSONTableLoader` use one
 streaming parser. Replace imports of the experimental `FastJSONLoader` with `JSONLoader`.

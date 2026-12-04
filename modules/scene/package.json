@@ -34,6 +34,26 @@
       "import": "./dist/index.js",
       "require": "./dist/index.cjs"
     },
+    "./colmap": {
+      "types": "./dist/colmap/metadata-entry.d.ts",
+      "import": "./dist/colmap/metadata-entry.js",
+      "require": "./dist/colmap/metadata-entry.cjs"
+    },
+    "./colmap/parser": {
+      "types": "./dist/colmap/colmap-loader.d.ts",
+      "import": "./dist/colmap/colmap-loader.js",
+      "require": "./dist/colmap/colmap-loader.cjs"
+    },
+    "./colmap/source": {
+      "types": "./dist/colmap/colmap-source.d.ts",
+      "import": "./dist/colmap/colmap-source.js",
+      "require": "./dist/colmap/colmap-source.cjs"
+    },
+    "./colmap/bundled": {
+      "types": "./dist/colmap/bundled.d.ts",
+      "import": "./dist/colmap/bundled.js",
+      "require": "./dist/colmap/bundled.cjs"
+    },
     "./obj": {
       "types": "./dist/obj/metadata-entry.d.ts",
       "import": "./dist/obj/metadata-entry.js",
@@ -82,6 +102,12 @@
       "types": "./dist/usd/metadata-entry.d.ts",
       "import": "./dist/usd/metadata-entry.js",
       "require": "./dist/usd/metadata-entry.cjs"
+    },
+    "./glb-worker.js": {
+      "import": "./dist/glb-worker.js"
+    },
+    "./glb-worker-node.cjs": {
+      "default": "./dist/glb-worker-node.cjs"
     },
     "./obj-worker.js": {
       "import": "./dist/obj-worker.js"
@@ -218,10 +244,12 @@
     "DRACO-README.md"
   ],
   "scripts": {
-    "pre-build": "npm run copy-libs-usd && npm run copy-libs-gltf && npm run build-worker-obj && npm run build-format-subpaths && npm run generate-gltf-schemas && npm run build-bundle && npm run build-bundle-dev && npm run copy-libs-draco && npm run build-draco-workers",
+    "pre-build": "npm run copy-libs-usd && npm run copy-libs-gltf && npm run build-worker-obj && npm run build-format-subpaths && npm run build-worker-glb && npm run build-worker-glb-node && npm run generate-gltf-schemas && npm run build-bundle && npm run build-bundle-dev && npm run copy-libs-draco && npm run build-draco-workers",
     "build-bundle": "node ../../scripts/build-codec-bundle.mjs ./bundle.ts --output=dist/dist.min.js",
     "build-bundle-dev": "node ../../scripts/build-codec-bundle.mjs ./bundle.ts --env=dev --output=dist/dist.dev.js",
     "build-worker-obj": "node ../../scripts/build-codec-worker.mjs src/obj-worker.ts --bundle --outfile=dist/obj-worker.js --define:__filename=undefined --define:__VERSION__=\\\"$npm_package_version\\\"",
+    "build-worker-glb": "node ../../scripts/build-codec-worker.mjs src/gltf/workers/glb-worker.ts --bundle --outfile=dist/glb-worker.js --define:__filename=undefined --define:__VERSION__=\\\"$npm_package_version\\\"",
+    "build-worker-glb-node": "node ../../scripts/build-codec-worker.mjs src/gltf/workers/glb-worker-node.ts --bundle --outfile=dist/glb-worker-node.cjs --platform=node --target=node16 --define:__VERSION__=\\\"$npm_package_version\\\"",
     "build-format-subpaths": "node ../../scripts/build-format-subpaths.mjs",
     "generate-gltf-schemas": "node scripts/gltf/generate-json-schema.mjs",
     "copy-libs-gltf": "mkdir -p dist/gltf/libs && cp -rf src/gltf/libs/. dist/gltf/libs/",
@@ -241,8 +269,8 @@
   "dependencies": {
     "@loaders.gl/documents": "5.0.0",
     "@loaders.gl/images": "5.0.0",
-    "@math.gl/core": "^5.0.5",
-    "@math.gl/geometry": "^5.0.5",
+    "@math.gl/core": "^5.0.6",
+    "@math.gl/geometry": "^5.0.6",
     "zod": "^4.1.12"
   },
   "devDependencies": {
