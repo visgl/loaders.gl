@@ -48,7 +48,14 @@ export class TileSourceAdapter<ImageSourceT extends ImageSource> implements Tile
     } else if (parameters.tileMatrix !== undefined) {
       throw new RangeError('Explicit tile matrix selection requires a configured grid.');
     }
-    const boundingBox = this.getTileBoundingBox(parameters);
+    let boundingBox = this.getTileBoundingBox(parameters);
+    if (this.tileGrid?.nativeAxesWestingSouthing) {
+      const [[minX, minY], [maxX, maxY]] = boundingBox;
+      boundingBox = [
+        [-maxX, -maxY],
+        [-minX, -minY]
+      ];
+    }
     return this.viewportSource.getImage({
       boundingBox,
       layers: parameters.layers || [],
