@@ -9,7 +9,8 @@ import {pipeline} from 'node:stream/promises';
 import {createZstdDecompress} from 'node:zlib';
 
 const archivePath = process.argv[2];
-const tar = spawn('tar', ['-xf', '-'], {stdio: ['pipe', 'inherit', 'inherit']});
+// Tar can stop at its end marker before the decompressor finishes writing the final block.
+const tar = spawn('tar', ['--ignore-zeros', '-xf', '-'], {stdio: ['pipe', 'inherit', 'inherit']});
 const [exitCode] = await Promise.all([
   once(tar, 'close').then(([code]) => code),
   pipeline(createReadStream(archivePath), createZstdDecompress(), tar.stdin)
