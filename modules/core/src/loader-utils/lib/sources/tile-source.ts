@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) vis.gl contributors
 
-import type {CRSIdentifier} from '@math.gl/geospatial/crs';
+import type {CRSIdentifier, ReadonlyCRSDefinition} from '@math.gl/geospatial/crs';
 import type {TileMatrixLimits, TileMatrixSet, VariableMatrixWidth} from '@math.gl/geospatial/tiles';
 
 /**
@@ -80,6 +80,8 @@ export type TileSourceMetadata = {
 export type TileGrid = {
   /** Coordinate reference system used by the grid. */
   crs?: CRSIdentifier;
+  /** Original CRS definition, such as WKT or PROJJSON, when supplied by the source. */
+  crsDefinition?: ReadonlyCRSDefinition;
   /** Tile width and height in pixels. */
   tileSize?: [number, number];
   /** Top-left origin in grid coordinates. */
