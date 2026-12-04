@@ -4,7 +4,10 @@
 
 /* eslint-disable camelcase, max-statements, no-restricted-globals */
 import {getLoaderLog} from '@loaders.gl/core/loader-utils';
-import {scheduleGLTFRequest, type GLTFRequestContext} from '../gltf-utils/schedule-gltf-request';
+import {
+  scheduleGLTFRequest,
+  type GLTFRequestContext as LoaderContext
+} from '../gltf-utils/schedule-gltf-request';
 import type {RequestScheduler} from '@loaders.gl/core/loader-utils';
 import type {GLTFLoaderOptions} from '../../gltf-loader-types';
 import type {GLTF} from '../types/gltf-json-schema';
@@ -93,7 +96,7 @@ export async function parseGLTF(
   arrayBufferOrString,
   byteOffset = 0,
   options: GLTFLoaderOptions,
-  context: GLTFRequestContext
+  context: LoaderContext
 ): Promise<GLTFWithBuffers> {
   return await parseGLTFWithExternalAssets(gltf, arrayBufferOrString, byteOffset, options, context);
 }
@@ -102,7 +105,7 @@ export async function parseGLTF(
 export async function parseGLTFResponse(
   body: ReadableStream<Uint8Array>,
   options: GLTFLoaderOptions,
-  context: GLTFRequestContext
+  context: LoaderContext
 ): Promise<GLTFWithBuffers> {
   const input = readResponseBytes(body, options.signal ?? context?.signal);
   const chunks: Uint8Array[] = [];
@@ -212,7 +215,7 @@ async function loadStreamingImages(
   gltf: GLTFWithBuffers,
   input: AsyncIterable<Uint8Array>,
   options: GLTFLoaderOptions,
-  context: GLTFRequestContext
+  context: LoaderContext
 ): Promise<Map<number, Promise<void>>> {
   const earlyImages = new Map<number, Promise<void>>();
   const imagesByView = new Map<number, number[]>();
@@ -278,7 +281,7 @@ async function parseGLTFWithExternalAssets(
   arrayBufferOrString,
   byteOffset: number,
   options: GLTFLoaderOptions,
-  context: GLTFRequestContext,
+  context: LoaderContext,
   externalAssetLoadState?: ExternalAssetLoadState,
   earlyImages?: Map<number, Promise<void>>
 ): Promise<GLTFWithBuffers> {
@@ -498,7 +501,7 @@ const PACKAGE_URL_PREFIX = 'gltf-package://';
 async function loadExternalAssets(
   gltf: GLTFWithBuffers,
   options: GLTFLoaderOptions,
-  context: GLTFRequestContext,
+  context: LoaderContext,
   inheritedState?: ExternalAssetLoadState
 ): Promise<void> {
   const externalAssets = gltf.json.externalAssets || [];
@@ -526,7 +529,7 @@ async function loadExternalAsset(
   gltf: GLTFWithBuffers,
   externalAssetIndex: number,
   options: GLTFLoaderOptions,
-  context: GLTFRequestContext,
+  context: LoaderContext,
   state: ExternalAssetLoadState
 ): Promise<void> {
   const externalAsset = gltf.json.externalAssets?.[externalAssetIndex];
@@ -587,9 +590,9 @@ function createExternalAssetContext(
   parent: GLTFWithBuffers,
   file: GLTFExternalFile,
   options: GLTFLoaderOptions,
-  context: GLTFRequestContext,
+  context: LoaderContext,
   state: ExternalAssetLoadState
-): GLTFRequestContext {
+): LoaderContext {
   if (file.url && !file.url.startsWith('data:')) {
     return {
       ...context,
@@ -643,7 +646,7 @@ function getUrlFilename(url: string): string {
 async function loadFiles(
   gltf: GLTFWithBuffers,
   options: GLTFLoaderOptions,
-  context: GLTFRequestContext
+  context: LoaderContext
 ): Promise<void> {
   (options.signal ?? context?.signal)?.throwIfAborted();
   const files = gltf.json.files || [];
@@ -658,7 +661,7 @@ async function loadFiles(
 async function loadBuffers(
   gltf: GLTFWithBuffers,
   options: GLTFLoaderOptions,
-  context: GLTFRequestContext,
+  context: LoaderContext,
   configuredBufferIndices?: number[] | ((json: GLTF) => number[])
 ) {
   const signal = options.signal ?? context?.signal;
@@ -717,7 +720,7 @@ async function loadBuffers(
 async function loadImages(
   gltf: GLTFWithBuffers,
   options: GLTFLoaderOptions,
-  context: GLTFRequestContext,
+  context: LoaderContext,
   earlyImages?: Map<number, Promise<void>>
 ) {
   (options.signal ?? context?.signal)?.throwIfAborted();
@@ -760,7 +763,7 @@ async function loadImage(
   image,
   index: number,
   options,
-  context: GLTFRequestContext,
+  context: LoaderContext,
   embeddedImage?: Uint8Array
 ) {
   const signal = options.signal ?? context?.signal;
