@@ -105,7 +105,7 @@ extending that window, and completed transports do not change it. Each flush sta
 requests; later batches can start while earlier transports remain in flight.
 
 This differs from [RequestScheduler](./request-scheduler.md), which limits concurrency and
-restarts its `debounceTime` window when new requests arrive.
+restarts its `debounceTimeMs` window when new requests arrive.
 
 ## Methods
 
