@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) vis.gl contributors
 
-import {BlobFile, HttpFile, path} from '@loaders.gl/core/loader-utils';
+import {BlobFile, HttpFile, ScheduledReadableFile, path} from '@loaders.gl/core/loader-utils';
 import type {CoreAPI, Loader, LoaderOptions, ReadableFile} from '@loaders.gl/core/loader-utils';
 import type {TilesetSourceResolver} from './tileset-source';
 
@@ -145,7 +145,7 @@ export class IndexedArchiveTilesetSource<ArchiveT> implements TilesetSourceResol
     }
 
     if (/^https?:\/\//i.test(data)) {
-      return new HttpFile(data);
+      return new ScheduledReadableFile(new HttpFile(data));
     }
 
     const coreApi = this.options.getCoreApi();

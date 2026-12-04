@@ -45,7 +45,7 @@ that no longer describe the same object.
 
 <ReferenceBoundary
   title="Remote file and consistency details"
-  description="The reference below covers opening, range reads, headers, validators, consistency modes, scheduling, telemetry, and failure behavior."
+  description="The reference below covers opening, range reads, headers, validators, consistency modes, telemetry, and failure behavior."
   tone="blue"
 />
 
@@ -125,8 +125,6 @@ Prefer the static `HttpFile.open()` form when code needs to use `size` synchrono
 | `etag` | `string` | discovered | Trusted object ETag. |
 | `lastModified` | `string` | discovered | Trusted Last-Modified value. |
 | `consistency` | `'best-effort' \| 'strict'` | `'best-effort'` | Controls how missing validators are handled. Changed visible validators are always rejected. |
-| `rangeScheduler` | `RangeRequestScheduler` | private scheduler | Shared scheduler used to coalesce compatible reads. Each `HttpFile` remains an isolated request context. |
-| `rangeSchedulerProps` | `RangeRequestSchedulerProps` | `{batchDelayMs: 0}` | Configuration for the private scheduler. Ignored when `rangeScheduler` is supplied. |
 
 `fetchOptions.headers` are preserved except for `Range`, which is set for each read. A signal in
 `fetchOptions` applies to every request; a signal passed to `open()` or `read()` applies only to that
@@ -208,7 +206,7 @@ type HttpFileTelemetry = {
 };
 ```
 
-The counters belong to this `HttpFile`, even when its scheduler is shared with other files.
+The counters describe HTTP transfers made by this file, including merged ranges requested by a wrapper.
 
 ### `fetchRange(offset, length, signal?): Promise<Response>`
 
@@ -220,11 +218,11 @@ Compatibility method for `ReadableFile` consumers that expect a `Response`. New 
 Prevents new operations. Active requests remain controlled by their per-operation or persistent
 abort signals.
 
-## Sharing a range scheduler
+## Scheduling reads
 
-Several files may share a [`RangeRequestScheduler`](./range-request-scheduler) to centralize queue
-configuration and stats. `HttpFile` assigns every instance a private isolation key, so requests
-with different credentials, validators, or fetch implementations are never coalesced together.
+Wrap an HTTP file in [ScheduledReadableFile](./scheduled-readable-file.md) when nearby reads benefit
+from coalescing or when several files should share a concurrency budget. Direct HTTP file reads
+issue their exact ranges.
 
 ### Transport telemetry callback
 
@@ -241,4 +239,4 @@ checks visible Content-Range offsets and bounds, tolerates a CORS-hidden header,
 rejects short or oversized bodies. It collects at most the requested number of bytes
 and cancels the reader on overflow, error or abort. Offsets may be bigint; lengths must
 be positive safe integers. It does not send requests, add headers or discover file size.
-HDF5 uses this primitive for chunk reads. Use HttpFile for file identity and scheduling.
+HDF5 uses this primitive for chunk reads. Use `HttpFile` for file identity and validated HTTP reads.

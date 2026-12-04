@@ -5,6 +5,7 @@
 import {expect, test, vi} from 'vitest';
 import {
   HttpFile,
+  ScheduledReadableFile,
   RangeRequestScheduler,
   getRangeStats,
   type HttpFileFetch
@@ -485,27 +486,31 @@ test('HttpFile#concurrent callers cancel identity waits independently', async ()
   });
 });
 
-test('HttpFile#shared scheduler isolates request contexts', async () => {
+test('ScheduledReadableFile#shared scheduler isolates request contexts', async () => {
   const scheduler = new RangeRequestScheduler({batchDelayMs: 0, rangeExpansionBytes: 32});
   const authorizations: (string | null)[] = [];
   const fetch: HttpFileFetch = async (_url, options) => {
     authorizations.push(new Headers(options?.headers).get('Authorization'));
     return createRangeResponse(options, {etag: '"version-1"'});
   };
-  const firstFile = await HttpFile.open(URL, {
-    fetch,
-    fetchOptions: {headers: {Authorization: 'Bearer first'}},
-    byteLength: DATA.byteLength,
-    etag: '"version-1"',
-    rangeScheduler: scheduler
-  });
-  const secondFile = await HttpFile.open(URL, {
-    fetch,
-    fetchOptions: {headers: {Authorization: 'Bearer second'}},
-    byteLength: DATA.byteLength,
-    etag: '"version-1"',
-    rangeScheduler: scheduler
-  });
+  const firstFile = new ScheduledReadableFile(
+    await HttpFile.open(URL, {
+      fetch,
+      fetchOptions: {headers: {Authorization: 'Bearer first'}},
+      byteLength: DATA.byteLength,
+      etag: '"version-1"'
+    }),
+    {scheduler}
+  );
+  const secondFile = new ScheduledReadableFile(
+    await HttpFile.open(URL, {
+      fetch,
+      fetchOptions: {headers: {Authorization: 'Bearer second'}},
+      byteLength: DATA.byteLength,
+      etag: '"version-1"'
+    }),
+    {scheduler}
+  );
 
   await Promise.all([firstFile.read(0, 2), secondFile.read(4, 2)]);
   expect(authorizations.sort(), 'preserves both authentication contexts').toEqual([
@@ -668,4 +673,29 @@ test('HttpFile#HEAD and range validators must agree', async () => {
           : new Response(new Uint8Array(1), {status: 206, headers: {ETag: '"old"'}})
     })
   ).rejects.toThrow(/ETag changed/);
+});
+
+test('ScheduledReadableFile merges nearby reads while direct HTTP reads stay exact', async () => {
+  const ranges: (string | null)[] = [];
+  const file = await HttpFile.open(URL, {
+    byteLength: DATA.byteLength,
+    etag: '"version-1"',
+    fetch: async (_url, options) => {
+      ranges.push(new Headers(options?.headers).get('Range'));
+      return createRangeResponse(options, {etag: '"version-1"'});
+    }
+  });
+  const scheduled = new ScheduledReadableFile(file);
+  try {
+    await Promise.all([file.read(0, 2), file.read(4, 2)]);
+    const [first, second] = await Promise.all([scheduled.read(0, 2), scheduled.read(4, 2)]);
+    expect(ranges).toEqual(['bytes=0-1', 'bytes=4-5', 'bytes=0-5']);
+    expect(new Uint8Array(first)).toEqual(DATA.slice(0, 2));
+    expect(new Uint8Array(second)).toEqual(DATA.slice(4, 6));
+    expect(await scheduled.stat()).toEqual(await file.stat());
+  } finally {
+    await scheduled.close();
+  }
+  await expect(scheduled.read(0, 1)).rejects.toThrow(/abort/i);
+  await expect(file.read(0, 1)).rejects.toThrow(/closed/i);
 });
