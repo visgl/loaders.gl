@@ -4,6 +4,7 @@
 
 import type {TileGrid, TileGridMatrix} from '@loaders.gl/core/loader-utils';
 import {validateTileGrid} from '@loaders.gl/core/loader-utils/tile-grid';
+import {getCRSAuthorityAxisOrder, type ReadonlyCRSDefinition} from '@math.gl/geospatial/crs';
 import {
   getServiceCRSAbbreviatedAxisOrder,
   getServiceCRSAxisOrder,
@@ -19,7 +20,7 @@ import {
 
 /**
  * A CRS reference in an OGC TileMatrixSet 2.0 document: a URI or URN string, or an object with a
- * `uri`. Embedded WKT or PROJJSON definitions are accepted but not interpreted.
+ * `uri`. Embedded WKT and PROJJSON definitions can accompany the identifier.
  */
 export type OGCTileMatrixSetCRS = string | {uri?: string; wkt?: unknown; referenceSystem?: unknown};
 
@@ -91,8 +92,10 @@ export function convertOGCTileMatrixSetToTileGrid(
   }
   validateMetersPerUnit(options.metersPerUnit, 'OGC TileMatrixSet');
   const crs = getCRSIdentifier(tileMatrixSet.crs);
+  const crsDefinition = getEmbeddedCRSDefinition(tileMatrixSet.crs);
   const metersPerUnit = getMetersPerUnit(crs, options.metersPerUnit);
-  const swapAxes = (options.axisOrder || getAxisOrder(tileMatrixSet.orderedAxes, crs)) === 'yx';
+  const swapAxes =
+    (options.axisOrder || getAxisOrder(tileMatrixSet.orderedAxes, crs, crsDefinition)) === 'yx';
   const matrices = tileMatrixSet.tileMatrices.map(matrix =>
     toTileGridMatrix(matrix, swapAxes, metersPerUnit)
   );
@@ -100,6 +103,7 @@ export function convertOGCTileMatrixSetToTileGrid(
     throw new Error('OGC TileMatrixSet requires unique tile matrix identifiers');
   }
   const grid = createTileGrid(crs, matrices);
+  if (crsDefinition !== undefined) grid.crsDefinition = crsDefinition;
   if (matrices.some(matrix => matrix.variableMatrixWidths?.length)) validateTileGrid(grid);
   return grid;
 }
@@ -156,6 +160,26 @@ function getCRSIdentifier(crs: OGCTileMatrixSetCRS | undefined): string | undefi
   return typeof crs?.uri === 'string' ? crs.uri : undefined;
 }
 
+/** Reads an embedded WKT or PROJJSON definition without replacing the service identifier. */
+function getEmbeddedCRSDefinition(
+  crs: OGCTileMatrixSetCRS | undefined
+): ReadonlyCRSDefinition | undefined {
+  if (!crs || typeof crs !== 'object') return undefined;
+  if (typeof crs.wkt === 'string' && crs.wkt.trim()) return crs.wkt;
+  for (const definition of [crs.wkt, crs.referenceSystem]) {
+    if (
+      definition &&
+      typeof definition === 'object' &&
+      'type' in definition &&
+      typeof definition.type === 'string' &&
+      !Array.isArray(definition)
+    ) {
+      return definition as ReadonlyCRSDefinition;
+    }
+  }
+  return undefined;
+}
+
 /**
  * First-axis names that put the north-south coordinate first, e.g. `Lat`, `Geodetic_latitude`,
  * `φ`, `N`. Unless the CRS defines the abbreviation differently, `Y` is read as north-south.
@@ -166,13 +190,13 @@ const Y_FIRST_AXIS_NAME =
 /**
  * Returns the axis order of `pointOfOrigin`. Declared `orderedAxes` win: a first axis naming
  * latitude, northing or southing means the point is written Y first. X/Y abbreviations use the
- * CRS meaning when known. Without declared axes the shared service rule applies: `yx` for
- * latitude-first and northing-first EPSG CRSs in the built-in table, such as EPSG:4326,
- * EPSG:4258 and EPSG:3035.
+ * CRS meaning when known. Without declared axes, try the embedded definition first and then
+ * the shared service rule for the identifier.
  */
 function getAxisOrder(
   orderedAxes: string[] | undefined,
-  crs: string | undefined
+  crs: string | undefined,
+  crsDefinition?: ReadonlyCRSDefinition
 ): ServiceCRSAxisOrder {
   const firstAxis = orderedAxes?.[0];
   if (typeof firstAxis === 'string') {
@@ -182,5 +206,5 @@ function getAxisOrder(
       (Y_FIRST_AXIS_NAME.test(axisName) ? 'yx' : 'xy')
     );
   }
-  return getServiceCRSAxisOrder(crs);
+  return (crsDefinition && getCRSAuthorityAxisOrder(crsDefinition)) || getServiceCRSAxisOrder(crs);
 }
