@@ -4,6 +4,7 @@
 
 import {
   RangeRequestScheduler,
+  RequestScheduler,
   createRangeStats,
   getRangeStats
 } from '@loaders.gl/core/loader-utils';
@@ -995,4 +996,65 @@ test.each([
   await completion;
   expect(transfers).toBe(1);
   scheduler.finalize();
+});
+
+test('RangeRequestScheduler shares a slot with general work and coalesces before taking it', async () => {
+  await withFakeTimers(async () => {
+    const requestScheduler = new RequestScheduler({maxConcurrency: 1});
+    const scheduler = new RangeRequestScheduler({requestScheduler});
+    const holdSlot = createDeferred<void>();
+    const generalRequest = requestScheduler.scheduleTask(() => holdSlot.promise);
+    await advanceTimersAndFlush();
+
+    const fetchRange = vi.fn(async (offset: number, length: number) =>
+      BYTES.buffer.slice(offset, offset + length)
+    );
+    const left = scheduler.scheduleRequest({sourceId: 'file', offset: 1, length: 2, fetchRange});
+    const right = scheduler.scheduleRequest({sourceId: 'file', offset: 3, length: 2, fetchRange});
+    scheduler.flush();
+    await advanceTimersAndFlush();
+    expect(fetchRange).not.toHaveBeenCalled();
+
+    holdSlot.resolve();
+    await generalRequest;
+    await advanceTimersAndFlush();
+    const result = await Promise.all([left, right]);
+    expect(fetchRange).toHaveBeenCalledExactlyOnceWith(1, 4, expect.any(AbortSignal));
+    expect(result.map(buffer => new Uint8Array(buffer))).toEqual([
+      BYTES.slice(1, 3),
+      BYTES.slice(3, 5)
+    ]);
+    expect(requestScheduler.activeRequestCount).toBe(0);
+  });
+});
+
+test('RangeRequestScheduler does not charge the budget for cancellation before a shared slot opens', async () => {
+  await withFakeTimers(async () => {
+    const requestScheduler = new RequestScheduler({maxConcurrency: 1});
+    const scheduler = new RangeRequestScheduler({requestScheduler, maxTotalBytes: 4});
+    const holdSlot = createDeferred<void>();
+    const generalRequest = requestScheduler.scheduleTask(() => holdSlot.promise);
+    await advanceTimersAndFlush();
+
+    const fetchRange = vi.fn(async (_offset: number, length: number) => new ArrayBuffer(length));
+    const controller = new AbortController();
+    const aborted = scheduler.scheduleRequest({
+      sourceId: 'file',
+      offset: 0,
+      length: 4,
+      signal: controller.signal,
+      fetchRange
+    });
+    scheduler.flush();
+    controller.abort();
+    await expect(aborted).rejects.toBe(controller.signal.reason);
+
+    holdSlot.resolve();
+    await generalRequest;
+    const next = scheduler.scheduleRequest({sourceId: 'file', offset: 4, length: 4, fetchRange});
+    scheduler.flush();
+    await advanceTimersAndFlush();
+    await expect(next).resolves.toEqual(new ArrayBuffer(4));
+    expect(fetchRange).toHaveBeenCalledExactlyOnceWith(4, 4, expect.any(AbortSignal));
+  });
 });

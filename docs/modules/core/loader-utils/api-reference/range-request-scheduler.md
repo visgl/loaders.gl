@@ -94,6 +94,7 @@ Creates a scheduler for one group of byte-range-addressable resources.
 | `coalesceDelayMs` | `number` | `0` | Fixed wait from the first queued range before flushing the batch. |
 | `coalesceMaxGapBytes` | `number` | `65536` | Maximum gap to over-fetch between adjacent requests. |
 | `coalesceMaxBytes` | `number` | `8388608` | Maximum total byte length of one merged request. |
+| `requestScheduler` | `RequestScheduler` | omitted | Shares network slots for merged transfers with other request tasks. |
 | `maxTotalBytes` | `number` | `Number.MAX_SAFE_INTEGER` | Lifetime budget for started merged transport spans, including coalesced gaps. |
 | `stats` | `Stats` | created per scheduler | Optional probe.gl `Stats` object that receives the range counters. |
 | `onEvent` | `function` | none | Optional diagnostics callback for queued, batched, completed, failed, and aborted range requests. |
@@ -111,6 +112,21 @@ requests; later batches can start while earlier transports remain in flight.
 
 This differs from [RequestScheduler](./request-scheduler.md), which limits concurrency and
 restarts its `debounceTimeMs` window when new requests arrive.
+
+## Sharing network slots
+
+Pass a general `RequestScheduler` to cap network transfers across clients that use it. Each merged
+byte request takes one slot. The range scheduler still enforces its own concurrency limit and
+charges its byte budget when the transfer starts.
+
+```ts
+const requestScheduler = new RequestScheduler({maxConcurrency: 6});
+const rangeScheduler = new RangeRequestScheduler({requestScheduler});
+```
+
+Use the same `requestScheduler` for glTF resource loads or other calls to
+[`scheduleTask`](./request-scheduler.md#scheduletasktask-signal). Pass the range scheduler to
+[`ScheduledReadableFile`](./scheduled-readable-file.md) or a range-based source.
 
 ## Methods
 
