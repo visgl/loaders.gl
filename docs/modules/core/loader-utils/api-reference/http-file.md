@@ -249,3 +249,14 @@ rejects short or oversized bodies. It collects at most the requested number of b
 and cancels the reader on overflow, error or abort. Offsets may be bigint; lengths must
 be positive safe integers. It does not send requests, add headers or discover file size.
 HDF5 uses this primitive for chunk reads. Use `HttpFile` for file identity and validated HTTP reads.
+
+
+### Strict response validation
+
+With `consistency: 'strict'` and an explicitly supplied `lastModified` as the sole validator,
+the server must expose `Content-Range` on range responses. This lets the file verify the
+object length even when a replacement shares the original timestamp. A hidden range total
+fails the read without an additional request. Best-effort reads retain their CORS fallback.
+
+Identity validation errors carry `code: 'HTTP_FILE_IDENTITY'`. Unexpected HTTP status errors
+carry the numeric `status`, including `416` for an unsatisfiable range.
