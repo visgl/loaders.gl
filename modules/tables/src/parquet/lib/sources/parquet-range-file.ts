@@ -113,9 +113,23 @@ export class ParquetRangeFile implements ReadableFile {
     }
     // Do not add format-specific conditional headers: they can force a failing
     // CORS preflight. HttpFile validates visible response validators and preserves
-    // explicit caller headers. Hidden range metadata is handled only in Core.
+    // explicit caller headers.
     this.file = new HttpFile(url, {
-      fetch: options.fetch,
+      fetch: this.suppliedFooter
+        ? async (url, init) => {
+            const response = await options.fetch(url, init);
+            if (response.status === 206 && !response.headers.has('Content-Range')) {
+              const version = this.file.getIdentitySnapshot() ?? options.objectVersion;
+              if (version?.lastModified && !version.etag) {
+                await response.body?.cancel().catch(() => {});
+                throw new Error(
+                  'Cannot verify supplied Parquet footer: Last-Modified alone requires a visible Content-Range to check object length'
+                );
+              }
+            }
+            return response;
+          }
+        : options.fetch,
       byteLength: options.byteLength,
       etag: options.objectVersion?.etag,
       lastModified: options.objectVersion?.lastModified,

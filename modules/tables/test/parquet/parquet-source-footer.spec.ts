@@ -175,6 +175,40 @@ describe('ParquetSource supplied footer', () => {
     await source.close();
   });
 
+  test.each([
+    {exposeTotal: true, extraBytes: 0, outcome: 'read'},
+    {exposeTotal: true, extraBytes: 1, outcome: 'length changed'},
+    {exposeTotal: false, extraBytes: 1, outcome: 'Content-Range'}
+  ])('checks a Last-Modified-only footer against the object length ($outcome)', async ({
+    exposeTotal, extraBytes, outcome
+  }) => {
+    const lastModified = 'Thu, 03 Dec 2026 12:34:56 GMT';
+    const requests: RangeRequest[] = [];
+    const object = new Uint8Array(fixture.byteLength + extraBytes);
+    object.set(new Uint8Array(fixture));
+    const fetch = createRangeFetch({object: object.buffer, requests});
+    const source = await createRemoteSource(async (url, options) => {
+      const response = await fetch(url, options);
+      response.headers.delete('ETag');
+      response.headers.set('Last-Modified', lastModified);
+      if (!exposeTotal) response.headers.delete('Content-Range');
+      return response;
+    }, {footer, fileByteLength: fixture.byteLength, objectVersion: {lastModified}});
+    try {
+      await source.getMetadata();
+      expect(requests).toHaveLength(0);
+      const read = collect(source.read({rowGroups: [0], columns: ['x']}));
+      if (outcome === 'read') {
+        expect(getValues(await read, 'x')).toEqual([0, 1]);
+      } else {
+        await expect(read).rejects.toThrow(outcome);
+      }
+      expect(requests).toHaveLength(1);
+    } finally {
+      await source.close();
+    }
+  });
+
   test('rejects a response missing the supplied footer ETag', async () => {
     const fetch = createRangeFetch();
     const source = await createRemoteSource(async (url, options) => {

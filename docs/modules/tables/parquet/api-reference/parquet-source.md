@@ -146,7 +146,10 @@ const batches = source.read({rowGroups: [12, 13], columns: ['geometry']});
   probe at the start of the file to pin the object's length and validators. The footer and tail
   are never read.
 - **Identity.** `fileByteLength` and `objectVersion` (`etag` and/or `lastModified`) are checked
-  using Core’s identity checks. When an ETag is supplied, every data response must expose it to the reader. A mismatch fails the read
+  using Core’s identity checks. When an ETag is supplied, every data response must expose it to the
+  reader. When only Last-Modified is pinned, each range response must expose `Content-Range` so the
+  client can verify the object length even if a replacement has the same timestamp. Cross-origin
+  hosts can expose the header with `Access-Control-Expose-Headers: Content-Range`. A mismatch fails the read
   with `Parquet object does not match the supplied footer (stale footer?): …` instead of decoding
   with stale offsets. Nothing reads the real footer to compare.
 - **Blob input.** A footer may be supplied for a `Blob`; `fileByteLength`, when given, must equal
