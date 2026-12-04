@@ -149,6 +149,14 @@ export class GLTFSource {
     return buffer;
   }
 
+  /** Resolve encoded image bytes on demand. May run concurrently with resolveBuffer(). */
+  async resolveImage(index: number): Promise<GLTFExternalBuffer> {
+    this.assertOpen();
+    const image = this.json.images?.[index];
+    if (!image) throw new Error(`Invalid glTF image index ${index}`);
+    return await this.resolveResourceBytes(image);
+  }
+
   /** Resolve a glTF 2.1 file entry without loading unrelated resources. */
   async resolveFile(index: number): Promise<GLTFExternalFile> {
     this.assertOpen();
@@ -157,8 +165,26 @@ export class GLTFSource {
     const existing = this.gltf.files?.[index];
     if (existing) return existing;
     if (!definition.mimeType) throw new Error(`glTF file ${index} lacks mimeType`);
+    const bytes = await this.resolveResourceBytes(definition);
+    this.assertOpen();
+    const result: GLTFExternalFile = {
+      ...bytes,
+      mimeType: definition.mimeType,
+      name: definition.name,
+      ...(definition.uri ? {url: new URL(definition.uri, this.url).href} : {})
+    };
+    this.gltf.files ||= new Array(this.json.files?.length || 0).fill(null);
+    this.gltf.files[index] = result;
+    return result;
+  }
+
+  /** Resolve a URI or a byte range in its owning buffer, sharing in-flight URL requests. */
+  private async resolveResourceBytes(definition: {
+    uri?: string;
+    bufferView?: number;
+  }): Promise<GLTFExternalBuffer> {
     if ((definition.uri === undefined) === (definition.bufferView === undefined)) {
-      throw new Error(`glTF file ${index} must specify exactly one of uri or bufferView`);
+      throw new Error(`glTF resource must specify exactly one of uri or bufferView`);
     }
     let arrayBuffer: ArrayBuffer;
     let byteOffset = 0;
@@ -168,7 +194,7 @@ export class GLTFSource {
       byteLength = arrayBuffer.byteLength;
     } else {
       const view = this.json.bufferViews?.[definition.bufferView!];
-      if (!view) throw new Error(`Invalid glTF file bufferView ${definition.bufferView}`);
+      if (!view) throw new Error(`Invalid glTF resource bufferView ${definition.bufferView}`);
       const buffer = await this.resolveBuffer(view.buffer);
       arrayBuffer = buffer.arrayBuffer;
       const viewOffset = view.byteOffset ?? 0;
@@ -182,21 +208,11 @@ export class GLTFSource {
         viewOffset + byteLength > buffer.byteLength ||
         byteOffset + byteLength > arrayBuffer.byteLength
       ) {
-        throw new Error('glTF file bufferView exceeds buffer');
+        throw new Error('glTF resource bufferView exceeds buffer');
       }
     }
     this.assertOpen();
-    const result: GLTFExternalFile = {
-      arrayBuffer,
-      byteOffset,
-      byteLength,
-      mimeType: definition.mimeType,
-      name: definition.name,
-      ...(definition.uri ? {url: new URL(definition.uri, this.url).href} : {})
-    };
-    this.gltf.files ||= new Array(this.json.files?.length || 0).fill(null);
-    this.gltf.files[index] = result;
-    return result;
+    return {arrayBuffer, byteOffset, byteLength};
   }
 
   /** Release source-owned cached bytes and cancel outstanding fetches. */

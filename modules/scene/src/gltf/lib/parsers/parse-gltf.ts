@@ -214,14 +214,6 @@ async function loadStreamingImages(
   const earlyImages = new Map<number, Promise<void>>();
   const imagesByView = new Map<number, number[]>();
 
-  /** Records one decode, including observation of failures before final asset assembly. */
-  function startImage(index: number, bytes?: Uint8Array): void {
-    const image = gltf.json.images?.[index];
-    const task = loadImage(gltf, image, index, options, context, bytes);
-    earlyImages.set(index, task);
-    void task.catch(() => {});
-  }
-
   for await (const batch of parseGLBBufferViewsInBatches(
     input,
     0,
@@ -243,7 +235,7 @@ async function loadStreamingImages(
           indices.push(index);
           imagesByView.set(image.bufferView, indices);
         } else if (image?.uri) {
-          startImage(index);
+          startImage(earlyImages, gltf, index, options, context);
         }
       }
       continue;
@@ -254,13 +246,27 @@ async function loadStreamingImages(
     for (let row = 0; row < batch.numRows; row++) {
       const viewIndex = viewIndices.get(row)!;
       for (const imageIndex of imagesByView.get(viewIndex) || []) {
-        startImage(imageIndex, data.get(row)!);
+        startImage(earlyImages, gltf, imageIndex, options, context, data.get(row)!);
       }
       imagesByView.delete(viewIndex);
     }
   }
 
   return earlyImages;
+}
+
+/** Start one decode. Observe early failures until loadImages joins the original promises. */
+function startImage(
+  tasks: Map<number, Promise<void>>,
+  gltf: GLTFWithBuffers,
+  index: number,
+  options: GLTFLoaderOptions,
+  context: LoaderContext,
+  bytes?: Uint8Array
+): void {
+  const task = loadImage(gltf, gltf.json.images![index], index, options, context, bytes);
+  tasks.set(index, task);
+  void task.catch(() => {});
 }
 
 /** Parse glTF data while carrying recursion state through nested external assets. */
@@ -284,6 +290,15 @@ async function parseGLTFWithExternalAssets(
 
   if (!earlyImages) {
     await preprocessExtensions(gltf, options, context);
+    if (options.gltf?.loadImages) {
+      earlyImages = new Map();
+      for (const index of getReferencesImageIndices(gltf)) {
+        const image = gltf.json.images?.[index];
+        if (image?.uri && image.bufferView === undefined) {
+          startImage(earlyImages, gltf, index, options, context);
+        }
+      }
+    }
   }
 
   // Load linked buffers asynchronously and decodes base64 buffers in parallel
