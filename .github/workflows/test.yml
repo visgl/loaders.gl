@@ -66,9 +66,11 @@ jobs:
     name: Tests (Node ${{ matrix.node-version }} - ${{ matrix.scope }})
     needs: build
     runs-on: ubuntu-22.04
-    # Keep the image version aligned with the Playwright resolution in package.json.
-    # All coverage producers and the merge job share container workspace paths.
-    container: ${{ matrix.coverage && fromJSON('{"image":"mcr.microsoft.com/playwright:v1.59.1-jammy","options":"--ipc=host"}') || '' }}
+    # Keep the Playwright image version aligned with the resolution in package.json.
+    # Both coverage images share the container workspace layout with Required CI.
+    container: >-
+      ${{ matrix.playwright && fromJSON('{"image":"mcr.microsoft.com/playwright:v1.59.1-jammy","options":"--ipc=host"}')
+          || matrix.coverage && fromJSON('{"image":"node:24-bookworm"}') || '' }}
     timeout-minutes: 15
     strategy:
       # Let healthy jobs finish so failed-only reruns can reuse their results.
