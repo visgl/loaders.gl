@@ -3,8 +3,8 @@
 // Copyright (c) vis.gl contributors
 
 import {RequestScheduler} from '@loaders.gl/core/loader-utils';
-import {expect, test} from 'vitest';
-import {advanceTimersAndFlush, withFakeTimers} from '@loaders.gl/test-utils/vitest';
+import {expect, test, vi} from 'vitest';
+import {advanceTimersAndFlush, createDeferred, withFakeTimers} from '@loaders.gl/test-utils/vitest';
 
 type RequestToken = NonNullable<Awaited<ReturnType<RequestScheduler['scheduleRequest']>>>;
 
@@ -309,5 +309,51 @@ test('RequestScheduler#refills all freed slots after a debounce expires at capac
     expect(scheduler.activeRequestCount).toBe(2);
     (await thirdRequest)!.done();
     (await fourthRequest)!.done();
+  });
+});
+
+test('RequestScheduler removes an aborted task even when all slots are occupied', async () => {
+  await withFakeTimers(async () => {
+    const scheduler = new RequestScheduler({maxConcurrency: 1});
+    const grant = scheduler.scheduleRequest({});
+    await advanceTimersAndFlush();
+    const slot = await expectIssuedRequest(grant, 'acquires the only slot');
+    const controller = new AbortController();
+    const task = vi.fn(async () => undefined);
+    const queued = scheduler.scheduleTask(task, controller.signal);
+
+    controller.abort();
+    await expect(queued).rejects.toBe(controller.signal.reason);
+    expect(task).not.toHaveBeenCalled();
+    expect(scheduler.activeRequestCount).toBe(1);
+
+    slot.done();
+    await advanceTimersAndFlush();
+    expect(scheduler.activeRequestCount).toBe(0);
+  });
+});
+
+test('RequestScheduler holds a cancelled task slot until the active callback settles', async () => {
+  await withFakeTimers(async () => {
+    const scheduler = new RequestScheduler({maxConcurrency: 1});
+    const controller = new AbortController();
+    const response = createDeferred<void>();
+    const read = vi.fn(() => response.promise);
+    const active = scheduler.scheduleTask(read, controller.signal);
+    await advanceTimersAndFlush();
+    expect(read).toHaveBeenCalledWith(controller.signal);
+
+    const nextTask = vi.fn(async () => 'next');
+    const pending = scheduler.scheduleTask(nextTask);
+    controller.abort();
+    const cancellation = expect(active).rejects.toBe(controller.signal.reason);
+    await advanceTimersAndFlush();
+    expect(nextTask).not.toHaveBeenCalled();
+
+    response.resolve();
+    await cancellation;
+    await advanceTimersAndFlush();
+    await expect(pending).resolves.toBe('next');
+    expect(scheduler.activeRequestCount).toBe(0);
   });
 });
