@@ -80,3 +80,8 @@ test('Coveralls runs after Required CI and cannot block it', () => {
   expect(coveralls['continue-on-error']).toBe(true);
   expect(coveralls['timeout-minutes']).toBe(3);
 });
+
+test('test matrix jobs finish independently while their aggregate result stays required', () => {
+  expect(jobs.test.strategy['fail-fast']).toBe(false);
+  expect(gate.needs).toContain('test');
+});
