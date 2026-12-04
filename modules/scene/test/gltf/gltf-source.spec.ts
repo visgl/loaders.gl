@@ -66,7 +66,7 @@ test('a source and parser share a slot until the response body has finished', as
   try {
     const first = source.resolveBuffer(0);
     await vi.waitFor(() => expect(body).toBeDefined());
-    const queued = vi.spyOn(scheduler, 'scheduleRequest');
+    const queued = vi.spyOn(scheduler, 'scheduleTask');
     const second = load('https://example.com/second.gltf', GLTFLoader, {
       core: {fetch, requestScheduler: scheduler}
     });
