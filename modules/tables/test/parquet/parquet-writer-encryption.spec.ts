@@ -130,6 +130,8 @@ test('ParquetWriter emits a verifiable plaintext-footer signature', async () => 
 });
 
 test('ParquetWriter combines a signed plaintext footer with encrypted columns', async () => {
+  const keyRetriever = (keyMetadata?: Uint8Array) =>
+    keyMetadata && new TextDecoder().decode(keyMetadata) === 'writer-label-key-v2' ? COLUMN_KEY : KEY;
   const parquetBuffer = await encode(INPUT, ParquetWriter, {
     worker: false,
     parquet: {
@@ -138,10 +140,7 @@ test('ParquetWriter combines a signed plaintext footer with encrypted columns', 
         keyMetadata: KEY_METADATA,
         columnKeyMetadata: {label: COLUMN_KEY_METADATA},
         encryptColumns: {label: true},
-        keyRetriever: keyMetadata =>
-          keyMetadata && new TextDecoder().decode(keyMetadata) === 'writer-label-key-v2'
-            ? COLUMN_KEY
-            : KEY
+        keyRetriever
       },
       footerSignature: {
         fileUnique: FILE_UNIQUE,
@@ -158,15 +157,30 @@ test('ParquetWriter combines a signed plaintext footer with encrypted columns', 
     core: {worker: false},
     parquet: {
       shape: 'object-row-table',
-      keyRetriever: keyMetadata => {
-        const metadata = keyMetadata && new TextDecoder().decode(keyMetadata);
-        return metadata === new TextDecoder().decode(COLUMN_KEY_METADATA) ? COLUMN_KEY : KEY;
-      }
+      keyRetriever
     }
   });
 
   expect(output).toMatchObject({shape: 'object-row-table', data: INPUT.data});
   expect(new TextDecoder().decode(new Uint8Array(parquetBuffer).slice(0, 4))).toBe('PAR1');
+  const size = new DataView(parquetBuffer).getUint32(parquetBuffer.byteLength - 8, true);
+  const footer = new Uint8Array(parquetBuffer, parquetBuffer.byteLength - size - 8, size);
+  for (const verifyFooterSignature of [true, false]) {
+    const source = createDataSourceSync(new Blob([parquetBuffer]), ParquetLoaderWithParser, {
+      core: {worker: false},
+      parquet: {footer, keyRetriever, verifyFooterSignature}
+    }) as ParquetSource;
+    if (verifyFooterSignature) {
+      const labels = [];
+      for await (const batch of source.read({columns: ['label']})) {
+        labels.push(...batch.getChild('label')!.toArray());
+      }
+      expect(labels).toEqual(['one', 'two', 'three']);
+    } else {
+      await expect(source.getMetadata()).rejects.toThrow(/original signed footer/);
+    }
+    await source.close();
+  }
 });
 
 test('ParquetWriter rejects unknown column encryption metadata', async () => {
