@@ -36,7 +36,7 @@ test('RequestScheduler#constructor', () => {
 });
 test('RequestScheduler#scheduleRequest', async () => {
   await withFakeTimers(async () => {
-    const requestScheduler = new RequestScheduler({maxRequests: 1});
+    const requestScheduler = new RequestScheduler({maxConcurrency: 1});
     expect(requestScheduler).toBeTruthy();
 
     const firstRequestToken = await flushAndExpectIssuedRequest(
@@ -79,8 +79,8 @@ test('RequestScheduler#scheduleRequest', async () => {
 });
 test('RequestScheduler#debounce', async () => {
   await withFakeTimers(async () => {
-    const scheduler = new RequestScheduler({debounceTime: 0, maxRequests: 1});
-    const schedulerDebounced = new RequestScheduler({debounceTime: 10, maxRequests: 1});
+    const scheduler = new RequestScheduler({debounceTimeMs: 0, maxConcurrency: 1});
+    const schedulerDebounced = new RequestScheduler({debounceTimeMs: 10, maxConcurrency: 1});
     const request1 = scheduler.scheduleRequest({id: 1});
     const request2 = schedulerDebounced.scheduleRequest({id: 2});
     const request3 = schedulerDebounced.scheduleRequest({id: 3});
@@ -114,7 +114,7 @@ test('RequestScheduler#debounce', async () => {
 });
 test('RequestScheduler#debounce - completed requests do not restart the debounce', async () => {
   await withFakeTimers(async () => {
-    const scheduler = new RequestScheduler({debounceTime: 10, maxRequests: 1});
+    const scheduler = new RequestScheduler({debounceTimeMs: 10, maxConcurrency: 1});
     const request1 = scheduler.scheduleRequest({id: 1});
     const request2 = scheduler.scheduleRequest({id: 2});
 
@@ -129,9 +129,9 @@ test('RequestScheduler#debounce - completed requests do not restart the debounce
     token2.done();
   });
 });
-test('RequestScheduler#setProps - update maxRequests', async () => {
+test('RequestScheduler#setProps - update maxConcurrency', async () => {
   await withFakeTimers(async () => {
-    const scheduler = new RequestScheduler({maxRequests: 2});
+    const scheduler = new RequestScheduler({maxConcurrency: 2});
     const request1 = scheduler.scheduleRequest({id: 1});
     const request2 = scheduler.scheduleRequest({id: 2});
     const request3 = scheduler.scheduleRequest({id: 3});
@@ -139,7 +139,7 @@ test('RequestScheduler#setProps - update maxRequests', async () => {
     await flushScheduler();
 
     expect(scheduler.activeRequestCount, 'issues 2 requests initially').toBe(2);
-    scheduler.setProps({maxRequests: 3});
+    scheduler.setProps({maxConcurrency: 3});
 
     const [token1, token2] = await Promise.all([
       expectIssuedRequest(request1, 'issues first request'),
@@ -149,30 +149,34 @@ test('RequestScheduler#setProps - update maxRequests', async () => {
     token2.done();
 
     await flushScheduler();
-    expect(scheduler.activeRequestCount, 'issues 3rd request after maxRequests increased').toBe(1);
+    expect(scheduler.activeRequestCount, 'issues 3rd request after maxConcurrency increased').toBe(
+      1
+    );
     const token3 = await expectIssuedRequest(
       request3,
-      'issues 3rd request after maxRequests increased'
+      'issues 3rd request after maxConcurrency increased'
     );
     token3.done();
   });
 });
-test('RequestScheduler#setProps - update debounceTime', async () => {
+test('RequestScheduler#setProps - update debounceTimeMs', async () => {
   await withFakeTimers(async () => {
-    const scheduler = new RequestScheduler({debounceTime: 0, maxRequests: 1});
+    const scheduler = new RequestScheduler({debounceTimeMs: 0, maxConcurrency: 1});
     const request1 = scheduler.scheduleRequest({id: 1});
 
     await flushScheduler();
 
-    expect(scheduler.activeRequestCount, 'issues request immediately with debounceTime: 0').toBe(1);
+    expect(scheduler.activeRequestCount, 'issues request immediately with debounceTimeMs: 0').toBe(
+      1
+    );
     const token1 = await expectIssuedRequest(request1, 'issues immediate request');
     token1.done();
 
-    scheduler.setProps({debounceTime: 10});
+    scheduler.setProps({debounceTimeMs: 10});
     const request2 = scheduler.scheduleRequest({id: 2});
 
     await flushScheduler();
-    expect(scheduler.activeRequestCount, 'delays request with debounceTime: 10').toBe(0);
+    expect(scheduler.activeRequestCount, 'delays request with debounceTimeMs: 10').toBe(0);
 
     await flushScheduler(10);
     expect(scheduler.activeRequestCount, 'issues request after debounce delay').toBe(1);
@@ -182,7 +186,7 @@ test('RequestScheduler#setProps - update debounceTime', async () => {
 });
 test('RequestScheduler#setProps - update throttleRequests', async () => {
   await withFakeTimers(async () => {
-    const scheduler = new RequestScheduler({throttleRequests: true, maxRequests: 1});
+    const scheduler = new RequestScheduler({throttleRequests: true, maxConcurrency: 1});
     const request1 = scheduler.scheduleRequest({id: 1});
     const request2 = scheduler.scheduleRequest({id: 2});
 
@@ -209,14 +213,14 @@ test('RequestScheduler#setProps - update throttleRequests', async () => {
 });
 test('RequestScheduler#setProps - preserves active requests', async () => {
   await withFakeTimers(async () => {
-    const scheduler = new RequestScheduler({maxRequests: 2});
+    const scheduler = new RequestScheduler({maxConcurrency: 2});
     const request1 = scheduler.scheduleRequest({id: 1});
     const request2 = scheduler.scheduleRequest({id: 2});
 
     await flushScheduler();
 
     expect(scheduler.activeRequestCount, 'issues 2 requests').toBe(2);
-    scheduler.setProps({maxRequests: 1});
+    scheduler.setProps({maxConcurrency: 1});
     expect(scheduler.activeRequestCount, 'preserves active requests after setProps').toBe(2);
 
     const [token1, token2] = await Promise.all([
@@ -231,7 +235,7 @@ test('RequestScheduler#setProps - preserves active requests', async () => {
     const request4 = scheduler.scheduleRequest({id: 4});
 
     await flushScheduler();
-    expect(scheduler.activeRequestCount, 'new requests respect updated maxRequests').toBe(1);
+    expect(scheduler.activeRequestCount, 'new requests respect updated maxConcurrency').toBe(1);
     const token3 = await expectIssuedRequest(request3, 'issues first queued request');
     token3.done();
 
@@ -244,7 +248,7 @@ test('RequestScheduler#setProps - preserves active requests', async () => {
 
 test('RequestScheduler#new arrivals restart the quiet period', async () => {
   await withFakeTimers(async () => {
-    const scheduler = new RequestScheduler({debounceTime: 10, maxRequests: 2});
+    const scheduler = new RequestScheduler({debounceTimeMs: 10, maxConcurrency: 2});
     const firstRequest = scheduler.scheduleRequest('first');
     await advanceTimersAndFlush(5);
     const secondRequest = scheduler.scheduleRequest('second');
@@ -259,7 +263,7 @@ test('RequestScheduler#new arrivals restart the quiet period', async () => {
 
 test('RequestScheduler#completion preserves the pending quiet-period deadline', async () => {
   await withFakeTimers(async () => {
-    const scheduler = new RequestScheduler({debounceTime: 10, maxRequests: 1});
+    const scheduler = new RequestScheduler({debounceTimeMs: 10, maxConcurrency: 1});
     const firstRequest = scheduler.scheduleRequest('first');
     await advanceTimersAndFlush(10);
     const firstToken = await expectIssuedRequest(firstRequest, 'issues first request');
@@ -276,7 +280,7 @@ test('RequestScheduler#completion preserves the pending quiet-period deadline', 
 
 test('RequestScheduler#new arrivals replace a pending next-tick refill', async () => {
   await withFakeTimers(async () => {
-    const scheduler = new RequestScheduler({debounceTime: 10, maxRequests: 2});
+    const scheduler = new RequestScheduler({debounceTimeMs: 10, maxConcurrency: 2});
     const firstRequest = scheduler.scheduleRequest('first');
     await advanceTimersAndFlush(10);
     (await firstRequest)!.done();
@@ -291,7 +295,7 @@ test('RequestScheduler#new arrivals replace a pending next-tick refill', async (
 
 test('RequestScheduler#refills all freed slots after a debounce expires at capacity', async () => {
   await withFakeTimers(async () => {
-    const scheduler = new RequestScheduler({debounceTime: 10, maxRequests: 2});
+    const scheduler = new RequestScheduler({debounceTimeMs: 10, maxConcurrency: 2});
     const firstRequest = scheduler.scheduleRequest('first');
     const secondRequest = scheduler.scheduleRequest('second');
     await advanceTimersAndFlush(10);

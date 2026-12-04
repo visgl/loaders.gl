@@ -452,7 +452,7 @@ export class Tileset3D {
     this._traverser = this._initializeTraverser();
     this._requestScheduler = new RequestScheduler({
       throttleRequests: this.options.throttleRequests,
-      maxRequests: this.options.maxRequests
+      maxConcurrency: this.options.maxRequests
     });
 
     this.memoryAdjustedScreenSpaceError = this.options.maximumScreenSpaceError;

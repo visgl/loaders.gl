@@ -136,6 +136,23 @@ test('HttpFile#open recognizes an empty 416 identity probe', async () => {
   });
 });
 
+test('HttpFile preserves exact and suffix read semantics on an initially empty object', async () => {
+  const requestedRanges: string[] = [];
+  const fetch: HttpFileFetch = async (_url, options) => {
+    requestedRanges.push(new Headers(options?.headers).get('Range')!);
+    return new Response(null, {status: 416, headers: {'Content-Range': 'bytes */0'}});
+  };
+
+  const exactFile = new HttpFile(URL, {fetch});
+  await expect(exactFile.read(0, 1)).rejects.toThrow(/extends beyond the end/);
+  await expect(exactFile.stat()).resolves.toMatchObject({size: 0});
+
+  const suffixFile = new HttpFile(URL, {fetch});
+  await expect(suffixFile.readSuffix(4)).resolves.toEqual(new ArrayBuffer(0));
+  await expect(suffixFile.stat()).resolves.toMatchObject({size: 0});
+  expect(requestedRanges).toEqual(['bytes=0-0', 'bytes=-4']);
+});
+
 test('HttpFile#open pins identity and reports frozen transport telemetry', async () => {
   const requests: RequestInit[] = [];
   const fetch: HttpFileFetch = async (_url, options) => {
@@ -404,6 +421,44 @@ test('HttpFile#read aborts an in-flight request and remains observable', async (
   });
 });
 
+test('HttpFile cancels the first range body and lets another reader discover identity', async () => {
+  const requests: string[] = [];
+  const controller = new AbortController();
+  const bodyStarted = Promise.withResolvers<void>();
+  const file = new HttpFile(URL, {
+    fetch: async (_url, options) => {
+      const range = new Headers(options?.headers).get('Range')!;
+      requests.push(range);
+      if (range !== 'bytes=4-19') {
+        return createRangeResponse(options);
+      }
+
+      const response = new Response(null, {
+        status: 206,
+        headers: {'Content-Range': 'bytes 4-19/32'}
+      });
+      vi.spyOn(response, 'arrayBuffer').mockImplementation(() => {
+        const body = Promise.withResolvers<ArrayBuffer>();
+        const signal = options?.signal;
+        signal?.addEventListener('abort', () => body.reject(signal.reason), {once: true});
+        bodyStarted.resolve();
+        return body.promise;
+      });
+      return response;
+    }
+  });
+
+  const firstRead = file.read(4, 16, controller.signal);
+  await bodyStarted.promise;
+  const secondRead = file.read(20, 4);
+  const cancelled = expect(firstRead).rejects.toMatchObject({name: 'AbortError'});
+  controller.abort();
+  await cancelled;
+  expect(new Uint8Array(await secondRead)).toEqual(DATA.slice(20, 24));
+  expect(requests).toEqual(['bytes=4-19', 'bytes=0-0', 'bytes=20-23']);
+  expect(file.getTelemetry()).toMatchObject({abortCount: 1, downloadedBytes: 5});
+});
+
 test('HttpFile#read honors the persistent fetch-options signal after opening', async () => {
   let markStarted: () => void = () => {};
   const started = new Promise<void>(resolve => {
@@ -487,7 +542,7 @@ test('HttpFile#concurrent callers cancel identity waits independently', async ()
 });
 
 test('ScheduledReadableFile#shared scheduler isolates request contexts', async () => {
-  const scheduler = new RangeRequestScheduler({batchDelayMs: 0, rangeExpansionBytes: 32});
+  const scheduler = new RangeRequestScheduler({coalesceDelayMs: 0, coalesceMaxGapBytes: 32});
   const authorizations: (string | null)[] = [];
   const fetch: HttpFileFetch = async (_url, options) => {
     authorizations.push(new Headers(options?.headers).get('Authorization'));
@@ -723,5 +778,42 @@ test('ScheduledReadableFile rejects an out-of-bounds lazy read without failing a
     ).toEqual(['bytes=0-0', 'bytes=28-31']);
   } finally {
     await scheduled.close();
+  }
+});
+
+test('HttpFile reads a clamped suffix and pins the identity before subsequent reads', async () => {
+  const requests: (string | null)[] = [];
+  const file = new HttpFile(URL, {
+    fetch: async (_url, options) => {
+      const range = new Headers(options?.headers).get('Range');
+      requests.push(range);
+      if (range === 'bytes=-64') {
+        return new Response(DATA, {
+          status: 206,
+          headers: {'Content-Range': 'bytes 0-31/32', ETag: '"version-1"'}
+        });
+      }
+      return createRangeResponse(options, {etag: '"version-1"'});
+    }
+  });
+  try {
+    expect(new Uint8Array(await file.readSuffix(64))).toEqual(DATA);
+    expect(file.getIdentitySnapshot()?.etag).toBe('"version-1"');
+    expect(new Uint8Array(await file.readSuffix(4))).toEqual(DATA.slice(-4));
+    expect(requests).toEqual(['bytes=-64', 'bytes=28-31']);
+  } finally {
+    await file.close();
+  }
+});
+
+test('HttpFile rejects a suffix response without visible Content-Range', async () => {
+  const file = new HttpFile(URL, {
+    fetch: async () => new Response(DATA, {status: 206})
+  });
+  try {
+    await expect(file.readSuffix(4)).rejects.toThrow(/Content-Range/);
+    expect(file.getIdentitySnapshot()).toBeNull();
+  } finally {
+    await file.close();
   }
 });

@@ -3,6 +3,7 @@
 // Copyright (c) vis.gl contributors
 
 import {expect, test} from 'vitest';
+import {RangeRequestScheduler} from '@loaders.gl/core/loader-utils';
 import {RangeRequestSource} from '../../src/pmtiles/lib/range-request-source';
 
 const BYTES = Uint8Array.from({length: 64}, (_, index) => index);
@@ -11,8 +12,7 @@ const URL = 'https://example.com/archive.pmtiles';
 test('RangeRequestSource coalesces sibling reads from one source', async () => {
   const requestedRanges: string[] = [];
   const source = new RangeRequestSource(URL, {
-    batchDelayMs: 0,
-    rangeExpansionBytes: 8,
+    scheduler: {coalesceMaxGapBytes: 8},
     fetch: async (_url, options) => {
       const range = new Headers(options?.headers).get('Range');
       requestedRanges.push(range || '');
@@ -27,15 +27,16 @@ test('RangeRequestSource coalesces sibling reads from one source', async () => {
   expect(Array.from(new Uint8Array(second.data))).toEqual([16, 17, 18, 19]);
 });
 
-test('RangeRequestSource keeps distinct source contexts isolated', async () => {
+test('RangeRequestSource shares the scheduler without merging distinct source contexts', async () => {
   const firstRanges: string[] = [];
   const secondRanges: string[] = [];
+  const scheduler = new RangeRequestScheduler({maxTotalBytes: 4});
   const firstSource = new RangeRequestSource(URL, {
-    batchDelayMs: 0,
+    scheduler,
     fetch: makeFetch(firstRanges)
   });
   const secondSource = new RangeRequestSource(URL, {
-    batchDelayMs: 0,
+    scheduler,
     fetch: makeFetch(secondRanges)
   });
 
@@ -48,6 +49,9 @@ test('RangeRequestSource keeps distinct source contexts isolated', async () => {
   expect(secondRanges).toEqual(['bytes=6-7']);
   expect(Array.from(new Uint8Array(first.data))).toEqual([2, 3]);
   expect(Array.from(new Uint8Array(second.data))).toEqual([6, 7]);
+  await expect(secondSource.getBytes(8, 2)).rejects.toThrow(/total byte limit exceeded/);
+  expect(secondRanges).toEqual(['bytes=6-7']);
+  scheduler.finalize();
 });
 
 test('RangeRequestSource exposes its archive URL as the source key', () => {

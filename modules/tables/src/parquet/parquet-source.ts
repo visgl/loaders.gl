@@ -257,11 +257,6 @@ const PARQUET_SOURCE_DEFAULT_OPTIONS = {
     verifyFooterSignature: true,
     onTelemetry: undefined!,
     workerUrl: undefined!
-  },
-  rangeRequests: {
-    batchDelayMs: 0,
-    maxGapBytes: 0,
-    rangeExpansionBytes: 0
   }
 };
 
@@ -1459,6 +1454,7 @@ export class ParquetSource
       fetch: this.fetch,
       headers: this.options.parquet?.headers,
       rangeRequests: this.options.rangeRequests,
+      footerPrefetchBytes: this.options.parquet?.footerPrefetchBytes,
       onTelemetry: event =>
         this.recordTelemetry(
           event.type,
