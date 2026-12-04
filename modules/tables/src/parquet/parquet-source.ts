@@ -1418,9 +1418,14 @@ export class ParquetSource
 
   /** Opens the readable file and decodes its footer and schema once. */
   private async initialize(signal?: AbortSignal): Promise<ParquetSourceInitialization> {
-    const file = await this.openFile(signal);
+    const footer = getSuppliedFooter(this.options.parquet?.footer);
+    const file = await this.openFile(signal, Boolean(footer));
     try {
+      if (footer) {
+        validateSuppliedFileByteLength(file, this.options.parquet?.fileByteLength);
+      }
       const reader = new ParquetReader(file, {
+        footer,
         preserveBinary: this.options.parquet?.preserveBinary,
         int96AsTimestamp: this.options.parquet?.int96AsTimestamp,
         verifyPageChecksums: this.options.parquet?.verifyPageChecksums,
@@ -1429,7 +1434,9 @@ export class ParquetSource
         aadPrefix: this.options.parquet?.aadPrefix,
         signal
       });
-      const fileMetadata = await reader.getFileMetadata();
+      const fileMetadata = footer
+        ? await getSuppliedFileMetadata(reader)
+        : await reader.getFileMetadata();
       const parquetSchema = await reader.getSchema();
       const schema = deepFreeze(await getSchemaFromParquetReader(reader));
       const metadata = createParquetSourceMetadata(
@@ -1449,8 +1456,11 @@ export class ParquetSource
     }
   }
 
-  /** Opens a Blob file or probes a remote object with one bounded range request. */
-  private async openFile(signal?: AbortSignal): Promise<ReadableFile> {
+  /**
+   * Opens a Blob file or probes a remote object with one bounded range request. With a supplied
+   * footer, a known file length and object version, a remote object is opened without any request.
+   */
+  private async openFile(signal?: AbortSignal, suppliedFooter = false): Promise<ReadableFile> {
     if (typeof this.data !== 'string') {
       this.readableFile = new BlobFile(this.data);
       return this.readableFile;
@@ -1458,6 +1468,9 @@ export class ParquetSource
     const file = new ParquetRangeFile(this.url, {
       fetch: this.fetch,
       headers: this.options.parquet?.headers,
+      byteLength: this.options.parquet?.fileByteLength,
+      objectVersion: this.options.parquet?.objectVersion,
+      suppliedFooter,
       rangeRequests: this.options.rangeRequests,
       onTelemetry: event =>
         this.recordTelemetry(
@@ -1520,6 +1533,39 @@ function getParquetColumnRoles(columnNames: readonly string[]): Record<string, S
     }
   }
   return roles;
+}
+
+/** Wraps a caller-supplied footer in a byte view, or returns undefined when absent. */
+function getSuppliedFooter(footer: ArrayBuffer | Uint8Array | undefined): Uint8Array | undefined {
+  if (footer === undefined) {
+    return undefined;
+  }
+  if (ArrayBuffer.isView(footer)) {
+    return new Uint8Array(footer.buffer, footer.byteOffset, footer.byteLength);
+  }
+  if (Object.prototype.toString.call(footer) === '[object ArrayBuffer]') {
+    return new Uint8Array(footer);
+  }
+  throw new Error('Parquet footer must be an ArrayBuffer or Uint8Array');
+}
+
+/** Decodes a supplied footer, reporting malformed bytes as a footer error. */
+async function getSuppliedFileMetadata(reader: ParquetReader): Promise<FileMetaData> {
+  try {
+    return await reader.getFileMetadata();
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    throw new Error(`Invalid supplied Parquet footer: ${message}`, {cause: error});
+  }
+}
+
+/** Rejects a Blob whose size disagrees with the supplied file length. */
+function validateSuppliedFileByteLength(file: ReadableFile, fileByteLength?: number): void {
+  if (fileByteLength !== undefined && file.size !== fileByteLength) {
+    throw new Error(
+      `Parquet object does not match the supplied footer (stale footer?): length ${file.size} differs from fileByteLength ${fileByteLength}`
+    );
+  }
 }
 
 /** Normalizes a decoded Parquet footer into source metadata. */
