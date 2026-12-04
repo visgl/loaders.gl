@@ -1134,3 +1134,31 @@ test('one range scheduler shares one slot between a merged transfer and an ordin
     expect(scheduler.activeRequestCount).toBe(0);
   });
 });
+
+test('RangeRequestScheduler finalizes ordinary tasks without releasing an active slot early', async () => {
+  await withFakeTimers(async () => {
+    const scheduler = new RangeRequestScheduler({maxConcurrency: 1});
+    const response = createDeferred<void>();
+    const activeTask = vi.fn((_signal?: AbortSignal) => response.promise);
+    const active = scheduler.scheduleTask(activeTask);
+    await advanceTimersAndFlush();
+    const signal = activeTask.mock.calls[0][0];
+    expect(signal?.aborted).toBe(false);
+
+    const queuedTask = vi.fn(async () => 'done');
+    const queued = scheduler.scheduleTask(queuedTask);
+    scheduler.finalize();
+    const activeRejected = expect(active).rejects.toMatchObject({name: 'AbortError'});
+    await expect(queued).rejects.toMatchObject({name: 'AbortError'});
+    await expect(scheduler.scheduleTask(queuedTask)).rejects.toThrow(
+      'Range scheduler is finalized'
+    );
+    expect(queuedTask).not.toHaveBeenCalled();
+    expect(signal?.aborted).toBe(true);
+    expect(scheduler.activeRequestCount).toBe(1);
+
+    response.resolve();
+    await activeRejected;
+    expect(scheduler.activeRequestCount).toBe(0);
+  });
+});

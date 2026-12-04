@@ -224,6 +224,8 @@ export class RangeRequestScheduler extends Scheduler {
   private logicalRequests = new Set<PendingRequest>();
   /** Controllers for transports owned by this scheduler. */
   private transportControllers = new Set<AbortController>();
+  /** Cancels ordinary tasks owned by this instance when it is finalized. */
+  private readonly taskLifetime = new AbortController();
   /** Disposal prevents further enqueueing. */
   private finalized = false;
   /** Pending batch window, independent of in-flight transport requests. */
@@ -264,6 +266,18 @@ export class RangeRequestScheduler extends Scheduler {
     this.stats = props.stats || createRangeStats('range-request-scheduler');
     this.onEvent = props.onEvent;
     initializeStats(this.stats);
+  }
+
+  /** Runs an ordinary task through the shared slots for this range scheduler. */
+  override scheduleTask<ResultT>(
+    task: (signal?: AbortSignal) => Promise<ResultT>,
+    signal?: AbortSignal
+  ): Promise<ResultT> {
+    if (this.finalized) return Promise.reject(new Error('Range scheduler is finalized'));
+    const taskSignal = signal
+      ? AbortSignal.any([signal, this.taskLifetime.signal])
+      : this.taskLifetime.signal;
+    return super.scheduleTask(task, taskSignal);
   }
 
   /**
@@ -388,6 +402,7 @@ export class RangeRequestScheduler extends Scheduler {
         request.signal?.removeEventListener('abort', request.abortListener);
     }
     for (const controller of this.transportControllers) controller.abort();
+    this.taskLifetime.abort();
     this.transportQueue = [];
     this.pendingRequests = [];
     this.logicalRequests.clear();

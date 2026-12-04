@@ -226,6 +226,7 @@ past the limit. Canceling a queued subscriber releases its queue entry. A shared
 transport is aborted only when its final active subscriber cancels. A transport
 that ignores AbortSignal retains its physical concurrency slot until it settles.
 
-`finalize()` cancels owned work, releases queued groups, and rejects subsequent
-requests. A source using an injected scheduler must preserve that borrowed scheduler.
+`finalize()` cancels range reads and ordinary tasks owned by the instance. It rejects new work
+of either kind. Active transfers retain their slots until their callbacks settle. A source using
+an injected scheduler must preserve that borrowed scheduler.
 Abort reasons are preserved when the runtime supports `AbortSignal.reason`.
