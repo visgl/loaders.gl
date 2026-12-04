@@ -85,9 +85,11 @@ function prepareGLTFLoad(
 ): {options: GLTFLoaderOptions; context: GLTFRequestContext} {
   const mergedOptions: GLTFLoaderOptions = {...GLTFLoaderWithParser.options, ...options};
   mergedOptions.gltf = {...GLTFLoaderWithParser.options.gltf, ...mergedOptions.gltf};
-  const requestScheduler = mergedOptions.gltf.requestScheduler;
+  const requestScheduler = mergedOptions.core?.requestScheduler;
   if (requestScheduler) {
-    delete mergedOptions.gltf.requestScheduler;
+    // Keep the live scheduler on the parser context instead of forwarding it to child options.
+    mergedOptions.core = {...mergedOptions.core};
+    delete mergedOptions.core.requestScheduler;
     context = {...context, requestScheduler};
   }
   const fetchOptions = options.core?.fetch;

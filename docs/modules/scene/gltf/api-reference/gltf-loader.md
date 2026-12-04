@@ -303,7 +303,7 @@ the asset's provenance. Inject an SPZ loader in the normal loader list to decode
 ### Sharing a request scheduler
 
 Pass a caller-owned `RequestScheduler` to limit simultaneous external transfers across models.
-`gltf.requestScheduler` covers the parser's linked resources. The initial document request made
+`core.requestScheduler` covers the glTF parser's linked resources. The initial document request made
 by `load()` uses the application's normal fetch configuration.
 
 ```ts
@@ -314,7 +314,7 @@ import {GLTFSource} from '@loaders.gl/scene/gltf/bundled';
 
 const requestScheduler = new RequestScheduler({maxRequests: 6});
 const [model, source] = await Promise.all([
-  load(modelUrl, GLTFLoader, {gltf: {requestScheduler}}),
+  load(modelUrl, GLTFLoader, {core: {requestScheduler}}),
   GLTFSource.open(otherModelUrl, {requestScheduler})
 ]);
 ```

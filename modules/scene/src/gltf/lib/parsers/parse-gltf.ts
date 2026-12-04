@@ -8,7 +8,6 @@ import {
   scheduleGLTFRequest,
   type GLTFRequestContext as LoaderContext
 } from '../gltf-utils/schedule-gltf-request';
-import type {RequestScheduler} from '@loaders.gl/core/loader-utils';
 import type {GLTFLoaderOptions} from '../../gltf-loader-types';
 import type {GLTF} from '../types/gltf-json-schema';
 import type {GLTFExternalFile, GLTFWithBuffers} from '../types/gltf-types';
@@ -33,8 +32,6 @@ import {normalizeGLTFV1WithDeferredBuffers} from '../api/normalize-gltf-v1';
 
 /**  */
 export type ParseGLTFOptions = ParseGLBOptions & {
-  /** Shared scheduler for linked network resources fetched by the parser. */
-  requestScheduler?: RequestScheduler;
   /** Best-effort glTF 1 conversion; strict rejects reported unsupported features. @default true */
   normalize?: boolean | 'best-effort' | 'strict';
   loadImages?: boolean;
