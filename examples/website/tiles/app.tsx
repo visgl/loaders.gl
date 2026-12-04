@@ -116,7 +116,7 @@ export default function App(props: AppProps = {}) {
             tilejson: {maxValues: 10},
             pmtiles: {shape: 'arrow'},
             rangeRequests: {
-              batchDelayMs: 50,
+              coalesceDelayMs: 50,
               stats: rangeStatsObjectRef.current,
               onEvent: onTileRangeRequest
             },

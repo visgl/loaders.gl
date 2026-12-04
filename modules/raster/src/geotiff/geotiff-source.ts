@@ -839,7 +839,7 @@ export class GeoTIFFRasterSource
 
     if (!this._rangeScheduler) {
       this._rangeScheduler = new RangeRequestScheduler({
-        batchDelayMs: 0,
+        coalesceDelayMs: 0,
         ...this.options.geotiff?.rangeSchedulerProps,
         ...schedulerProps
       });

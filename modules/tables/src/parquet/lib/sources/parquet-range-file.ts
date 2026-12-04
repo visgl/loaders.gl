@@ -111,7 +111,7 @@ export class ParquetRangeFile implements ReadableFile {
       scheduler,
       schedulerProps: {
         ...schedulerProps,
-        rangeExpansionBytes: schedulerProps.rangeExpansionBytes ?? schedulerProps.maxGapBytes ?? 0
+        coalesceMaxGapBytes: schedulerProps.coalesceMaxGapBytes ?? 0
       }
     });
     this.reportedTelemetry = this.file.getTelemetry();

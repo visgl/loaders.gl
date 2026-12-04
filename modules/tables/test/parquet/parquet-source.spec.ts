@@ -834,7 +834,7 @@ test('ParquetRangeFile#open keeps the opening reads exact with the FSQ range opt
   const requests: RangeRequestRecord[] = [];
   const file = new ParquetRangeFile(REMOTE_URL, {
     fetch: createRangeFetch(fixture, {requests}),
-    rangeRequests: {batchDelayMs: 0, rangeExpansionBytes: 1_048_576}
+    rangeRequests: {coalesceDelayMs: 0, coalesceMaxGapBytes: 1_048_576}
   });
 
   try {

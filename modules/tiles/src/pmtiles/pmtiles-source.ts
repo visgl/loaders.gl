@@ -89,7 +89,7 @@ export class PMTilesTileSource
       typeof data === 'string'
         ? new RangeRequestSource(resolvePath(data), {
             ...rangeRequestOptions,
-            batchDelayMs: 0,
+            coalesceDelayMs: 0,
             fetch: this.fetch
           })
         : new BlobSource(data, 'pmtiles');
@@ -275,8 +275,8 @@ export class PMTilesTileSource
       return;
     }
 
-    const batchDelayMs = this.options.rangeRequests?.batchDelayMs ?? 50;
-    this.tileBatchTimer = setTimeout(() => this.flushTileBatch(), batchDelayMs);
+    const coalesceDelayMs = this.options.rangeRequests?.coalesceDelayMs ?? 50;
+    this.tileBatchTimer = setTimeout(() => this.flushTileBatch(), coalesceDelayMs);
   }
 
   private flushTileBatch(): void {

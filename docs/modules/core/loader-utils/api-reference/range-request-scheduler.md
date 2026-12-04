@@ -56,9 +56,9 @@ import {RangeRequestScheduler, createRangeStats, getRangeStats} from '@loaders.g
 const stats = createRangeStats('pmtiles-range-transport');
 
 const scheduler = new RangeRequestScheduler({
-  batchDelayMs: 50,
-  rangeExpansionBytes: 65536,
-  maxMergedBytes: 8388608,
+  coalesceDelayMs: 0,
+  coalesceMaxGapBytes: 65536,
+  coalesceMaxBytes: 8388608,
   stats
 });
 
@@ -86,10 +86,9 @@ Creates a scheduler for one group of byte-range-addressable resources.
 
 | Prop | Type | Default | Description |
 | ---- | ---- | ------- | ----------- |
-| `batchDelayMs` | `number` | `50` | Fixed wait from the first queued range before flushing the batch. |
-| `rangeExpansionBytes` | `number` | `65536` | Maximum gap to over-fetch between adjacent requests. |
-| `maxGapBytes` | `number` | `65536` | Compatibility alias for `rangeExpansionBytes`. |
-| `maxMergedBytes` | `number` | `8388608` | Maximum total byte length of one merged request. |
+| `coalesceDelayMs` | `number` | `0` | Fixed wait from the first queued range before flushing the batch. |
+| `coalesceMaxGapBytes` | `number` | `65536` | Maximum gap to over-fetch between adjacent requests. |
+| `coalesceMaxBytes` | `number` | `8388608` | Maximum total byte length of one merged request. |
 | `maxTotalBytes` | `number` | `Number.MAX_SAFE_INTEGER` | Lifetime budget for started merged transport spans, including coalesced gaps. |
 | `stats` | `Stats` | created per scheduler | Optional probe.gl `Stats` object that receives the range counters. |
 | `onEvent` | `function` | none | Optional diagnostics callback for queued, batched, completed, failed, and aborted range requests. |

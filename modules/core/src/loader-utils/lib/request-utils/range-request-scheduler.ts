@@ -37,13 +37,11 @@ export type RangeStats = {
 /** Options for the byte-range request scheduler. */
 export type RangeRequestSchedulerProps = {
   /** Fixed window from the first queued range; later arrivals and completions do not extend it. */
-  batchDelayMs?: number;
-  /** Maximum byte gap that can be over-fetched when merging two adjacent requests. */
-  maxGapBytes?: number;
+  coalesceDelayMs?: number;
   /** Maximum byte gap that can be over-fetched when expanding one range to include the next request. */
-  rangeExpansionBytes?: number;
+  coalesceMaxGapBytes?: number;
   /** Maximum total byte length of one merged range request. */
-  maxMergedBytes?: number;
+  coalesceMaxBytes?: number;
   /** Maximum simultaneous transports; defaults to six. */
   maxConcurrency?: number;
   /** Maximum unsettled logical requests; defaults to 4096. */
@@ -181,10 +179,9 @@ const RANGE_STATS_KEYS: Record<keyof RangeStats, string> = {
 };
 
 const DEFAULT_PROPS: Required<RangeRequestSchedulerProps> = {
-  batchDelayMs: 50,
-  maxGapBytes: 65536,
-  rangeExpansionBytes: 65536,
-  maxMergedBytes: 8388608,
+  coalesceDelayMs: 0,
+  coalesceMaxGapBytes: 65536,
+  coalesceMaxBytes: 8388608,
   maxConcurrency: 6,
   maxQueueSize: 4096,
   maxRangeBytes: 64 * 1024 * 1024,
@@ -225,13 +222,10 @@ export class RangeRequestScheduler {
 
   /** Creates a scheduler for one group of byte-range-addressable resources. */
   constructor(props: RangeRequestSchedulerProps = {}) {
-    const rangeExpansionBytes =
-      props.rangeExpansionBytes ?? props.maxGapBytes ?? DEFAULT_PROPS.rangeExpansionBytes;
     this.props = {
-      batchDelayMs: props.batchDelayMs ?? DEFAULT_PROPS.batchDelayMs,
-      maxGapBytes: props.maxGapBytes ?? rangeExpansionBytes,
-      rangeExpansionBytes,
-      maxMergedBytes: props.maxMergedBytes ?? DEFAULT_PROPS.maxMergedBytes,
+      coalesceDelayMs: props.coalesceDelayMs ?? DEFAULT_PROPS.coalesceDelayMs,
+      coalesceMaxGapBytes: props.coalesceMaxGapBytes ?? DEFAULT_PROPS.coalesceMaxGapBytes,
+      coalesceMaxBytes: props.coalesceMaxBytes ?? DEFAULT_PROPS.coalesceMaxBytes,
       maxConcurrency: props.maxConcurrency ?? 6,
       maxQueueSize: props.maxQueueSize ?? 4096,
       maxRangeBytes: props.maxRangeBytes ?? 64 * 1024 * 1024,
@@ -396,7 +390,7 @@ export class RangeRequestScheduler {
       return;
     }
 
-    this.flushTimer = setTimeout(() => this.flush(), this.props.batchDelayMs);
+    this.flushTimer = setTimeout(() => this.flush(), this.props.coalesceDelayMs);
   }
 
   /** Sorts active requests and combines requests for the same source when thresholds allow. */
@@ -764,7 +758,7 @@ function canMergeRequests(
   const gapBytes = request.offset - mergedRequest.endOffset;
   const mergedBytes = Math.max(mergedRequest.endOffset, requestEndOffset) - mergedRequest.offset;
 
-  return gapBytes <= props.rangeExpansionBytes && mergedBytes <= props.maxMergedBytes;
+  return gapBytes <= props.coalesceMaxGapBytes && mergedBytes <= props.coalesceMaxBytes;
 }
 
 /** Initializes the Stats keys used by the range scheduler. */

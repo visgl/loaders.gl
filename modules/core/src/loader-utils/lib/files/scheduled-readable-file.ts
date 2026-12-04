@@ -36,7 +36,7 @@ export class ScheduledReadableFile implements ReadableFile {
     this.scheduler =
       options.scheduler ??
       new RangeRequestScheduler({
-        batchDelayMs: 0,
+        coalesceDelayMs: 0,
         ...options.schedulerProps
       });
   }

@@ -259,8 +259,8 @@ const PARQUET_SOURCE_DEFAULT_OPTIONS = {
     workerUrl: undefined!
   },
   rangeRequests: {
-    batchDelayMs: 0,
-    maxGapBytes: 0
+    coalesceDelayMs: 0,
+    coalesceMaxGapBytes: 0
   }
 };
 

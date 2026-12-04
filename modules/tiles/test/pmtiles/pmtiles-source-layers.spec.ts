@@ -297,7 +297,7 @@ describe('PMTilesTileSource runtime paths', () => {
     const source = Object.assign(Object.create(PMTilesTileSource.prototype), {
       metadata: Promise.resolve({}),
       data: 'https://example.com/tiles.pmtiles',
-      options: {rangeRequests: {batchDelayMs: 5}},
+      options: {rangeRequests: {coalesceDelayMs: 5}},
       pmtiles: {getZxy},
       pendingTileRequests: [],
       tileBatchTimer: null

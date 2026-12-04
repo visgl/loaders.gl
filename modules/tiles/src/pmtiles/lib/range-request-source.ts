@@ -29,10 +29,9 @@ export class RangeRequestSource implements Source {
     this.url = url;
     this.fetch = options.fetch || fetch;
     this.scheduler = new RangeRequestScheduler({
-      batchDelayMs: options.batchDelayMs ?? 0,
-      maxGapBytes: options.maxGapBytes,
-      rangeExpansionBytes: options.rangeExpansionBytes,
-      maxMergedBytes: options.maxMergedBytes,
+      coalesceDelayMs: options.coalesceDelayMs ?? 0,
+      coalesceMaxGapBytes: options.coalesceMaxGapBytes,
+      coalesceMaxBytes: options.coalesceMaxBytes,
       stats: options.stats,
       onEvent: options.onEvent
     });

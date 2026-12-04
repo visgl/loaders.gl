@@ -61,10 +61,10 @@ that range in the shared `RangeRequestScheduler`.
 
 The scheduler:
 
-- waits for `rangeRequests.batchDelayMs`
+- waits for `rangeRequests.coalesceDelayMs`
 - sorts queued reads by URL and byte offset
-- expands a request by up to `rangeRequests.rangeExpansionBytes` to include a nearby read
-- rejects a merge that would exceed `rangeRequests.maxMergedBytes`
+- expands a request by up to `rangeRequests.coalesceMaxGapBytes` to include a nearby read
+- rejects a merge that would exceed `rangeRequests.coalesceMaxBytes`
 - issues the merged HTTP `Range` request
 - slices the merged response back into one promise per original tile
 
@@ -92,17 +92,21 @@ This is automatic for PMTiles URL Sources. Callers can keep using `getTile()` or
 
 | Option                                  | Default   | Meaning |
 | --------------------------------------- | --------- | ------- |
-| `rangeRequests.batchDelayMs`         | `50`      | Time to wait for sibling tile requests before starting transport. |
-| `rangeRequests.rangeExpansionBytes`  | `65536`   | Maximum byte gap to over-fetch when expanding one range to include the next close range. |
-| `rangeRequests.maxGapBytes`          | `65536`   | Compatibility alias for `rangeExpansionBytes`. |
-| `rangeRequests.maxMergedBytes`       | `8388608` | Maximum byte length of one merged range request. |
+| `rangeRequests.coalesceDelayMs` | `0` (PMTiles tile lookups use `50`) | Wait in milliseconds for other reads before flushing queued ranges. |
+| `rangeRequests.coalesceMaxGapBytes`  | `65536`   | Maximum byte gap to over-fetch when expanding one range to include the next close range. |
+| `rangeRequests.coalesceMaxBytes`       | `8388608` | Maximum byte length of one merged range request. |
 | `rangeRequests.maxConcurrentRequests` | `6`      | Reserved concurrency hint; transports may use it as they grow. |
 | `rangeRequests.stats`                | none      | Optional probe.gl `Stats` object that receives shared scheduler counters. |
 | `rangeRequests.onEvent`              | none      | Optional callback that receives scheduler diagnostics for queued, batched, completed, failed, and aborted range requests. |
 
-Use `batchDelayMs: 0` when latency matters more than gathering sibling requests. Use a larger
-`rangeExpansionBytes` when sibling tiles are usually close together and the server is far away.
-Use a smaller `rangeExpansionBytes` when bandwidth is more constrained than request count.
+Use `coalesceDelayMs` in place of `batchDelayMs`, `coalesceMaxGapBytes` in place of
+`rangeExpansionBytes` or its alias `maxGapBytes`, and `coalesceMaxBytes` in place of
+`maxMergedBytes`.
+
+A delay of zero still groups reads queued before the next flush. Use a positive delay to collect
+reads that arrive later. Use a larger
+`coalesceMaxGapBytes` when sibling tiles are usually close together and the server is far away.
+Use a smaller `coalesceMaxGapBytes` when bandwidth is more constrained than request count.
 
 ## Range HTTP Requests
 
@@ -204,7 +208,7 @@ a whole PMTiles archive into memory.
 ## Blob And In-Memory Sources
 
 Blob-backed Sources usually read slices directly from the Blob and bypass the default
-`batchDelayMs`. The delay is intended to collect network work. Tests can still use Blobs in
+`coalesceDelayMs`. The delay is intended to collect network work. Tests can still use Blobs in
 node to exercise metadata parsing and decode paths without starting an HTTP server.
 
 ## Failure And Abort Behavior

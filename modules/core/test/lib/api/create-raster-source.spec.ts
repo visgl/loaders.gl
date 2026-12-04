@@ -186,7 +186,7 @@ test('GeoTIFFRasterSource uses RangeRequestScheduler for remote byte-range reads
   const schedulerEvents: string[] = [];
   const rangeRequests: Array<{start: number; end: number}> = [];
   const rangeScheduler = new RangeRequestScheduler({
-    batchDelayMs: 0,
+    coalesceDelayMs: 0,
     onEvent: event => schedulerEvents.push(event.type)
   });
 
@@ -233,7 +233,7 @@ test('GeoTIFFRasterSource uses RangeRequestScheduler for remote byte-range reads
 
 test('GeoTIFFRasterSource isolates clients that share a range scheduler', async () => {
   const file = await readFixtureBytes(TIFF_URL);
-  const rangeScheduler = new RangeRequestScheduler({batchDelayMs: 0});
+  const rangeScheduler = new RangeRequestScheduler({coalesceDelayMs: 0});
   const firstRanges: string[] = [];
   const secondRanges: string[] = [];
 
@@ -292,7 +292,7 @@ test('GeoTIFFRasterSource preserves legacy rangeSchedulerProps object references
   };
 
   const source = new GeoTIFFRasterSource('https://example.com/gfw-azores.tif', {
-    geotiff: {rangeSchedulerProps: {batchDelayMs: 0, stats: rangeStats}},
+    geotiff: {rangeSchedulerProps: {coalesceDelayMs: 0, stats: rangeStats}},
     core: {fetch: mockFetch as typeof fetch}
   });
 
@@ -327,7 +327,7 @@ test('GeoTIFFRasterSource ignores late aborts without poisoning subsequent raste
 
   const source = new GeoTIFFRasterSource('https://example.com/gfw-azores.tif', {
     rangeRequests: {
-      batchDelayMs: 0,
+      coalesceDelayMs: 0,
       stats: createRangeStats('geotiff-abort-recovery')
     },
     core: {fetch: mockFetch as typeof fetch}

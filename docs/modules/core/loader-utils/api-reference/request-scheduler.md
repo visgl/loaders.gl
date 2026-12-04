@@ -80,7 +80,7 @@ Each new queued request restarts the debounce window. Completing a request does 
 or bypass a pending window. Once the window has expired, freed slots are refilled on the next
 event-loop tick without another debounce delay.
 
-This differs from [RangeRequestScheduler](./range-request-scheduler.md), whose `batchDelayMs`
+This differs from [RangeRequestScheduler](./range-request-scheduler.md), whose `coalesceDelayMs`
 starts a fixed batching window with the first queued range and is not extended by later arrivals.
 
 When `throttleRequests` is disabled, `maxRequests` and `debounceTime` options have no effect.

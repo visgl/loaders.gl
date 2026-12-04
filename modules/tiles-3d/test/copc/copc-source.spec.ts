@@ -359,7 +359,7 @@ test('COPCLoader#creates a source through createDataSource', async () => {
 
 test('COPCLoader uses the caller’s range scheduler for remote reads', async () => {
   const bytes = await (await createEllipsoidBlob()).arrayBuffer();
-  const scheduler = new RangeRequestScheduler({batchDelayMs: 0});
+  const scheduler = new RangeRequestScheduler({coalesceDelayMs: 0});
   const scheduled = vi.spyOn(scheduler, 'scheduleRequest');
   const source = COPCLoader.createDataSourceSync('https://example.invalid/model.copc.laz', {
     rangeRequests: {scheduler},

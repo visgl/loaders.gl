@@ -525,7 +525,7 @@ test('HttpFile#concurrent callers cancel identity waits independently', async ()
 });
 
 test('ScheduledReadableFile#shared scheduler isolates request contexts', async () => {
-  const scheduler = new RangeRequestScheduler({batchDelayMs: 0, rangeExpansionBytes: 32});
+  const scheduler = new RangeRequestScheduler({coalesceDelayMs: 0, coalesceMaxGapBytes: 32});
   const authorizations: (string | null)[] = [];
   const fetch: HttpFileFetch = async (_url, options) => {
     authorizations.push(new Headers(options?.headers).get('Authorization'));

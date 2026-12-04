@@ -11,8 +11,8 @@ const URL = 'https://example.com/archive.pmtiles';
 test('RangeRequestSource coalesces sibling reads from one source', async () => {
   const requestedRanges: string[] = [];
   const source = new RangeRequestSource(URL, {
-    batchDelayMs: 0,
-    rangeExpansionBytes: 8,
+    coalesceDelayMs: 0,
+    coalesceMaxGapBytes: 8,
     fetch: async (_url, options) => {
       const range = new Headers(options?.headers).get('Range');
       requestedRanges.push(range || '');
@@ -31,11 +31,11 @@ test('RangeRequestSource keeps distinct source contexts isolated', async () => {
   const firstRanges: string[] = [];
   const secondRanges: string[] = [];
   const firstSource = new RangeRequestSource(URL, {
-    batchDelayMs: 0,
+    coalesceDelayMs: 0,
     fetch: makeFetch(firstRanges)
   });
   const secondSource = new RangeRequestSource(URL, {
-    batchDelayMs: 0,
+    coalesceDelayMs: 0,
     fetch: makeFetch(secondRanges)
   });
 

@@ -465,10 +465,9 @@ individual read.
 | `parquet.concurrency` / `read.concurrency` | `number` | `1` | Maximum row groups decoded concurrently. |
 | `read.signal` | `AbortSignal` | `undefined` | Cancels this read and its outstanding ranges. |
 | `rangeRequests.scheduler` | `RangeRequestScheduler` | per-source scheduler | Reuses a shared loaders.gl range scheduler. |
-| `rangeRequests.batchDelayMs` | `number` | `0` | Delay before coalescing queued ranges. |
-| `rangeRequests.maxGapBytes` | `number` | `0` | Maximum gap eligible for range coalescing. |
-| `rangeRequests.rangeExpansionBytes` | `number` | `0` | Maximum overfetch used to combine nearby ranges. |
-| `rangeRequests.maxMergedBytes` | `number` | scheduler default | Maximum size of one merged transport range. |
+| `rangeRequests.coalesceDelayMs` | `number` | `0` | Delay before coalescing queued ranges. |
+| `rangeRequests.coalesceMaxGapBytes` | `number` | `0` | Maximum overfetch used to combine nearby ranges. |
+| `rangeRequests.coalesceMaxBytes` | `number` | scheduler default | Maximum size of one merged transport range. |
 | `rangeRequests.stats` | `Stats` | scheduler default | probe.gl range-request counters. |
 | `rangeRequests.onEvent` | `(event) => void` | `undefined` | Range scheduling diagnostic callback. |
 

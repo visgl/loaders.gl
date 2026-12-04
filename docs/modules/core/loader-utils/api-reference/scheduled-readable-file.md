@@ -18,8 +18,8 @@ import {
 } from '@loaders.gl/core/loader-utils';
 
 const scheduler = new RangeRequestScheduler({
-  batchDelayMs: 0,
-  rangeExpansionBytes: 16_384,
+  coalesceDelayMs: 0,
+  coalesceMaxGapBytes: 16_384,
   maxConcurrency: 4
 });
 const file = await HttpFile.open('https://example.com/data.bin', {consistency: 'strict'});

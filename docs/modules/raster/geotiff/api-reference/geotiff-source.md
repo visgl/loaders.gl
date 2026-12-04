@@ -259,7 +259,7 @@ source instance. Sharing a scheduler does not share initialization or decoded ca
 
 Configure remote range scheduling with the shared top-level `rangeRequests` options. Pass
 `rangeRequests.scheduler` to share a scheduler with another source, or configure the source’s own
-scheduler with fields such as `rangeRequests.batchDelayMs` and `rangeRequests.maxTotalBytes`.
+scheduler with fields such as `rangeRequests.coalesceDelayMs` and `rangeRequests.maxTotalBytes`.
 GeoTIFF uses explicit ranges. The `supportsSuffixRanges` capability is used by sources with
 suffix-based opening, such as Parquet.
 
