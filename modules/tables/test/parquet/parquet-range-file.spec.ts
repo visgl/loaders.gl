@@ -90,10 +90,10 @@ test('Parquet forwards the original transport error in telemetry', async () => {
 });
 
 test.each([
-  {supportsSuffixRanges: false, expectedRequests: ['bytes=0-3'], responseBytes: [4]},
-  {supportsSuffixRanges: true, expectedRequests: [], responseBytes: []}
-])('Parquet opening reads honor a shared scheduler budget ($supportsSuffixRanges)', async ({
-  supportsSuffixRanges,
+  {supportsSuffixRangeRequests: false, expectedRequests: ['bytes=0-3'], responseBytes: [4]},
+  {supportsSuffixRangeRequests: true, expectedRequests: [], responseBytes: []}
+])('Parquet opening reads honor a shared scheduler budget ($supportsSuffixRangeRequests)', async ({
+  supportsSuffixRangeRequests,
   expectedRequests,
   responseBytes
 }) => {
@@ -106,7 +106,8 @@ test.each([
     }
   });
   const file = new ParquetRangeFile('https://example.invalid/data.parquet', {
-    rangeRequests: {scheduler, supportsSuffixRanges},
+    supportsSuffixRangeRequests,
+    rangeRequestScheduler: scheduler,
     footerPrefetchBytes: 8,
     fetch: async (_url, options) => {
       requests.push(new Headers(options?.headers).get('Range')!);
@@ -130,7 +131,8 @@ test('Parquet reuses a short suffix response for the header', async () => {
   const bytes = Uint8Array.of(80, 65, 82, 49, 1, 2, 3, 4);
   const requests: string[] = [];
   const file = new ParquetRangeFile('https://example.invalid/data.parquet', {
-    rangeRequests: {supportsSuffixRanges: true, scheduler: {maxTotalBytes: 16}},
+    supportsSuffixRangeRequests: true,
+    rangeRequestScheduler: {maxTotalBytes: 16},
     footerPrefetchBytes: 16,
     fetch: async (_url, options) => {
       requests.push(new Headers(options?.headers).get('Range')!);

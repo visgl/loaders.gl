@@ -10,7 +10,7 @@ import type {
   LoaderOptions,
   LoaderWithParser,
   ReadableFile,
-  SourceRangeRequestOptions
+  RangeRequestSchedulerOptions
 } from '@loaders.gl/core/loader-utils';
 import type {TilesetSourceResolver} from '@loaders.gl/tiles-3d/tileset';
 import {IndexedArchive} from '@loaders.gl/archives/api';
@@ -33,7 +33,7 @@ export function createTiles3DArchiveResolver(
   data: ArchiveSourceData,
   parserLoader: Loader = TILES_3D_RUNTIME_LOADER,
   archiveOptions: ZipArchiveOptions = {},
-  rangeRequests?: SourceRangeRequestOptions
+  rangeRequestScheduler?: RangeRequestSchedulerOptions
 ): {
   loader: Loader;
   resolver: TilesetSourceResolver;
@@ -44,7 +44,7 @@ export function createTiles3DArchiveResolver(
   const accessor: ArchiveAccessor = {
     sourceUrl,
     async loadFile(pathInArchive: string): Promise<ArrayBuffer> {
-      archivePromise ||= openArchiveReadableFile(data, rangeRequests).then(file =>
+      archivePromise ||= openArchiveReadableFile(data, rangeRequestScheduler).then(file =>
         parse3DTilesArchive(file, archiveOptions)
       );
       const archive = await archivePromise;
@@ -67,7 +67,7 @@ export function createSLPKArchiveResolver(
   data: ArchiveSourceData,
   parserLoader: Loader = I3S_RUNTIME_LOADER,
   archiveOptions: ZipArchiveOptions = {},
-  rangeRequests?: SourceRangeRequestOptions
+  rangeRequestScheduler?: RangeRequestSchedulerOptions
 ): {
   loader: Loader;
   resolver: TilesetSourceResolver;
@@ -78,7 +78,7 @@ export function createSLPKArchiveResolver(
   const accessor: ArchiveAccessor = {
     sourceUrl,
     async loadFile(pathInArchive: string, mode: ArchiveFileMode = 'http'): Promise<ArrayBuffer> {
-      archivePromise ||= openArchiveReadableFile(data, rangeRequests).then(file =>
+      archivePromise ||= openArchiveReadableFile(data, rangeRequestScheduler).then(file =>
         parseSLPKArchive(file, archiveOptions)
       );
       const archive = await archivePromise;
@@ -182,7 +182,7 @@ function createArchiveFetch(accessor: ArchiveAccessor, contextUrl: string): type
 /** Opens local bytes or composes a scheduled reader for a remote archive. */
 async function openArchiveReadableFile(
   data: ArchiveSourceData,
-  rangeRequests?: SourceRangeRequestOptions
+  rangeRequestScheduler?: RangeRequestSchedulerOptions
 ): Promise<ReadableFile> {
   if (typeof data !== 'string') {
     return new BlobFile(data);
@@ -190,7 +190,7 @@ async function openArchiveReadableFile(
 
   if (/^https?:\/\//i.test(data)) {
     return new ScheduledReadableFile(new HttpFile(data), {
-      scheduler: rangeRequests?.scheduler
+      scheduler: rangeRequestScheduler
     });
   }
 

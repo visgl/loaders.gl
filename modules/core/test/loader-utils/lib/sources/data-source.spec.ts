@@ -6,6 +6,7 @@ import {expect, test, vi} from 'vitest';
 import type {DataSourceOptions} from '../../../../src/loader-utils';
 import {
   DataSource,
+  RangeRequestScheduler,
   getSourceLoaderOptions,
   createQueryParameterCredential
 } from '../../../../src/loader-utils';
@@ -21,6 +22,7 @@ test('DataSource forwards core.baseUrl to direct parser calls', () => {
 test('DataSource shares flat parser and fetch options without forwarding source controls', async () => {
   const fetchResource = vi.fn(async (_url: string, _options?: RequestInit) => new Response('ok'));
   const onError = vi.fn();
+  const rangeRequestScheduler = new RangeRequestScheduler();
   const credentials = [
     createQueryParameterCredential({
       id: 'source',
@@ -37,6 +39,8 @@ test('DataSource shares flat parser and fetch options without forwarding source 
       attributions: ['author'],
       loaders: [],
       onError,
+      rangeRequestScheduler,
+      supportsSuffixRangeRequests: true,
       credentials
     },
     mvt: {layerProperty: 'layer'},
@@ -53,6 +57,8 @@ test('DataSource shares flat parser and fetch options without forwarding source 
     mlt: {layers: ['roads']}
   });
   expect(source.options.core.onError).toBe(onError);
+  expect(source.options.core.rangeRequestScheduler).toBe(rangeRequestScheduler);
+  expect(source.options.core.supportsSuffixRangeRequests).toBe(true);
   expect(options.core?.loaders).toEqual([]);
   expect(options.core?.type).toBe('test');
 });

@@ -6,7 +6,6 @@ import type {RecordBatch, Table} from 'apache-arrow';
 
 import type {
   DataSourceOptions,
-  SourceRangeRequestOptions,
   TableQueryExecutionOptions,
   StrictLoaderOptions
 } from '@loaders.gl/core/loader-utils';
@@ -468,9 +467,6 @@ export type ParquetDecodedBatch<
 
 /** Compatibility alias for Arrow batches returned by `ParquetSource.read()`. */
 export type ParquetSourceBatch = ParquetBatch;
-
-/** Range transport options for `ParquetSourceLoader`. */
-export type ParquetRangeRequestOptions = SourceRangeRequestOptions;
 
 /** Options for constructing a `ParquetSource`. */
 export type ParquetSourceLoaderOptions = DataSourceOptions & {

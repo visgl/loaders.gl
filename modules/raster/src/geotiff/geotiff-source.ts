@@ -74,9 +74,9 @@ export type GeoTIFFSourceLoaderOptions = DataSourceOptions & {
     maxPixels?: number;
     /** Maximum decoded output bytes, default 256 MiB. */
     maxDecodedBytes?: number;
-    /** @deprecated Use rangeRequests.scheduler. */
+    /** @deprecated Use core.rangeRequestScheduler. */
     rangeScheduler?: RangeRequestScheduler;
-    /** @deprecated Pass scheduler props as rangeRequests.scheduler. */
+    /** @deprecated Pass scheduler props as core.rangeRequestScheduler. */
     rangeSchedulerProps?: RangeRequestSchedulerProps;
   };
 };
@@ -829,7 +829,8 @@ export class GeoTIFFRasterSource
 
   /** Returns the configured shared scheduler or lazily creates a per-source scheduler. */
   private _getRangeScheduler(): RangeRequestScheduler {
-    const scheduler = this.options.rangeRequests?.scheduler ?? this.options.geotiff?.rangeScheduler;
+    const scheduler =
+      this.options.core?.rangeRequestScheduler ?? this.options.geotiff?.rangeScheduler;
     if (scheduler instanceof RangeRequestScheduler) return scheduler;
 
     this._rangeScheduler ??= RangeRequestScheduler.from(
