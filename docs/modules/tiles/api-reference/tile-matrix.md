@@ -146,3 +146,25 @@ adapter is synchronous, so the caller provides a synchronous conversion from the
 samples four segments per tile edge and returns a 16-position ring without a repeated closing
 point. It returns `null` if a position cannot be converted to finite longitude and latitude.
 The loaders.gl `Tileset2D` uses the tile's native bounding box and does not use the outline.
+
+## Support by source
+
+Fixed-frame selection needs complete matrix geometry. Use the source’s native read API for
+the selected matrix, row, and column. Raster storage tiles and chunks use
+[`readRasterTile`](/docs/developer-guide/tile-matrices#geopackage-payloads-and-geotiff-storage-tiles), while encoded tile
+services use their tile request API. A tile that falls inside the advertised grid can still be empty.
+
+| Source | Grid metadata and fixed-frame selection | Native read | Traversal and renderer support |
+| --- | --- | --- | --- |
+| OGC API Tiles | Configured or discovered TileMatrixSet. Complete sets support selection, including advertised coalesced rows and limits. | `getTileData` using the native matrix ID, row and canonical column. | The offline UTM example verifies loaders.gl `Tileset2D` traversal and request identity. Projected deck.gl rendering is tracked in [deck.gl #11339](https://github.com/visgl/deck.gl/pull/11339) and [#11329](https://github.com/visgl/deck.gl/pull/11329). |
+| WMTS | Advertised matrix sets. Selection is available for complete geometry with known CRS, resolution and dimensions. | WMTS GetTile by matrix, row and column. | The native adapter accepts complete geometry. Renderer support depends on the matrix and renderer. |
+| ArcGIS cached map and image services | Per-level metadata from the cache description. Missing geometry is reported as partial. | Cached service tile lookup using the source's native level and tile coordinates. | Complete grids can use the native adapter. Projected rendering depends on the consumer. |
+| GeoPackage tile tables | Explicit table metadata can describe complete grids, including rectangular tiles and unequal X/Y resolutions. | Explicit table and tile coordinates through `GeoPackageSource.getTile`. Missing rows return `null`. | Select against the table grid, then read the selected coordinates from that table. Rendering is application-owned. |
+| GeoTIFF and COG | Eligible tiled IFDs and overviews with complete georeferencing. | `readRasterTile` for a supported IFD tile. | The native adapter can address complete grids. The community raster layer's viewport-based reads are a separate path. |
+| Spatial Zarr and OME-Zarr | Eligible spatial levels with complete, axis-aligned chunk geometry. | `readRasterTile` for a supported spatial chunk; select bands and non-spatial dimensions as needed. | The native adapter can address complete grids. The community raster layer's viewport-based reads are a separate path. |
+| XYZ, MVT/TileJSON and PMTiles | Complete Web Mercator grid where the source establishes XYZ addressing and a zoom range. Other metadata may be partial. | Encoded tiles or container range reads through the source. | Use conventional XYZ traversal and rendering for compatible grids. |
+| Generated table vector tiles | The tiler uses Web Mercator XYZ and numeric native matrix IDs. Where a source publishes complete `tileGrid` metadata, it can also use fixed-frame selection. | `getTileData` returns derived vector tile content. | Standard XYZ vector consumers can render compatible output. |
+
+See the [shared TileGrid reference](/docs/modules/core/loader-utils/api-reference/tile-grid)
+for the distinction between partial metadata and complete geometry. Downstream shared-cache
+qualification is tracked in [deck.gl-community #943](https://github.com/visgl/deck.gl-community/issues/943).
