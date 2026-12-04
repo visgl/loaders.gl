@@ -486,7 +486,7 @@ export class RangeRequestScheduler extends Scheduler {
       }
 
       /** Reserves bytes and records a request when its physical transfer starts. */
-      const startTransport = async () => {
+      const startTransport = async (transportSignal?: AbortSignal) => {
         dispatchedRequests = requests.filter(request => !request.settled);
         if (dispatchedRequests.length !== requests.length) {
           ({offset, endOffset} = getMergedRangeBounds(dispatchedRequests));
@@ -507,7 +507,7 @@ export class RangeRequestScheduler extends Scheduler {
           transportBytes: length,
           overfetchBytes: Math.max(length - logicalBytes, 0)
         });
-        return fetchRange(offset, length, abortController.signal);
+        return fetchRange(offset, length, transportSignal ?? abortController.signal);
       };
       const transportResult = normalizeTransportResult(
         await this.scheduleBatchedTask(startTransport, abortController.signal)

@@ -685,7 +685,8 @@ async function loadBuffers(
         context.requestScheduler,
         uri,
         signal,
-        async () => (await fetch(uri)).arrayBuffer()
+        async requestSignal =>
+          (await fetch(uri, requestSignal ? {signal: requestSignal} : undefined)).arrayBuffer()
       );
       signal?.throwIfAborted();
 
@@ -771,8 +772,12 @@ async function loadImage(
     const uri = resolveUrl(image.uri, options, context);
 
     const {fetch} = context;
-    arrayBuffer = await scheduleGLTFRequest(context.requestScheduler, uri, signal, async () =>
-      (await fetch(uri)).arrayBuffer()
+    arrayBuffer = await scheduleGLTFRequest(
+      context.requestScheduler,
+      uri,
+      signal,
+      async requestSignal =>
+        (await fetch(uri, requestSignal ? {signal: requestSignal} : undefined)).arrayBuffer()
     );
     signal?.throwIfAborted();
     image.bufferView = {
