@@ -36,7 +36,7 @@ export class SLPKSource extends I3SSource {
     const getCoreApi = () => source?.coreApi || input.coreApi;
     const archiveSource = new IndexedArchiveTilesetSource({
       data: input.url,
-      rangeRequests: loadOptions.rangeRequests,
+      rangeRequestScheduler: loadOptions.core?.rangeRequestScheduler,
       fallbackFilename: 'tileset.slpk',
       archiveExtension: 'slpk',
       rootPath: '',

@@ -16,7 +16,7 @@ import type {
   CoreAPI,
   SourceLoader,
   DataSourceOptions,
-  SourceRangeRequestOptions,
+  RangeRequestSchedulerOptions,
   StrictLoaderOptions,
   TileSource,
   TileSourceMetadata,
@@ -317,7 +317,7 @@ export class COPCTileSource
       data,
       this.url,
       this.fetch,
-      this.options.rangeRequests
+      this.options.core?.rangeRequestScheduler
     );
     const readRange = createCachedCOPCRangeReader(this._readableFile);
     this._readRange = async (begin, end, signal) => {
@@ -1930,14 +1930,14 @@ function createCOPCReadableFile(
   data: string | Blob,
   url: string,
   fetchFunction: (url: string, options?: RequestInit) => Promise<Response>,
-  rangeRequests?: SourceRangeRequestOptions
+  rangeRequestScheduler?: RangeRequestSchedulerOptions
 ): ReadableFile {
   if (typeof data !== 'string') {
     return new BlobFile(data);
   }
   if (isBrowser || /^https?:\/\//i.test(url)) {
     return new ScheduledReadableFile(new HttpFile(url, {fetch: fetchFunction}), {
-      scheduler: rangeRequests?.scheduler
+      scheduler: rangeRequestScheduler
     });
   }
   return new NodeFile(url, 'r');

@@ -36,7 +36,7 @@ export class Tiles3DArchiveSource extends Tiles3DSource {
     const getCoreApi = () => source?.coreApi || input.coreApi;
     const archiveSource = new IndexedArchiveTilesetSource({
       data: input.url,
-      rangeRequests: loadOptions.rangeRequests,
+      rangeRequestScheduler: loadOptions.core?.rangeRequestScheduler,
       fallbackFilename: 'tileset.3tz',
       archiveExtension: '3tz',
       rootPath: 'tileset.json',

@@ -817,7 +817,7 @@ test.each([
   } as any;
   const archiveSource = new IndexedArchiveTilesetSource({
     data: input === 'blob' ? new Blob([encoder.encode('archive')]) : input,
-    rangeRequests: {scheduler},
+    rangeRequestScheduler: scheduler,
     fallbackFilename: 'tileset.3tz',
     archiveExtension: '3tz',
     rootPath: 'tileset.json',
