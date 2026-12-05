@@ -1,0 +1,176 @@
+.celestial-explorer {
+  position: relative;
+  height: min(82vh, 800px);
+  min-height: 460px;
+  background: #090e1a;
+  color: #dce8f7;
+  font:
+    14px / 1.45 "Inter",
+    system-ui,
+    sans-serif;
+  border: 1px solid #304054;
+  border-radius: 10px;
+  overflow: hidden;
+}
+.celestial-map {
+  height: 100%;
+  width: 100%;
+  position: relative;
+  min-width: 0;
+  background: radial-gradient(ellipse at center, #111e33, #060b14 84%);
+}
+.celestial-explorer aside {
+  background: #111a28;
+  padding: 10px;
+  color: #dce8f7;
+  overflow: auto;
+  border-left: 1px solid #344151;
+}
+.celestial-explorer h2,
+.celestial-explorer h3 {
+  color: #f1f5ff;
+  margin: 0 0 8px;
+}
+.celestial-explorer h3 {
+  margin-top: 16px;
+}
+.celestial-explorer p,
+.celestial-explorer small {
+  color: #b2c2d5;
+}
+.celestial-explorer button,
+.celestial-explorer select {
+  color: #e4edff;
+  background: #203047;
+  border: 1px solid #42536b;
+  border-radius: 5px;
+  padding: 5px;
+  cursor: pointer;
+  font: inherit;
+}
+.celestial-stops {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 5px;
+  margin: 12px 0;
+}
+.celestial-explorer label {
+  display: block;
+  margin: 6px 0;
+}
+.celestial-explorer select,
+.celestial-explorer input[type="range"] {
+  width: 100%;
+  display: block;
+}
+.celestial-explorer fieldset {
+  padding: 6px 0;
+  margin: 12px 0;
+  border: none;
+  border-block: 1px solid #344151;
+}
+.celestial-explorer fieldset label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.celestial-explorer fieldset small {
+  margin-left: auto;
+}
+.celestial-explorer i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+}
+.celestial-scale {
+  pointer-events: none;
+  position: absolute;
+  bottom: 14px;
+  right: 16px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.celestial-scale div {
+  width: 100px;
+  border: 1px solid #cbd9e8;
+  border-top: 0;
+  height: 5px;
+}
+.celestial-image {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 1;
+  background: #060b14;
+  text-align: center;
+  margin-top: 5px;
+}
+.celestial-image img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.celestial-survey a {
+  color: #9ec8fa;
+}
+.celestial-detail {
+  position: absolute;
+  z-index: 2;
+  box-sizing: border-box;
+  max-height: 90%;
+  overflow: auto;
+  padding: 10px;
+  border-radius: 6px;
+  background: #111a28f2;
+  border: 1px solid #42536b;
+  font-size: 12px;
+}
+.celestial-explorer .celestial-detail h3 {
+  margin: 0 18px 4px 0;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.celestial-detail p {
+  margin: 0 0 8px;
+}
+.celestial-explorer .celestial-close {
+  float: right;
+  line-height: 1;
+  padding: 2px 5px;
+}
+.celestial-portrait {
+  margin: 0 0 8px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #a9bcd1;
+}
+.celestial-portrait img {
+  width: 70px;
+  height: 70px;
+}
+.celestial-legend-model {
+  width: 16px;
+  height: 16px;
+  object-fit: contain;
+}
+
+.celestial-explorer .celestial-star-colors {
+  width: 16px;
+  background: linear-gradient(90deg, #93b8ff, #fff6de, #df6c52);
+}
+
+.celestial-hover-tooltip {
+  position: absolute;
+  z-index: 3;
+  width: 190px;
+  padding: 6px 9px;
+  box-sizing: border-box;
+  background: #111a28f5;
+  border: 1px solid #526680;
+  border-radius: 5px;
+  color: #eff6ff;
+  font:
+    12px / 1.35 system-ui,
+    sans-serif;
+  pointer-events: none;
+}

@@ -120,6 +120,11 @@ const sidebars = {
     },
     {
       type: 'category',
+      label: 'Astronomy',
+      items: ['celestial']
+    },
+    {
+      type: 'category',
       label: 'Bioimaging Raster Formats',
       items: ['bioimaging/ome-tiff', 'bioimaging/ome-zarr']
     },
