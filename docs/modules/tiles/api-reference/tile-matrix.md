@@ -161,8 +161,11 @@ for hard culling:
 - Padding: a sampled extremum, for example at a corner, gets 1e-10 degrees for floating-point
   noise. An extremum that the search finds inside an edge gets 1e-7 degrees (about 1 cm).
 - If the unwrapped boundary longitude turns by 360 degrees, the tile contains a pole. The box
-  then covers all longitudes and extends to that pole. A boundary within 1e-7 degrees of a pole
-  also gives all longitudes.
+  then covers all longitudes and extends to that pole.
+- Near a pole, the search can stop short of a sharp latitude extremum. A boundary closer to a pole
+  than 1e-3 of the largest latitude step between boundary samples (at least 1e-7 degrees) counts
+  as touching the pole. The box then covers all longitudes and extends to that pole. This assumes
+  that the scale of the conversion changes little within a tile.
 - If the tile crosses the antimeridian, `east` is larger than 180.
 - The hook returns `null` if the conversion returns `null`, a non-finite value or a latitude
   outside [-90, 90], or throws, anywhere it probes. deck.gl then keeps the tile rather than

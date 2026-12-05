@@ -156,6 +156,88 @@ test('culling box of a tile that contains the North Pole covers all longitudes',
   expect(getBoxWidth(box)).toBeGreaterThanOrEqual(360);
 });
 
+/** Expects a point inside the box, or a null box, which keeps the tile. */
+function expectBoxContainsPoint(
+  box: GeoBoundingBox | null,
+  position: readonly [number, number],
+  toLngLat: ToLngLat
+): void {
+  if (box === null) return;
+  const point = toLngLat(position)!;
+  expect(isInsideBox(box, point), `${position} -> ${point} in ${JSON.stringify(box)}`).toBe(true);
+}
+
+test('culling box contains interior points of a tile next to the South Pole', () => {
+  const toLngLat = createToLngLat(ANTARCTIC_POLAR_STEREOGRAPHIC);
+  // The south edge passes 1 mm, 5 cm and 10 cm from the pole. Each point is 2 mm inside the tile.
+  for (const edge of [0.001, 0.05, 0.1]) {
+    const bounds = [-1026000, edge, 974000, 2000000 + edge] as const;
+    expectBoxContainsPoint(getCullBoundingBox(bounds, toLngLat), [0, edge + 0.002], toLngLat);
+  }
+});
+
+test('culling box contains the extremum next to a corner close to a pole', () => {
+  // The poleward latitude extremum is on the edge, 5 cm from the corner.
+  const bounds = [-0.05, 0.05, 1999999.95, 2000000.05] as const;
+  for (const definition of [ANTARCTIC_POLAR_STEREOGRAPHIC, ARCTIC_POLAR_STEREOGRAPHIC]) {
+    const toLngLat = createToLngLat(definition);
+    expectBoxContainsPoint(getCullBoundingBox(bounds, toLngLat), [0, 0.052], toLngLat);
+  }
+});
+
+/** Returns a deterministic pseudo-random generator in [0, 1). */
+function createRandom(seed: number): () => number {
+  let state = seed;
+  return () => {
+    state = (state + 0x6d2b79f5) | 0;
+    let value = Math.imul(state ^ (state >>> 15), 1 | state);
+    value = (value + Math.imul(value ^ (value >>> 7), 61 | value)) ^ value;
+    return ((value ^ (value >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+test('culling box contains sampled interior points of random tiles near both poles', () => {
+  const random = createRandom(4738);
+  // Values are multiples of 2^-16 m so that the one-tile grid reproduces the bounds exactly.
+  /** Returns a value between 10^minimum and 10^maximum, uniform in the exponent. */
+  const getLogUniform = (minimum: number, maximum: number) =>
+    Math.max(1, Math.round(10 ** (minimum + (maximum - minimum) * random()) * 65536)) / 65536;
+  for (const definition of [ANTARCTIC_POLAR_STEREOGRAPHIC, ARCTIC_POLAR_STEREOGRAPHIC]) {
+    const toLngLat = createToLngLat(definition);
+    for (let tile = 0; tile < 60; tile++) {
+      // The pole is at the native origin. Put it just outside, on or inside the tile.
+      const width = getLogUniform(0, 6.5);
+      // The one-tile helper needs a whole number of 1/256 widths for the height.
+      const height = (width * (128 + Math.floor(256 * random()))) / 256;
+      const gapX = (random() < 0.5 ? -1 : 1) * getLogUniform(-4, 1);
+      const gapY = (random() < 0.5 ? -1 : 1) * getLogUniform(-4, 1);
+      const left = random() < 0.5 ? gapX : gapX - width;
+      const bottom = random() < 0.5 ? gapY : gapY - height;
+      const bounds = [left, bottom, left + width, bottom + height] as const;
+      const box = getCullBoundingBox(bounds, toLngLat);
+      if (box === null) continue;
+      expectBoxContainsTile(box, bounds, toLngLat);
+      // Points just inside the native point nearest the pole, where the latitude extremum is.
+      const nearestX = Math.min(Math.max(0, left), left + width);
+      const nearestY = Math.min(Math.max(0, bottom), bottom + height);
+      for (const offset of [1e-3, 1e-2]) {
+        const stepX = Math.min(offset, width / 4) * Math.sign(left + width / 2 - nearestX);
+        const stepY = Math.min(offset, height / 4) * Math.sign(bottom + height / 2 - nearestY);
+        for (const position of [
+          [nearestX + stepX, nearestY + stepY],
+          [
+            nearestX + stepX,
+            Math.min(Math.max(0, bottom + stepY / 2), bottom + height + stepY / 2)
+          ],
+          [Math.min(Math.max(0, left + stepX / 2), left + width + stepX / 2), nearestY + stepY]
+        ] as const) {
+          expectBoxContainsPoint(box, position, toLngLat);
+        }
+      }
+    }
+  }
+});
+
 test('culling box crosses the antimeridian when the tile does', () => {
   const pacific = createToLngLat(PACIFIC_MERCATOR);
   const pacificBounds = [-500000, 1000000, 500000, 2000000] as const;

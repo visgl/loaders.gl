@@ -23,6 +23,13 @@ const INTERIOR_EXTREMUM_PADDING_DEGREES = 1e-7;
 const FLOATING_POINT_NOISE_DEGREES = 1e-12;
 /** A latitude this close to +/-90 degrees means that the tile touches a pole. */
 const POLE_LATITUDE_TOLERANCE_DEGREES = 1e-7;
+/**
+ * A boundary closer to a pole than this fraction of the largest latitude step between boundary
+ * samples counts as touching the pole. The search can miss an extremum by about 3e-6 of a segment
+ * (the last bracket or the corner probe). Next to a pole that miss is first order in latitude,
+ * so the guard is 300 times larger.
+ */
+const NEAR_POLE_STEP_FRACTION = 1e-3;
 /** Inverse of the golden ratio. */
 const GOLDEN_RATIO_INVERSE = (Math.sqrt(5) - 1) / 2;
 
@@ -58,7 +65,13 @@ type Extremes = {
  * Poles: if the unwrapped boundary longitude turns by 360 degrees, the tile contains a pole.
  * A boundary in one hemisphere encloses the pole of that hemisphere. The box then covers all
  * longitudes and extends to that pole. A boundary that crosses the equator extends the box to both
- * poles. A boundary latitude within 1e-7 degrees of a pole also gives all longitudes.
+ * poles.
+ *
+ * Near a pole: the colatitude along an edge that passes next to a pole has a sharp minimum, and
+ * the search can stop short of it by about 3e-6 of a segment. A boundary latitude closer to a
+ * pole than 1e-3 of the largest latitude step between boundary samples (and at least 1e-7
+ * degrees) therefore counts as touching the pole. The box then extends to that pole and covers
+ * all longitudes. This bound assumes that the scale of `toLngLat` changes little within a tile.
  *
  * Antimeridian: longitudes are unwrapped along the boundary. When the tile crosses the
  * antimeridian, `east` is larger than 180. Otherwise the box is in [-180, 180], apart from the
@@ -165,8 +178,19 @@ function computeCullBoundingBox(
   let west = padExtreme(longitudeExtremes.minimum, -1, longitudeExtremes.minimumIsInterior);
   let east = padExtreme(longitudeExtremes.maximum, 1, longitudeExtremes.maximumIsInterior);
 
-  const touchesSouthPole = south <= -90 + POLE_LATITUDE_TOLERANCE_DEGREES;
-  const touchesNorthPole = north >= 90 - POLE_LATITUDE_TOLERANCE_DEGREES;
+  // Next to a pole, latitude along an edge has a sharp minimum of colatitude, and the search
+  // with a fixed budget can stop short of it. Extend such a box to the pole instead.
+  let largestLatitudeStep = 0;
+  for (let sample = 0; sample < sampleCount; sample++) {
+    const step = Math.abs(latitudes[sample + 1] - latitudes[sample]);
+    largestLatitudeStep = Math.max(largestLatitudeStep, step);
+  }
+  const poleTolerance = Math.max(
+    POLE_LATITUDE_TOLERANCE_DEGREES,
+    NEAR_POLE_STEP_FRACTION * largestLatitudeStep
+  );
+  const touchesSouthPole = south <= -90 + poleTolerance;
+  const touchesNorthPole = north >= 90 - poleTolerance;
   // The unwrapped boundary longitude turns by +/-360 degrees around an enclosed pole.
   const enclosesPole = Math.abs(winding) > 180;
   if (enclosesPole) {
@@ -240,9 +264,10 @@ function refineEdgeExtremes(
       let start = Math.max(0, sample - 1) / last;
       let end = Math.min(last, sample + 1) / last;
       if (sample === 0 || sample === last) {
-        // At a corner, search only if the function still rises into the edge.
+        // At a corner, search only if the function still rises into the edge. A probe that
+        // rounds to the corner value can hide a rise, so it also starts the search.
         const probe = (sample === 0 ? CORNER_PROBE_FRACTION : last - CORNER_PROBE_FRACTION) / last;
-        if (direction * evaluate(probe, values[sample]) <= value) continue;
+        if (direction * evaluate(probe, values[sample]) < value) continue;
         start = sample === 0 ? 0 : (last - 1) / last;
         end = sample === 0 ? 1 / last : 1;
       }
