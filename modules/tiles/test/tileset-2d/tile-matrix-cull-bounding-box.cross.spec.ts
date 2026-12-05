@@ -5,7 +5,10 @@
 import {expect, test} from 'vitest';
 import {projectionEngine} from '@math.gl/geospatial/projection';
 import {createTileMatrixTileset2DAdapter} from '@loaders.gl/tiles/tileset-2d';
-import {getPolarStereographicPolePosition} from '../../src/tile-matrix-cull-bounding-box';
+import {
+  getPolarStereographicPolePosition,
+  getTileMatrixCullProjection
+} from '../../src/tile-matrix-cull-bounding-box';
 import type {
   GeoBoundingBox,
   TileMatrixSelectionGrid,
@@ -126,7 +129,11 @@ test('culling box contains the curved south edge of an EPSG:3031 tile that the o
   const [pointLongitude, pointLatitude] = toLngLat([0, 602000])!;
   expect(pointLongitude).toBeCloseTo(0, 9);
   expect(pointLatitude).toBeCloseTo(-84.463535, 6);
-  const box = expectBoxContainsTile(getCullBoundingBox(bounds, toLngLat), bounds, toLngLat);
+  const box = expectBoxContainsTile(
+    getCullBoundingBox(bounds, toLngLat, 'EPSG:3031'),
+    bounds,
+    toLngLat
+  );
   expect(box.south).toBeLessThanOrEqual(-84.481901);
   expect(box.south).toBeGreaterThan(-84.4821);
   expect(isInsideBox(box, [pointLongitude, pointLatitude])).toBe(true);
@@ -142,7 +149,11 @@ test('culling box of a tile that contains the South Pole covers all longitudes',
     [-1, -1, 1999999, 1999999],
     [-0.01, -0.01, 999999.99, 999999.99]
   ] as const) {
-    const box = expectBoxContainsTile(getCullBoundingBox(bounds, toLngLat), bounds, toLngLat);
+    const box = expectBoxContainsTile(
+      getCullBoundingBox(bounds, toLngLat, 'EPSG:3031'),
+      bounds,
+      toLngLat
+    );
     expect(box.south).toBe(-90);
     expect(box.north).toBeLessThan(-60);
     expect(getBoxWidth(box)).toBeGreaterThanOrEqual(360);
@@ -152,7 +163,11 @@ test('culling box of a tile that contains the South Pole covers all longitudes',
 test('culling box of a tile that contains the North Pole covers all longitudes', () => {
   const toLngLat = createToLngLat(ARCTIC_POLAR_STEREOGRAPHIC);
   const bounds = [-500000, -700000, 1500000, 1300000] as const;
-  const box = expectBoxContainsTile(getCullBoundingBox(bounds, toLngLat), bounds, toLngLat);
+  const box = expectBoxContainsTile(
+    getCullBoundingBox(bounds, toLngLat, 'EPSG:3413'),
+    bounds,
+    toLngLat
+  );
   expect(box.north).toBe(90);
   expect(box.south).toBeGreaterThan(70);
   expect(getBoxWidth(box)).toBeGreaterThanOrEqual(360);
@@ -213,10 +228,15 @@ test('culling box is null for an unknown grid next to a pole', () => {
   expect(getCullBoundingBox(bounds, north)).toBeNull();
 });
 
-test('culling box of a tile with an edge on a pole extends to that pole', () => {
+test('culling box of a geographic tile with an edge on a pole is the native rectangle', () => {
   // A geographic grid: the top edge is the North Pole.
-  const box = getCullBoundingBox([0, 80, 10, 90], ([x, y]) => [x, y])!;
-  expect(box).toEqual({west: -180, south: expect.closeTo(80, 9), east: 180, north: 90});
+  const box = getCullBoundingBox([0, 80, 10, 90], ([x, y]) => [x, y], 'CRS:84')!;
+  expect(box).toEqual({
+    west: expect.closeTo(0, 9),
+    south: expect.closeTo(80, 9),
+    east: expect.closeTo(10, 9),
+    north: 90
+  });
 });
 
 test('polar stereographic CRS identifiers give the grid position of the pole', () => {
@@ -239,11 +259,9 @@ test('polar stereographic CRS identifiers give the grid position of the pole', (
   }
 });
 
-test('a polar CRS identifier that does not match the converter is ignored', () => {
-  // The converter is not polar stereographic, so the pole hint fails its check.
-  const box = getCullBoundingBox([10, 20, 18, 24], ([x, y]) => [x, y], 'EPSG:3031')!;
-  expect(box.west).toBeCloseTo(10, 9);
-  expect(box.north).toBeCloseTo(24, 9);
+test('a polar CRS identifier that does not match the converter gives no culling box', () => {
+  // The converter is not polar stereographic, so the pole check fails.
+  expect(getCullBoundingBox([10, 20, 18, 24], ([x, y]) => [x, y], 'EPSG:3031')).toBeNull();
 });
 
 /** Returns a deterministic pseudo-random generator in [0, 1). */
@@ -265,10 +283,7 @@ test('culling box contains sampled interior points of random tiles near both pol
     Math.max(1, Math.round(10 ** (minimum + (maximum - minimum) * random()) * 65536)) / 65536;
   for (const [definition, crs] of [
     [ANTARCTIC_POLAR_STEREOGRAPHIC, 'EPSG:3031'],
-    [ARCTIC_POLAR_STEREOGRAPHIC, 'EPSG:3413'],
-    // An unknown CRS identifier: the generic search, or null next to a pole.
-    [ANTARCTIC_POLAR_STEREOGRAPHIC, 'test'],
-    [ARCTIC_POLAR_STEREOGRAPHIC, 'test']
+    [ARCTIC_POLAR_STEREOGRAPHIC, 'EPSG:3413']
   ]) {
     const toLngLat = createToLngLat(definition);
     for (let tile = 0; tile < 30; tile++) {
@@ -283,8 +298,7 @@ test('culling box contains sampled interior points of random tiles near both pol
       const bounds = [left, bottom, left + width, bottom + height] as const;
       const box = getCullBoundingBox(bounds, toLngLat, crs);
       // A known polar stereographic grid always gives a box.
-      if (crs !== 'test') expect(box).not.toBeNull();
-      if (box === null) continue;
+      expect(box).not.toBeNull();
       expectBoxContainsTile(box, bounds, toLngLat);
       // Points just inside the native point nearest the pole, where the latitude extremum is.
       const nearestX = Math.min(Math.max(0, left), left + width);
@@ -308,21 +322,16 @@ test('culling box contains sampled interior points of random tiles near both pol
 });
 
 test('culling box crosses the antimeridian when the tile does', () => {
-  const pacific = createToLngLat(PACIFIC_MERCATOR);
-  const pacificBounds = [-500000, 1000000, 500000, 2000000] as const;
-  const pacificBox = expectBoxContainsTile(
-    getCullBoundingBox(pacificBounds, pacific),
-    pacificBounds,
-    pacific
-  );
-  expect(pacificBox.west > pacificBox.east || pacificBox.east > 180).toBe(true);
-  expect(getBoxWidth(pacificBox)).toBeCloseTo(8.983152841195214, 9);
+  // A geographic tile from 170 to 190 degrees east.
+  const geographicBox = getCullBoundingBox([170, 0, 190, 10], ([x, y]) => [x, y], 'CRS:84')!;
+  expect(geographicBox.west > geographicBox.east || geographicBox.east > 180).toBe(true);
+  expect(getBoxWidth(geographicBox)).toBeCloseTo(20, 9);
 
   // An EPSG:3031 tile on the 180th meridian, away from the pole.
   const antarctic = createToLngLat(ANTARCTIC_POLAR_STEREOGRAPHIC);
   const antarcticBounds = [-1000000, -2600000, 1000000, -600000] as const;
   const antarcticBox = expectBoxContainsTile(
-    getCullBoundingBox(antarcticBounds, antarctic),
+    getCullBoundingBox(antarcticBounds, antarctic, 'EPSG:3031'),
     antarcticBounds,
     antarctic
   );
@@ -330,14 +339,60 @@ test('culling box crosses the antimeridian when the tile does', () => {
   expect(getBoxWidth(antarcticBox)).toBeLessThan(180);
 });
 
-test('culling box contains a UTM tile', () => {
-  const toLngLat = createToLngLat(UTM_ZONE_33);
-  for (const bounds of [
-    [400000, 5000000, 600000, 5200000],
-    [100000, 7000000, 900000, 7800000]
-  ] as const) {
-    const box = expectBoxContainsTile(getCullBoundingBox(bounds, toLngLat), bounds, toLngLat);
-    expect(getBoxWidth(box)).toBeLessThan(30);
+/**
+ * A smooth one-to-one converter from review. Its edge samples agree with the identity, but each
+ * of 16 columns bulges north or south between the samples.
+ */
+const BULGING_CONVERTER: ToLngLat = ([x, y]) => {
+  const k = Math.floor(16 * x);
+  return [x, y + (-1) ** k * x * (1 - x) * Math.sin(Math.PI * (16 * x - k))];
+};
+
+test('culling box is null for a CRS without a proven bound', () => {
+  // The tile contains [0.53125, 1.249023], north of every edge sample.
+  const point = BULGING_CONVERTER([0.53125, 1])!;
+  expect(point[1]).toBeCloseTo(1.249023, 6);
+  for (const crs of ['test', 'EPSG:32633', 'EPSG:3857', 'EPSG:3031']) {
+    expect(getCullBoundingBox([0, 0, 1, 1], BULGING_CONVERTER, crs), crs).toBeNull();
+  }
+  // Curved projections without an exact path.
+  const utm = createToLngLat(UTM_ZONE_33);
+  expect(getCullBoundingBox([400000, 5000000, 600000, 5200000], utm, 'EPSG:32633')).toBeNull();
+  expect(getCullBoundingBox([400000, 5000000, 600000, 5200000], utm, UTM_ZONE_33)).toBeNull();
+  const pacific = createToLngLat(PACIFIC_MERCATOR);
+  expect(getCullBoundingBox([-500000, 1000000, 500000, 2000000], pacific, 'test')).toBeNull();
+  // A polar stereographic converter with an unknown CRS identifier.
+  const south = createToLngLat(ANTARCTIC_POLAR_STEREOGRAPHIC);
+  expect(getCullBoundingBox([-600000, 600000, 1400000, 2600000], south, 'test')).toBeNull();
+});
+
+test('culling box of a geographic grid is the native rectangle in longitude, latitude order', () => {
+  const bounds = [10, 20, 18, 24] as const;
+  for (const crs of [
+    'EPSG:4326',
+    'urn:ogc:def:crs:EPSG::4326',
+    'http://www.opengis.net/def/crs/EPSG/0/4326',
+    'CRS:84',
+    'OGC:CRS84',
+    'urn:ogc:def:crs:OGC:1.3:CRS84',
+    'http://www.opengis.net/def/crs/OGC/1.3/CRS84'
+  ]) {
+    // Grid coordinates are canonical X/Y, so x is the longitude even for EPSG:4326.
+    const box = getCullBoundingBox(bounds, ([x, y]) => [x, y], crs)!;
+    expect(box, crs).not.toBeNull();
+    expect([box.west, box.south, box.east, box.north].map(value => value.toFixed(9))).toEqual([
+      '10.000000000',
+      '20.000000000',
+      '18.000000000',
+      '24.000000000'
+    ]);
+    expect(box.west).toBeLessThanOrEqual(10);
+    expect(box.north).toBeGreaterThanOrEqual(24);
+    // A converter in latitude, longitude order does not match the CRS.
+    expect(
+      getCullBoundingBox(bounds, ([x, y]) => [y, x], crs),
+      crs
+    ).toBeNull();
   }
 });
 
@@ -352,39 +407,57 @@ test('culling box of a Web Mercator tile equals the exact tile bounds', () => {
     [-2 * quarter, quarter, -quarter, 2 * quarter],
     [quarter, -2 * quarter, 2 * quarter, -quarter]
   ] as const) {
-    const box = expectBoxContainsTile(getCullBoundingBox(bounds, toLngLat), bounds, toLngLat);
+    const box = expectBoxContainsTile(
+      getCullBoundingBox(bounds, toLngLat, 'EPSG:3857'),
+      bounds,
+      toLngLat
+    );
     const [left, bottom, right, top] = bounds;
     expect(box.west).toBeCloseTo((left / WEB_MERCATOR_HALF_WIDTH) * 180, 9);
     expect(box.east).toBeCloseTo((right / WEB_MERCATOR_HALF_WIDTH) * 180, 9);
     expect(box.south).toBeCloseTo(getLatitude(bottom), 9);
     expect(box.north).toBeCloseTo(getLatitude(top), 9);
+    for (const crs of ['EPSG:900913', 'http://www.opengis.net/def/crs/EPSG/0/3857']) {
+      expect(getCullBoundingBox(bounds, toLngLat, crs), crs).toEqual(box);
+    }
   }
+  // A converter that is not Web Mercator fails the corner check.
+  expect(getCullBoundingBox([0, 0, quarter, quarter], ([x, y]) => [x, y], 'EPSG:3857')).toBeNull();
 });
 
 test('culling box is null when the projection fails anywhere on the tile', () => {
   const bounds = [10, 20, 18, 24] as const;
   const failures: ToLngLat[] = [
-    ([x, y]) => (x === 12 ? null : [x, y]),
+    ([x, y]) => (x === 10 ? null : [x, y]),
     ([x, y]) => [x === 18 ? NaN : x, y],
     ([x, y]) => [x, y === 24 ? 91 : y],
     ([x, y]) => {
-      if (x > 13 && x < 14) throw new Error('outside projection domain');
+      if (y === 20) throw new Error('outside projection domain');
       return [x, y];
     }
   ];
   for (const toLngLat of failures) {
-    expect(getCullBoundingBox(bounds, toLngLat)).toBeNull();
+    expect(getCullBoundingBox(bounds, toLngLat, 'CRS:84')).toBeNull();
   }
-  // A geographic grid gives its own bounds.
-  const box = getCullBoundingBox(bounds, ([x, y]) => [x, y])!;
-  expect([box.west, box.south, box.east, box.north].map(value => value.toFixed(9))).toEqual([
-    '10.000000000',
-    '20.000000000',
-    '18.000000000',
-    '24.000000000'
-  ]);
-  expect(box.west).toBeLessThanOrEqual(10);
-  expect(box.north).toBeGreaterThanOrEqual(24);
+});
+
+test('CRS identifiers select the exact culling box paths', () => {
+  for (const [crs, expected] of [
+    ['EPSG:4326', {type: 'geographic'}],
+    ['ogc:crs84', {type: 'geographic'}],
+    ['urn:ogc:def:crs:OGC::CRS84', {type: 'geographic'}],
+    ['EPSG:3857', {type: 'web-mercator'}],
+    ['EPSG:3785', {type: 'web-mercator'}],
+    ['EPSG:900913', {type: 'web-mercator'}],
+    ['EPSG:102100', {type: 'web-mercator'}],
+    ['EPSG:3031', {type: 'polar-stereographic', polePosition: [0, 0]}],
+    ['EPSG:4269', null],
+    ['EPSG:32633', null],
+    ['+proj=longlat +datum=WGS84', null],
+    ['test', null]
+  ] as const) {
+    expect(getTileMatrixCullProjection(crs), crs).toEqual(expected);
+  }
 });
 
 test('the culling box hook is present only with a converter', () => {

@@ -13,8 +13,8 @@ import type {NonGeoBoundingBox, TileIndex} from './tileset-2d/types';
 import {resolveTileGridTile, validateTileGrid} from '@loaders.gl/core/loader-utils/tile-grid';
 import type {Tileset2DAdapter, Tileset2DTraversalContext} from './tileset-2d/adapter';
 import {
-  getPolarStereographicPolePosition,
-  getTileMatrixCullBoundingBox
+  getTileMatrixCullBoundingBox,
+  getTileMatrixCullProjection
 } from './tile-matrix-cull-bounding-box';
 import type {GetTileDataParameters} from '@loaders.gl/core/loader-utils';
 
@@ -350,20 +350,20 @@ export function createTileMatrixTileset2DAdapter(
       }
       return outline;
     };
-    // A known polar stereographic CRS gives an exact box; null for any other CRS.
-    const polePosition = getPolarStereographicPolePosition(matrixSet.crs);
+    // Geographic, Web Mercator and known polar stereographic CRSs have an exact box.
+    const cullProjection = getTileMatrixCullProjection(matrixSet.crs);
     /**
-     * Returns a geographic box that contains the whole tile, for hard culling. Unlike the
-     * sampled outline, it includes the true extremum of each curved edge, a pole inside the
-     * tile, and an antimeridian crossing. Returns null where the conversion fails, and next to
-     * a pole unless the CRS is a known polar stereographic projection.
+     * Returns a geographic box that contains the whole tile, for hard culling. The box is exact
+     * for a geographic (EPSG:4326, CRS84), Web Mercator or known polar stereographic CRS. For
+     * any other CRS, and where the conversion fails or does not match the CRS, it returns null:
+     * no conservative bound is known, so a consumer must not cull the tile.
      */
     adapter.getTileCullBoundingBox = (_context, index) => {
       const {matrix, resolved} = resolveMatrixIndex(index);
       return getTileMatrixCullBoundingBox(
         getTileBounds(matrix, resolved.x, resolved.y),
         toLngLat,
-        polePosition
+        cullProjection
       );
     };
   }

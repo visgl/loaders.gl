@@ -150,36 +150,34 @@ edge and returns a 16-position ring without a repeated closing point. It returns
 position cannot be converted to finite longitude and latitude. A curved projected edge can bulge
 past the ring, so the ring can be smaller than the tile.
 
-`getTileCullBoundingBox` returns a box `{west, south, east, north}` that contains the whole tile,
-for hard culling:
+`getTileCullBoundingBox` returns a box `{west, south, east, north}` for hard culling. It
+returns a box only when the box provably contains the whole tile, else `null`. A `null` box
+means that no conservative bound is known, so a consumer must not cull the tile. A sampled search over an arbitrary `toLngLat` cannot prove containment,
+so the hook does not use one. The CRS identifier of the TileMatrixSet selects the path. Grid
+coordinates are in canonical X/Y order (x east, y north):
 
-- Latitude and longitude have no critical points away from the poles, so their extremes over a
-  tile without a pole are on the tile boundary.
-- The hook samples 16 segments per edge. A golden-section search then finds the true extremum
-  near each sampled local extremum. This assumes at most one extremum of latitude or unwrapped
-  longitude per segment, which holds for tile edges in standard projections.
-- Padding: a sampled extremum, for example at a corner, gets 1e-10 degrees for floating-point
-  noise. An extremum that the search finds inside an edge gets 1e-7 degrees (about 1 cm).
-- If the unwrapped boundary longitude turns by 360 degrees, the tile contains a pole. The box
-  then covers all longitudes and extends to that pole.
-- Near a pole, the search can stop short of a sharp latitude extremum. If a boundary sample is
-  at a pole, the box covers all longitudes and extends to that pole. Else, if the tile does not
-  enclose a pole and its boundary is closer to a pole than 1e-3 of the largest latitude step
-  between boundary samples (at least 1e-7 degrees), the hook returns `null`.
-- Polar stereographic grids get an exact box. The CRS of the TileMatrixSet must be a polar
-  stereographic EPSG code (3031, 3411, 3412, 3413, 3976, 3995, 3996, 5041, 5042, 32661, 32761)
-  or a PROJ string with `+proj=stere +lat_0=90` or `+lat_0=-90`, or `+proj=ups`. `toLngLat` must
-  convert the grid position of the pole to latitude +/-90. Then the pole clamped into the tile
-  gives the poleward latitude, and the corners give the other bounds, because latitude is monotone
-  in the distance from the pole. This box needs 6 conversions and never returns `null` near a pole.
-- Away from the poles, the box from the search depends on the assumptions above. It is not a proof
-  of containment for an arbitrary `toLngLat`.
-- If the tile crosses the antimeridian, `east` is larger than 180.
-- The hook returns `null` if the conversion returns `null`, a non-finite value or a latitude
-  outside [-90, 90], or throws, anywhere it probes. deck.gl then keeps the tile rather than
-  culling it.
+- Geographic: `EPSG:4326`, `CRS:84`, `OGC:CRS84` and their OGC URI and URN forms. The box is the
+  native rectangle, with x as longitude and latitudes clamped to [-90, 90].
+- Web Mercator: EPSG 3857, 3785, 900913, 102100 and 102113. Longitude is linear in x and
+  latitude increases with y, so the inverse of the corners gives the exact box.
+- Polar stereographic: EPSG 3031, 3411, 3412, 3413, 3976, 3995, 3996, 5041, 5042, 32661 and
+  32761, or a PROJ string with `+proj=stere +lat_0=90` or `+lat_0=-90`, or `+proj=ups`, in
+  meters without `+axis`. Latitude is monotone in the distance from the pole. The pole clamped
+  into the tile gives the poleward latitude, and the corners give the other bounds. A tile that
+  contains the pole covers all longitudes and extends to the pole. `toLngLat` must convert the
+  grid position of the pole to latitude +/-90 (within 1e-7 degrees), else the hook returns `null`.
+- Any other CRS, including PROJ strings for geographic or Web Mercator grids: the hook returns
+  `null`.
 
-The cost is about 70 to 200 conversions per tile. deck.gl computes the box once per tile header.
+The geographic and Web Mercator boxes come from the CRS definition. The hook converts the four
+corners with `toLngLat` and returns `null` if a corner differs from the closed form by more than
+1e-7 degrees. This check finds a swapped axis order or a wrong CRS identifier. It does not prove
+that `toLngLat` is the inverse of the CRS between the corners. Each side of a box gets a pad of
+1e-10 degrees for floating-point noise. If the tile crosses the antimeridian, `east` is larger
+than 180. The hook also returns `null` if the conversion returns `null`, a non-finite value or a
+latitude outside [-90, 90], or throws, at a position that it converts. The cost is 4 to 6
+conversions per tile.
+
 The loaders.gl `Tileset2D` uses the tile's native bounding box and does not use either hook.
 
 ## Support by source

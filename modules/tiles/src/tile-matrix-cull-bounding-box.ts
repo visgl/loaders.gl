@@ -9,29 +9,68 @@ export type TileMatrixToLngLat = (
   position: readonly [number, number]
 ) => [number, number] | number[] | null;
 
-/** Number of equal segments sampled on each tile edge before the extremum search. */
-const EDGE_SEGMENT_COUNT = 16;
-/** Conversions per golden-section search; the bracket shrinks to 0.618^28, about 1.4e-6. */
-const SEARCH_ITERATION_COUNT = 30;
-/** Distance of the corner probe from the corner, as a fraction of one segment. */
-const CORNER_PROBE_FRACTION = 1e-6;
+/** A CRS for which the culling box has an exact closed form. */
+export type TileMatrixCullProjection =
+  | {
+      /** WGS84 longitude and latitude in degrees; grid x is the longitude. */
+      type: 'geographic';
+    }
+  | {
+      /** Spherical Web Mercator in meters on the WGS84 datum. */
+      type: 'web-mercator';
+    }
+  | {
+      /** Polar stereographic in meters. */
+      type: 'polar-stereographic';
+      /** Grid position of the pole. */
+      polePosition: readonly [number, number];
+    };
+
 /** Pad in degrees on every side for floating-point noise (about 10 micrometers). */
 const FLOATING_POINT_PADDING_DEGREES = 1e-10;
-/** Pad in degrees for an extremum that the search finds inside an edge (about 1 cm). */
-const INTERIOR_EXTREMUM_PADDING_DEGREES = 1e-7;
-/** A search result must exceed the samples by more than this to count as an interior extremum. */
+/** A latitude larger than 90 by this much is not a floating-point rounding of 90. */
 const FLOATING_POINT_NOISE_DEGREES = 1e-12;
 /** A latitude this close to +/-90 degrees means that the tile touches a pole. */
 const POLE_LATITUDE_TOLERANCE_DEGREES = 1e-7;
+/** Largest difference in degrees between `toLngLat` and the closed form at a tile corner. */
+const CORNER_MATCH_TOLERANCE_DEGREES = 1e-7;
+/** Half of the Web Mercator world width in meters. */
+const WEB_MERCATOR_HALF_WIDTH = 20037508.342789244;
+
+/** EPSG codes of WGS84 longitude, latitude grids (canonical X/Y is longitude, latitude). */
+const GEOGRAPHIC_EPSG_CODES = new Set(['4326']);
+/** EPSG and ESRI codes of spherical Web Mercator. */
+const WEB_MERCATOR_EPSG_CODES = new Set(['3857', '3785', '900913', '102100', '102113']);
+/** OGC CRS84 identifiers, without case. */
+const CRS84_PATTERN =
+  /^(?:CRS:84|OGC:CRS84|urn:ogc:def:crs:OGC:[^:]*:CRS84|https?:\/\/www\.opengis\.net\/def\/crs\/OGC\/[^/]+\/CRS84)$/i;
+
+/** Returns the EPSG code of `EPSG:<code>` and the OGC EPSG URI and URN forms, else null. */
+function getEpsgCode(crs: string): string | null {
+  return (
+    /^(?:EPSG:+|urn:ogc:def:crs:EPSG:[^:]*:|https?:\/\/www\.opengis\.net\/def\/crs\/EPSG\/[^/]+\/)(\d+)$/i.exec(
+      crs.trim()
+    )?.[1] || null
+  );
+}
+
 /**
- * A boundary closer to a pole than this fraction of the largest latitude step between boundary
- * samples counts as touching the pole. The search can miss an extremum by about 3e-6 of a segment
- * (the last bracket or the corner probe). Next to a pole that miss is first order in latitude,
- * so the guard is 300 times larger.
+ * Returns the CRS of a TileMatrixSet if the culling box has an exact closed form for it, else
+ * null. The CRSs are:
+ * - Geographic: `EPSG:4326` and OGC CRS84 (`CRS:84`, `OGC:CRS84` and the OGC URI and URN forms).
+ * - Web Mercator: EPSG 3857, 3785, 900913, 102100 and 102113.
+ * - Polar stereographic: see {@link getPolarStereographicPolePosition}.
+ * Any other identifier, including PROJ strings for these projections, gives null.
  */
-const NEAR_POLE_STEP_FRACTION = 1e-3;
-/** Inverse of the golden ratio. */
-const GOLDEN_RATIO_INVERSE = (Math.sqrt(5) - 1) / 2;
+export function getTileMatrixCullProjection(crs: string): TileMatrixCullProjection | null {
+  const epsgCode = getEpsgCode(crs);
+  if (CRS84_PATTERN.test(crs.trim()) || (epsgCode && GEOGRAPHIC_EPSG_CODES.has(epsgCode))) {
+    return {type: 'geographic'};
+  }
+  if (epsgCode && WEB_MERCATOR_EPSG_CODES.has(epsgCode)) return {type: 'web-mercator'};
+  const polePosition = getPolarStereographicPolePosition(crs);
+  return polePosition ? {type: 'polar-stereographic', polePosition} : null;
+}
 
 /** Grid positions of the pole for polar stereographic EPSG codes. */
 const POLAR_STEREOGRAPHIC_POLE_POSITIONS: Record<string, readonly [number, number]> = {
@@ -57,10 +96,7 @@ const POLAR_STEREOGRAPHIC_POLE_POSITIONS: Record<string, readonly [number, numbe
  * The culling box checks the result: `toLngLat` must convert it to a pole.
  */
 export function getPolarStereographicPolePosition(crs: string): readonly [number, number] | null {
-  const epsgCode =
-    /^(?:EPSG:+|urn:ogc:def:crs:EPSG:[^:]*:|https?:\/\/www\.opengis\.net\/def\/crs\/EPSG\/[^/]+\/)(\d+)$/i.exec(
-      crs.trim()
-    )?.[1];
+  const epsgCode = getEpsgCode(crs);
   if (epsgCode) return POLAR_STEREOGRAPHIC_POLE_POSITIONS[epsgCode] || null;
   if (!crs.trim().startsWith('+')) return null;
   const parameters = new Map<string, string>();
@@ -86,81 +122,105 @@ export function getPolarStereographicPolePosition(crs: string): readonly [number
   return position.every(Number.isFinite) ? position : null;
 }
 
-/** Running extremes of one function along the tile boundary. */
-type Extremes = {
-  /** Lowest value found. */
-  minimum: number;
-  /** Highest value found. */
-  maximum: number;
-  /** True when the lowest value came from a search inside an edge. */
-  minimumIsInterior: boolean;
-  /** True when the highest value came from a search inside an edge. */
-  maximumIsInterior: boolean;
-};
-
 /**
  * Returns a geographic box that contains the whole tile `[left, bottom, right, top]`, or null.
  *
- * Latitude and longitude have no critical points away from the poles. If `toLngLat` is
- * continuous and one-to-one on the tile, their extremes over a pole-free tile are therefore on
- * the tile boundary. This function finds them edge by edge:
- * - It samples 16 segments on each straight edge in the grid CRS.
- * - It finds the true extremum near each sampled local extremum with a golden-section search.
- *   A corner is an extremum only if a probe next to it does not exceed it.
- * - The search assumes that latitude and unwrapped longitude have at most one extremum per
- *   segment, which holds for the edges of tiles in standard projections.
+ * The box is exact only for the CRSs that {@link getTileMatrixCullProjection} knows. For any
+ * other CRS (`projection` null), the function returns null. A sampled search over an arbitrary
+ * converter cannot prove that a box contains the tile, so there is no such search.
  *
- * Padding policy: a sampled extremum, for example at a corner, gets a pad of 1e-10 degrees for
- * floating-point noise. An extremum that the search finds inside an edge gets a pad of 1e-7
- * degrees (about 1 cm), which is much larger than the search tolerance. Latitudes are clamped
- * to [-90, 90].
+ * Grid coordinates are in canonical X/Y order (x east, y north), as in the TileMatrix adapter.
+ * - Geographic: the box is the native rectangle, with latitudes clamped to [-90, 90].
+ * - Web Mercator: longitude is linear in x, and latitude increases monotonically with y. The box
+ *   is the closed-form inverse of the corners.
+ * - Polar stereographic: latitude is monotone in the grid distance from the pole, and longitude
+ *   is the direction from the pole. The pole clamped into the tile gives the poleward latitude,
+ *   and the corners give the other bounds. A tile that contains the pole covers all longitudes
+ *   and extends to the pole.
  *
- * Poles: if the unwrapped boundary longitude turns by 360 degrees, the tile contains a pole.
- * A boundary in one hemisphere encloses the pole of that hemisphere. The box then covers all
- * longitudes and extends to that pole. A boundary that crosses the equator extends the box to both
- * poles.
+ * The geographic and Web Mercator boxes come from the CRS definition, not from `toLngLat`. The
+ * function converts the four corners with `toLngLat`, and returns null if a corner differs from
+ * the closed form by more than 1e-7 degrees. This check finds a swapped axis order or a wrong
+ * CRS identifier. It does not prove that `toLngLat` is the inverse of the CRS between the
+ * corners. The polar box uses `toLngLat` at the corners and at the point nearest the pole. It is
+ * exact if `toLngLat` is a polar stereographic inverse, and the function returns null if the
+ * pole position does not convert to a latitude within 1e-7 degrees of +/-90.
  *
- * Near a pole: the colatitude along an edge that passes next to a pole has a sharp minimum, and
- * the search can stop short of it by about 3e-6 of a segment. The search therefore gives no box
- * for a tile next to a pole:
- * - If a boundary sample is at a pole (latitude exactly +/-90), the box extends to that pole and
- *   covers all longitudes.
- * - Else, if the tile does not enclose a pole and a boundary latitude is closer to a pole than
- *   1e-3 of the largest latitude step between boundary samples (and at least 1e-7 degrees), the
- *   function returns null. deck.gl then keeps the tile.
- * Away from the poles, the search result depends on the assumptions above; it is not a proof.
+ * Each side gets a pad of 1e-10 degrees for floating-point noise. When the tile crosses the
+ * antimeridian, `east` is larger than 180. A box 360 degrees or more wide covers all longitudes.
  *
- * Exact path: `polePosition` is the grid position of a pole for a polar stereographic grid.
- * If `toLngLat` converts it to a latitude within 1e-7 degrees of +/-90, the box comes from the
- * geometry alone. In such a grid, latitude is monotone in the grid distance from the pole, and
- * longitude is the direction from the pole. Thus the point of the tile nearest the pole (the pole
- * clamped into the tile) gives the poleward latitude, the corners give the other latitude bound,
- * and the corners give the longitude bounds. A tile that contains the pole covers all longitudes
- * and extends to the pole. Each side gets the 1e-10 degree noise pad. This path is exact if
- * `toLngLat` is a polar stereographic inverse with its pole at `polePosition`.
- *
- * Antimeridian: longitudes are unwrapped along the boundary. When the tile crosses the
- * antimeridian, `east` is larger than 180. Otherwise the box is in [-180, 180], apart from the
- * noise pad at a tile edge on the antimeridian.
- *
- * Returns null if the converter throws, returns null, a non-finite value or a latitude outside
- * [-90, 90] at any probe. Cost: 64 boundary samples, up to 8 corner probes, 30 conversions for
- * each interior extremum (usually zero to two). The exact path uses 6 conversions.
+ * Returns null if the converter throws, or returns null, a non-finite value or a latitude outside
+ * [-90, 90], at any position that it converts. Cost: 4 to 6 conversions.
  */
 export function getTileMatrixCullBoundingBox(
   bounds: readonly [left: number, bottom: number, right: number, top: number],
   toLngLat: TileMatrixToLngLat,
-  polePosition?: readonly [number, number] | null
+  projection: TileMatrixCullProjection | null
 ): GeoBoundingBox | null {
   try {
-    return (
-      (polePosition && computePolarCullBoundingBox(bounds, toLngLat, polePosition)) ||
-      computeCullBoundingBox(bounds, toLngLat)
-    );
+    switch (projection?.type) {
+      case 'geographic':
+        return computeClosedFormCullBoundingBox(bounds, toLngLat, ([x, y]) => [x, y], 90);
+      case 'web-mercator':
+        return computeClosedFormCullBoundingBox(bounds, toLngLat, inverseWebMercator, Infinity);
+      case 'polar-stereographic':
+        return computePolarCullBoundingBox(bounds, toLngLat, projection.polePosition);
+      default:
+        // No conservative bound is known for this CRS, so the tile must not be culled.
+        return null;
+    }
   } catch {
-    // A converter that fails anywhere on the tile gives no conservative bound.
+    // A converter that fails gives no conservative bound.
     return null;
   }
+}
+
+/** Converts a Web Mercator position in meters to [longitude, latitude] in degrees. */
+function inverseWebMercator([x, y]: readonly [number, number]): [number, number] {
+  return [
+    (x / WEB_MERCATOR_HALF_WIDTH) * 180,
+    (Math.atan(Math.sinh((y / WEB_MERCATOR_HALF_WIDTH) * Math.PI)) * 180) / Math.PI
+  ];
+}
+
+/**
+ * Computes the culling box for a CRS in which longitude increases with x and depends only on x,
+ * and latitude increases with y and depends only on y. The corners then give the exact bounds.
+ * `maximumY` clamps y first: a geographic grid can extend past a pole, where no positions exist.
+ * Returns null if `toLngLat` does not match `inverse` at the corners; throws if it fails.
+ */
+function computeClosedFormCullBoundingBox(
+  [left, bottom, right, top]: readonly [number, number, number, number],
+  toLngLat: TileMatrixToLngLat,
+  inverse: (position: readonly [number, number]) => [number, number],
+  maximumY: number
+): GeoBoundingBox | null {
+  const clampY = (y: number) => Math.max(-maximumY, Math.min(maximumY, y));
+  for (const [x, y] of [
+    [left, bottom],
+    [right, bottom],
+    [right, top],
+    [left, top]
+  ] as const) {
+    const position: [number, number] = [x, clampY(y)];
+    const expected = inverse(position);
+    const [longitude, latitude] = convertPosition(toLngLat, position);
+    if (
+      Math.abs(unwrapLongitude(longitude, expected[0]) - expected[0]) >
+        CORNER_MATCH_TOLERANCE_DEGREES ||
+      Math.abs(latitude - expected[1]) > CORNER_MATCH_TOLERANCE_DEGREES
+    ) {
+      return null;
+    }
+  }
+  const [west, south] = inverse([left, clampY(bottom)]);
+  const [east, north] = inverse([right, clampY(top)]);
+  return normalizeBox(
+    west - FLOATING_POINT_PADDING_DEGREES,
+    south - FLOATING_POINT_PADDING_DEGREES,
+    east + FLOATING_POINT_PADDING_DEGREES,
+    north + FLOATING_POINT_PADDING_DEGREES
+  );
 }
 
 /**
@@ -234,123 +294,6 @@ function convertPosition(
   return [longitude!, Math.max(-90, Math.min(90, latitude!))];
 }
 
-/** Computes the culling box with the edge search; throws if the converter fails. */
-function computeCullBoundingBox(
-  [left, bottom, right, top]: readonly [number, number, number, number],
-  toLngLat: TileMatrixToLngLat
-): GeoBoundingBox | null {
-  // Counter-clockwise in the grid CRS (x right, y up).
-  const corners: [number, number][] = [
-    [left, bottom],
-    [right, bottom],
-    [right, top],
-    [left, top]
-  ];
-  /** Returns the grid position at a fraction along one edge. */
-  const getEdgePosition = (edge: number, fraction: number): [number, number] => {
-    const start = corners[edge];
-    const end = corners[(edge + 1) % corners.length];
-    return [start[0] + (end[0] - start[0]) * fraction, start[1] + (end[1] - start[1]) * fraction];
-  };
-  /** Converts one grid position and validates the result. */
-  const convert = (position: [number, number]): [number, number] =>
-    convertPosition(toLngLat, position);
-
-  // Sample the ring and unwrap longitudes so that consecutive samples differ by at most 180.
-  const sampleCount = corners.length * EDGE_SEGMENT_COUNT;
-  const latitudes: number[] = [];
-  const longitudes: number[] = [];
-  let firstLngLat: [number, number] = [0, 0];
-  for (let sample = 0; sample <= sampleCount; sample++) {
-    // The ring closes on the first corner, so reuse its conversion.
-    const [longitude, latitude] =
-      sample === sampleCount
-        ? firstLngLat
-        : convert(
-            getEdgePosition(
-              Math.floor(sample / EDGE_SEGMENT_COUNT),
-              (sample % EDGE_SEGMENT_COUNT) / EDGE_SEGMENT_COUNT
-            )
-          );
-    if (sample === 0) firstLngLat = [longitude, latitude];
-    latitudes.push(latitude);
-    longitudes.push(sample === 0 ? longitude : unwrapLongitude(longitude, longitudes[sample - 1]));
-  }
-  const winding = longitudes[sampleCount] - longitudes[0];
-
-  const latitudeExtremes = createExtremes(latitudes);
-  const longitudeExtremes = createExtremes(longitudes);
-  for (let edge = 0; edge < corners.length; edge++) {
-    const offset = edge * EDGE_SEGMENT_COUNT;
-    const edgeLatitudes = latitudes.slice(offset, offset + EDGE_SEGMENT_COUNT + 1);
-    const edgeLongitudes = longitudes.slice(offset, offset + EDGE_SEGMENT_COUNT + 1);
-    // Latitude and longitude probe the same corner points, so cache each conversion.
-    const conversions = new Map<number, [number, number]>();
-    /** Converts the position at a fraction along this edge. */
-    const evaluate = (fraction: number): [number, number] => {
-      let lngLat = conversions.get(fraction);
-      if (!lngLat) {
-        lngLat = convert(getEdgePosition(edge, fraction));
-        conversions.set(fraction, lngLat);
-      }
-      return lngLat;
-    };
-    refineEdgeExtremes(edgeLatitudes, fraction => evaluate(fraction)[1], latitudeExtremes);
-    refineEdgeExtremes(
-      edgeLongitudes,
-      (fraction, reference) => unwrapLongitude(evaluate(fraction)[0], reference),
-      longitudeExtremes
-    );
-  }
-
-  let south = padExtreme(latitudeExtremes.minimum, -1, latitudeExtremes.minimumIsInterior);
-  let north = padExtreme(latitudeExtremes.maximum, 1, latitudeExtremes.maximumIsInterior);
-  let west = padExtreme(longitudeExtremes.minimum, -1, longitudeExtremes.minimumIsInterior);
-  let east = padExtreme(longitudeExtremes.maximum, 1, longitudeExtremes.maximumIsInterior);
-
-  // Next to a pole, colatitude along an edge has a sharp minimum, and the search with a fixed
-  // budget can stop short of it. Such a tile gets no box unless it encloses or reaches the pole.
-  let largestLatitudeStep = 0;
-  for (let sample = 0; sample < sampleCount; sample++) {
-    const step = Math.abs(latitudes[sample + 1] - latitudes[sample]);
-    largestLatitudeStep = Math.max(largestLatitudeStep, step);
-  }
-  const poleTolerance = Math.max(
-    POLE_LATITUDE_TOLERANCE_DEGREES,
-    NEAR_POLE_STEP_FRACTION * largestLatitudeStep
-  );
-  // A boundary sample at a pole: the box can extend to it.
-  const reachesSouthPole = latitudeExtremes.minimum <= -90;
-  const reachesNorthPole = latitudeExtremes.maximum >= 90;
-  // The unwrapped boundary longitude turns by +/-360 degrees around an enclosed pole.
-  const enclosesPole = Math.abs(winding) > 180;
-  if (
-    !enclosesPole &&
-    ((south <= -90 + poleTolerance && !reachesSouthPole) ||
-      (north >= 90 - poleTolerance && !reachesNorthPole))
-  ) {
-    return null;
-  }
-  if (enclosesPole) {
-    // A boundary in one hemisphere encloses the pole of that hemisphere. A boundary that crosses
-    // the equator could enclose either pole, so the box then extends to both.
-    if (north < 0) {
-      south = -90;
-    } else if (south > 0) {
-      north = 90;
-    } else {
-      south = -90;
-      north = 90;
-    }
-  }
-  if (reachesSouthPole) south = -90;
-  if (reachesNorthPole) north = 90;
-  if (enclosesPole || reachesSouthPole || reachesNorthPole || east - west >= 360) {
-    return {west: -180, south: Math.max(-90, south), east: 180, north: Math.min(90, north)};
-  }
-  return normalizeBox(west, south, east, north);
-}
-
 /**
  * Moves the box center into [-180, 180] and clamps the latitudes. A box that then reaches west of
  * -180 by more than the noise pad crosses the antimeridian, and moves east so that east > 180
@@ -373,90 +316,4 @@ function normalizeBox(west: number, south: number, east: number, north: number):
 /** Returns the longitude, moved by whole turns to within 180 degrees of the reference. */
 function unwrapLongitude(longitude: number, reference: number): number {
   return longitude - 360 * Math.round((longitude - reference) / 360);
-}
-
-/** Starts the running extremes from the samples. */
-function createExtremes(values: number[]): Extremes {
-  return {
-    minimum: Math.min(...values),
-    maximum: Math.max(...values),
-    minimumIsInterior: false,
-    maximumIsInterior: false
-  };
-}
-
-/** Moves an extreme outward: by the interior pad if the search found it inside an edge, else by the noise pad. */
-function padExtreme(value: number, direction: 1 | -1, isInterior: boolean): number {
-  const padding = isInterior ? INTERIOR_EXTREMUM_PADDING_DEGREES : FLOATING_POINT_PADDING_DEGREES;
-  return value + direction * padding;
-}
-
-/**
- * Searches each sampled local extremum of one function along one edge and updates the extremes.
- * `evaluate(fraction, reference)` returns the function at a fraction along the edge; the
- * reference is the sampled value next to it, which unwraps longitudes.
- */
-function refineEdgeExtremes(
-  values: number[],
-  evaluate: (fraction: number, reference: number) => number,
-  extremes: Extremes
-): void {
-  const last = values.length - 1;
-  for (const direction of [1, -1] as const) {
-    for (let sample = 0; sample <= last; sample++) {
-      const value = direction * values[sample];
-      const previous = sample > 0 ? direction * values[sample - 1] : -Infinity;
-      const next = sample < last ? direction * values[sample + 1] : -Infinity;
-      // A local extremum that is not on a flat run of equal samples.
-      if (value < previous || value < next || (value === previous && value === next)) {
-        continue;
-      }
-      let start = Math.max(0, sample - 1) / last;
-      let end = Math.min(last, sample + 1) / last;
-      if (sample === 0 || sample === last) {
-        // At a corner, search only if the function still rises into the edge. A probe that
-        // rounds to the corner value can hide a rise, so it also starts the search.
-        const probe = (sample === 0 ? CORNER_PROBE_FRACTION : last - CORNER_PROBE_FRACTION) / last;
-        if (direction * evaluate(probe, values[sample]) < value) continue;
-        start = sample === 0 ? 0 : (last - 1) / last;
-        end = sample === 0 ? 1 / last : 1;
-      }
-      const found =
-        direction *
-        searchMaximum(fraction => direction * evaluate(fraction, values[sample]), start, end);
-      if (direction > 0 && found > extremes.maximum + FLOATING_POINT_NOISE_DEGREES) {
-        extremes.maximum = found;
-        extremes.maximumIsInterior = true;
-      } else if (direction < 0 && found < extremes.minimum - FLOATING_POINT_NOISE_DEGREES) {
-        extremes.minimum = found;
-        extremes.minimumIsInterior = true;
-      }
-    }
-  }
-}
-
-/** Returns the largest value that a golden-section search finds in [start, end]. */
-function searchMaximum(evaluate: (fraction: number) => number, start: number, end: number): number {
-  let lower = start;
-  let upper = end;
-  let first = upper - GOLDEN_RATIO_INVERSE * (upper - lower);
-  let second = lower + GOLDEN_RATIO_INVERSE * (upper - lower);
-  let firstValue = evaluate(first);
-  let secondValue = evaluate(second);
-  for (let iteration = 2; iteration < SEARCH_ITERATION_COUNT; iteration++) {
-    if (firstValue < secondValue) {
-      lower = first;
-      first = second;
-      firstValue = secondValue;
-      second = lower + GOLDEN_RATIO_INVERSE * (upper - lower);
-      secondValue = evaluate(second);
-    } else {
-      upper = second;
-      second = first;
-      secondValue = firstValue;
-      first = upper - GOLDEN_RATIO_INVERSE * (upper - lower);
-      firstValue = evaluate(first);
-    }
-  }
-  return Math.max(firstValue, secondValue);
 }
