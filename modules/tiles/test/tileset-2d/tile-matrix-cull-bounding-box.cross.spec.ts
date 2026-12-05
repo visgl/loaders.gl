@@ -135,7 +135,10 @@ test('culling box of a tile that contains the South Pole covers all longitudes',
   const toLngLat = createToLngLat(ANTARCTIC_POLAR_STEREOGRAPHIC);
   for (const bounds of [
     [-1000000, -1000000, 1000000, 1000000],
-    [-200000, -1500000, 1800000, 500000]
+    [-200000, -1500000, 1800000, 500000],
+    // The bottom-left corner is about 1.4 m from the pole, closer than a finite-difference step.
+    [-1, -1, 1999999, 1999999],
+    [-0.01, -0.01, 999999.99, 999999.99]
   ] as const) {
     const box = expectBoxContainsTile(getCullBoundingBox(bounds, toLngLat), bounds, toLngLat);
     expect(box.south).toBe(-90);

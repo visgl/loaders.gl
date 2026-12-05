@@ -56,9 +56,9 @@ type Extremes = {
  * to [-90, 90].
  *
  * Poles: if the unwrapped boundary longitude turns by 360 degrees, the tile contains a pole.
- * The turn direction and the local orientation of the projection select the pole. The box then
- * covers all longitudes and extends to that pole. If the orientation is unknown, the box extends
- * to both poles. A boundary latitude within 1e-7 degrees of a pole also gives all longitudes.
+ * A boundary in one hemisphere encloses the pole of that hemisphere. The box then covers all
+ * longitudes and extends to that pole. A boundary that crosses the equator extends the box to both
+ * poles. A boundary latitude within 1e-7 degrees of a pole also gives all longitudes.
  *
  * Antimeridian: longitudes are unwrapped along the boundary. When the tile crosses the
  * antimeridian, `east` is larger than 180. Otherwise the box is in [-180, 180], apart from the
@@ -66,7 +66,7 @@ type Extremes = {
  *
  * Returns null if the converter throws, returns null, a non-finite value or a latitude outside
  * [-90, 90] at any probe. Cost: 64 boundary samples, up to 8 corner probes, 30 conversions for
- * each interior extremum (usually zero to two), and 3 more for a tile that contains a pole.
+ * each interior extremum (usually zero to two).
  */
 export function getTileMatrixCullBoundingBox(
   bounds: readonly [left: number, bottom: number, right: number, top: number],
@@ -170,12 +170,16 @@ function computeCullBoundingBox(
   // The unwrapped boundary longitude turns by +/-360 degrees around an enclosed pole.
   const enclosesPole = Math.abs(winding) > 180;
   if (enclosesPole) {
-    // Seen from outside the sphere, a counter-clockwise loop around the North Pole has
-    // increasing longitude. An orientation-reversing projection flips the ring direction.
-    const orientation = getProjectionOrientation(left, bottom, right, top, convert);
-    const pole = Math.sign(winding) * orientation;
-    if (pole >= 0) north = 90;
-    if (pole <= 0) south = -90;
+    // A boundary in one hemisphere encloses the pole of that hemisphere. A boundary that crosses
+    // the equator could enclose either pole, so the box then extends to both.
+    if (north < 0) {
+      south = -90;
+    } else if (south > 0) {
+      north = 90;
+    } else {
+      south = -90;
+      north = 90;
+    }
   }
   if (touchesSouthPole) south = -90;
   if (touchesNorthPole) north = 90;
@@ -280,25 +284,4 @@ function searchMaximum(evaluate: (fraction: number) => number, start: number, en
     }
   }
   return Math.max(firstValue, secondValue);
-}
-
-/**
- * Returns +1 if the projection keeps orientation at the bottom-left corner (east is to the right
- * of north), -1 if it reverses it, and 0 if the orientation is unknown.
- */
-function getProjectionOrientation(
-  left: number,
-  bottom: number,
-  right: number,
-  top: number,
-  convert: (position: [number, number]) => [number, number]
-): number {
-  const step = 1e-3 / EDGE_SEGMENT_COUNT;
-  const [longitude, latitude] = convert([left, bottom]);
-  const [xLongitude, xLatitude] = convert([left + (right - left) * step, bottom]);
-  const [yLongitude, yLatitude] = convert([left, bottom + (top - bottom) * step]);
-  const determinant =
-    (unwrapLongitude(xLongitude, longitude) - longitude) * (yLatitude - latitude) -
-    (xLatitude - latitude) * (unwrapLongitude(yLongitude, longitude) - longitude);
-  return Number.isFinite(determinant) ? Math.sign(determinant) : 0;
 }
