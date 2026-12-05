@@ -140,12 +140,36 @@ producing an incorrect selection. A viewport integration must produce a conserva
 for transformed or elevated views before calling the adapter. Numeric `z` remains a compatibility
 array index for direct calls to `selectTileMatrixTiles` as described above.
 
-Supply `toLngLat` to add a `getTileOutline` hook for deck.gl culling and request priority. The
-adapter is synchronous, so the caller provides a synchronous conversion from the grid CRS to
-`[longitude, latitude]`, such as `converter.WGS84.to` from a math.gl CRS descriptor. The hook
-samples four segments per tile edge and returns a 16-position ring without a repeated closing
-point. It returns `null` if a position cannot be converted to finite longitude and latitude.
-The loaders.gl `Tileset2D` uses the tile's native bounding box and does not use the outline.
+Supply `toLngLat` to add the `getTileOutline` and `getTileCullBoundingBox` hooks for deck.gl.
+The adapter is synchronous, so the caller provides a synchronous conversion from the grid CRS to
+`[longitude, latitude]`, such as `converter.WGS84.to` from a math.gl CRS descriptor. The
+conversion must be continuous and one-to-one on each tile. It returns `null` where it fails.
+
+`getTileOutline` is an approximate ring for request priority. It samples four segments per tile
+edge and returns a 16-position ring without a repeated closing point. It returns `null` if a
+position cannot be converted to finite longitude and latitude. A curved projected edge can bulge
+past the ring, so the ring can be smaller than the tile.
+
+`getTileCullBoundingBox` returns a box `{west, south, east, north}` that contains the whole tile,
+for hard culling:
+
+- Latitude and longitude have no critical points away from the poles, so their extremes over a
+  tile without a pole are on the tile boundary.
+- The hook samples 16 segments per edge. A golden-section search then finds the true extremum
+  near each sampled local extremum. This assumes at most one extremum of latitude or unwrapped
+  longitude per segment, which holds for tile edges in standard projections.
+- Padding: a sampled extremum, for example at a corner, gets 1e-10 degrees for floating-point
+  noise. An extremum that the search finds inside an edge gets 1e-7 degrees (about 1 cm).
+- If the unwrapped boundary longitude turns by 360 degrees, the tile contains a pole. The box
+  then covers all longitudes and extends to that pole. A boundary within 1e-7 degrees of a pole
+  also gives all longitudes.
+- If the tile crosses the antimeridian, `east` is larger than 180.
+- The hook returns `null` if the conversion returns `null`, a non-finite value or a latitude
+  outside [-90, 90], or throws, anywhere it probes. deck.gl then keeps the tile rather than
+  culling it.
+
+The cost is about 70 to 200 conversions per tile. deck.gl computes the box once per tile header.
+The loaders.gl `Tileset2D` uses the tile's native bounding box and does not use either hook.
 
 ## Support by source
 
