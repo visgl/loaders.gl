@@ -12,6 +12,10 @@ import type {TileMatrixBounds, TileMatrixLimits, TileMatrixSet} from '@math.gl/g
 import type {NonGeoBoundingBox, TileIndex} from './tileset-2d/types';
 import {resolveTileGridTile, validateTileGrid} from '@loaders.gl/core/loader-utils/tile-grid';
 import type {Tileset2DAdapter, Tileset2DTraversalContext} from './tileset-2d/adapter';
+import {
+  getPolarStereographicPolePosition,
+  getTileMatrixCullBoundingBox
+} from './tile-matrix-cull-bounding-box';
 import type {GetTileDataParameters} from '@loaders.gl/core/loader-utils';
 
 /** Renderer-independent view frame, already expressed in the grid's canonical X/Y coordinates. */
@@ -185,8 +189,11 @@ export type TileMatrixTileset2DAdapterOptions = TileMatrixSelectionOptions & {
    */
   cacheNamespace: string;
   /**
-   * Converts a position in the grid CRS to [longitude, latitude] for tile outlines. Supply a
-   * synchronous converter, for example `converter.WGS84.to` from a math.gl CRS descriptor.
+   * Converts a position in the grid CRS to [longitude, latitude] for tile outlines and culling
+   * bounds. Supply a synchronous converter, for example `converter.WGS84.to` from a math.gl CRS
+   * descriptor. It must be continuous and one-to-one on each tile. Return null where it fails;
+   * the adapter then gives no outline or culling bounds for that tile. The culling bounds hook
+   * also treats a thrown error as a failure.
    */
   toLngLat?: (position: readonly [number, number]) => [number, number] | number[] | null;
 };
@@ -342,6 +349,22 @@ export function createTileMatrixTileset2DAdapter(
         }
       }
       return outline;
+    };
+    // A known polar stereographic CRS gives an exact box; null for any other CRS.
+    const polePosition = getPolarStereographicPolePosition(matrixSet.crs);
+    /**
+     * Returns a geographic box that contains the whole tile, for hard culling. Unlike the
+     * sampled outline, it includes the true extremum of each curved edge, a pole inside the
+     * tile, and an antimeridian crossing. Returns null where the conversion fails, and next to
+     * a pole unless the CRS is a known polar stereographic projection.
+     */
+    adapter.getTileCullBoundingBox = (_context, index) => {
+      const {matrix, resolved} = resolveMatrixIndex(index);
+      return getTileMatrixCullBoundingBox(
+        getTileBounds(matrix, resolved.x, resolved.y),
+        toLngLat,
+        polePosition
+      );
     };
   }
   return adapter;
