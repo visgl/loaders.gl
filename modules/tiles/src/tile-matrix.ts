@@ -12,7 +12,10 @@ import type {TileMatrixBounds, TileMatrixLimits, TileMatrixSet} from '@math.gl/g
 import type {NonGeoBoundingBox, TileIndex} from './tileset-2d/types';
 import {resolveTileGridTile, validateTileGrid} from '@loaders.gl/core/loader-utils/tile-grid';
 import type {Tileset2DAdapter, Tileset2DTraversalContext} from './tileset-2d/adapter';
-import {getTileMatrixCullBoundingBox} from './tile-matrix-cull-bounding-box';
+import {
+  getPolarStereographicPolePosition,
+  getTileMatrixCullBoundingBox
+} from './tile-matrix-cull-bounding-box';
 import type {GetTileDataParameters} from '@loaders.gl/core/loader-utils';
 
 /** Renderer-independent view frame, already expressed in the grid's canonical X/Y coordinates. */
@@ -347,14 +350,21 @@ export function createTileMatrixTileset2DAdapter(
       }
       return outline;
     };
+    // A known polar stereographic CRS gives an exact box; null for any other CRS.
+    const polePosition = getPolarStereographicPolePosition(matrixSet.crs);
     /**
      * Returns a geographic box that contains the whole tile, for hard culling. Unlike the
      * sampled outline, it includes the true extremum of each curved edge, a pole inside the
-     * tile, and an antimeridian crossing. Returns null where the conversion fails.
+     * tile, and an antimeridian crossing. Returns null where the conversion fails, and next to
+     * a pole unless the CRS is a known polar stereographic projection.
      */
     adapter.getTileCullBoundingBox = (_context, index) => {
       const {matrix, resolved} = resolveMatrixIndex(index);
-      return getTileMatrixCullBoundingBox(getTileBounds(matrix, resolved.x, resolved.y), toLngLat);
+      return getTileMatrixCullBoundingBox(
+        getTileBounds(matrix, resolved.x, resolved.y),
+        toLngLat,
+        polePosition
+      );
     };
   }
   return adapter;

@@ -162,10 +162,18 @@ for hard culling:
   noise. An extremum that the search finds inside an edge gets 1e-7 degrees (about 1 cm).
 - If the unwrapped boundary longitude turns by 360 degrees, the tile contains a pole. The box
   then covers all longitudes and extends to that pole.
-- Near a pole, the search can stop short of a sharp latitude extremum. A boundary closer to a pole
-  than 1e-3 of the largest latitude step between boundary samples (at least 1e-7 degrees) counts
-  as touching the pole. The box then covers all longitudes and extends to that pole. This assumes
-  that the scale of the conversion changes little within a tile.
+- Near a pole, the search can stop short of a sharp latitude extremum. If a boundary sample is
+  at a pole, the box covers all longitudes and extends to that pole. Else, if the tile does not
+  enclose a pole and its boundary is closer to a pole than 1e-3 of the largest latitude step
+  between boundary samples (at least 1e-7 degrees), the hook returns `null`.
+- Polar stereographic grids get an exact box. The CRS of the TileMatrixSet must be a polar
+  stereographic EPSG code (3031, 3411, 3412, 3413, 3976, 3995, 3996, 5041, 5042, 32661, 32761)
+  or a PROJ string with `+proj=stere +lat_0=90` or `+lat_0=-90`, or `+proj=ups`. `toLngLat` must
+  convert the grid position of the pole to latitude +/-90. Then the pole clamped into the tile
+  gives the poleward latitude, and the corners give the other bounds, because latitude is monotone
+  in the distance from the pole. This box needs 6 conversions and never returns `null` near a pole.
+- Away from the poles, the box from the search depends on the assumptions above. It is not a proof
+  of containment for an arbitrary `toLngLat`.
 - If the tile crosses the antimeridian, `east` is larger than 180.
 - The hook returns `null` if the conversion returns `null`, a non-finite value or a latitude
   outside [-90, 90], or throws, anywhere it probes. deck.gl then keeps the tile rather than

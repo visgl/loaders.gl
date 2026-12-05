@@ -33,6 +33,59 @@ const NEAR_POLE_STEP_FRACTION = 1e-3;
 /** Inverse of the golden ratio. */
 const GOLDEN_RATIO_INVERSE = (Math.sqrt(5) - 1) / 2;
 
+/** Grid positions of the pole for polar stereographic EPSG codes. */
+const POLAR_STEREOGRAPHIC_POLE_POSITIONS: Record<string, readonly [number, number]> = {
+  // Antarctic, NSIDC south and north, Arctic and IBCAO polar stereographic.
+  3031: [0, 0],
+  3411: [0, 0],
+  3412: [0, 0],
+  3413: [0, 0],
+  3976: [0, 0],
+  3995: [0, 0],
+  3996: [0, 0],
+  // Universal Polar Stereographic north and south.
+  5041: [2000000, 2000000],
+  5042: [2000000, 2000000],
+  32661: [2000000, 2000000],
+  32761: [2000000, 2000000]
+};
+
+/**
+ * Returns the grid position of the pole if the CRS identifier names a polar stereographic
+ * projection, else null. Accepts `EPSG:<code>`, the OGC EPSG URI and URN forms, and PROJ strings
+ * with `+proj=stere +lat_0=90` or `+lat_0=-90`, or `+proj=ups`, in meters without `+axis`.
+ * The culling box checks the result: `toLngLat` must convert it to a pole.
+ */
+export function getPolarStereographicPolePosition(crs: string): readonly [number, number] | null {
+  const epsgCode =
+    /^(?:EPSG:+|urn:ogc:def:crs:EPSG:[^:]*:|https?:\/\/www\.opengis\.net\/def\/crs\/EPSG\/[^/]+\/)(\d+)$/i.exec(
+      crs.trim()
+    )?.[1];
+  if (epsgCode) return POLAR_STEREOGRAPHIC_POLE_POSITIONS[epsgCode] || null;
+  if (!crs.trim().startsWith('+')) return null;
+  const parameters = new Map<string, string>();
+  for (const token of crs.trim().split(/\s+/)) {
+    const [key, value = ''] = token.replace(/^\+/, '').split('=');
+    parameters.set(key, value);
+  }
+  const units = parameters.get('units');
+  if (
+    (units !== undefined && units !== 'm') ||
+    parameters.has('to_meter') ||
+    parameters.has('axis')
+  ) {
+    return null;
+  }
+  if (parameters.get('proj') === 'ups') return [2000000, 2000000];
+  const latitudeOfOrigin = Number(parameters.get('lat_0'));
+  if (parameters.get('proj') !== 'stere' || Math.abs(latitudeOfOrigin) !== 90) return null;
+  const position: [number, number] = [
+    Number(parameters.get('x_0') || 0),
+    Number(parameters.get('y_0') || 0)
+  ];
+  return position.every(Number.isFinite) ? position : null;
+}
+
 /** Running extremes of one function along the tile boundary. */
 type Extremes = {
   /** Lowest value found. */
@@ -68,10 +121,23 @@ type Extremes = {
  * poles.
  *
  * Near a pole: the colatitude along an edge that passes next to a pole has a sharp minimum, and
- * the search can stop short of it by about 3e-6 of a segment. A boundary latitude closer to a
- * pole than 1e-3 of the largest latitude step between boundary samples (and at least 1e-7
- * degrees) therefore counts as touching the pole. The box then extends to that pole and covers
- * all longitudes. This bound assumes that the scale of `toLngLat` changes little within a tile.
+ * the search can stop short of it by about 3e-6 of a segment. The search therefore gives no box
+ * for a tile next to a pole:
+ * - If a boundary sample is at a pole (latitude exactly +/-90), the box extends to that pole and
+ *   covers all longitudes.
+ * - Else, if the tile does not enclose a pole and a boundary latitude is closer to a pole than
+ *   1e-3 of the largest latitude step between boundary samples (and at least 1e-7 degrees), the
+ *   function returns null. deck.gl then keeps the tile.
+ * Away from the poles, the search result depends on the assumptions above; it is not a proof.
+ *
+ * Exact path: `polePosition` is the grid position of a pole for a polar stereographic grid.
+ * If `toLngLat` converts it to a latitude within 1e-7 degrees of +/-90, the box comes from the
+ * geometry alone. In such a grid, latitude is monotone in the grid distance from the pole, and
+ * longitude is the direction from the pole. Thus the point of the tile nearest the pole (the pole
+ * clamped into the tile) gives the poleward latitude, the corners give the other latitude bound,
+ * and the corners give the longitude bounds. A tile that contains the pole covers all longitudes
+ * and extends to the pole. Each side gets the 1e-10 degree noise pad. This path is exact if
+ * `toLngLat` is a polar stereographic inverse with its pole at `polePosition`.
  *
  * Antimeridian: longitudes are unwrapped along the boundary. When the tile crosses the
  * antimeridian, `east` is larger than 180. Otherwise the box is in [-180, 180], apart from the
@@ -79,25 +145,100 @@ type Extremes = {
  *
  * Returns null if the converter throws, returns null, a non-finite value or a latitude outside
  * [-90, 90] at any probe. Cost: 64 boundary samples, up to 8 corner probes, 30 conversions for
- * each interior extremum (usually zero to two).
+ * each interior extremum (usually zero to two). The exact path uses 6 conversions.
  */
 export function getTileMatrixCullBoundingBox(
   bounds: readonly [left: number, bottom: number, right: number, top: number],
-  toLngLat: TileMatrixToLngLat
+  toLngLat: TileMatrixToLngLat,
+  polePosition?: readonly [number, number] | null
 ): GeoBoundingBox | null {
   try {
-    return computeCullBoundingBox(bounds, toLngLat);
+    return (
+      (polePosition && computePolarCullBoundingBox(bounds, toLngLat, polePosition)) ||
+      computeCullBoundingBox(bounds, toLngLat)
+    );
   } catch {
     // A converter that fails anywhere on the tile gives no conservative bound.
     return null;
   }
 }
 
-/** Computes the culling box; throws if the converter fails. */
+/**
+ * Computes the exact culling box of a tile in a polar stereographic grid. Returns null if
+ * `toLngLat` does not put a pole at `polePosition`; throws if the converter fails.
+ */
+function computePolarCullBoundingBox(
+  [left, bottom, right, top]: readonly [number, number, number, number],
+  toLngLat: TileMatrixToLngLat,
+  [poleX, poleY]: readonly [number, number]
+): GeoBoundingBox | null {
+  const poleLatitude = convertPosition(toLngLat, [poleX, poleY])[1];
+  if (Math.abs(poleLatitude) < 90 - POLE_LATITUDE_TOLERANCE_DEGREES) return null;
+  const poleward = Math.sign(poleLatitude);
+  const corners = [
+    convertPosition(toLngLat, [left, bottom]),
+    convertPosition(toLngLat, [right, bottom]),
+    convertPosition(toLngLat, [right, top]),
+    convertPosition(toLngLat, [left, top])
+  ];
+  // The farthest point of the tile from the pole is a corner.
+  const equatorwardLatitude =
+    poleward * Math.min(...corners.map(([, latitude]) => poleward * latitude));
+  const nearestX = Math.min(Math.max(poleX, left), right);
+  const nearestY = Math.min(Math.max(poleY, bottom), top);
+  if (nearestX === poleX && nearestY === poleY) {
+    // The tile contains the pole.
+    return poleward < 0
+      ? {
+          west: -180,
+          south: -90,
+          east: 180,
+          north: equatorwardLatitude + FLOATING_POINT_PADDING_DEGREES
+        }
+      : {
+          west: -180,
+          south: equatorwardLatitude - FLOATING_POINT_PADDING_DEGREES,
+          east: 180,
+          north: 90
+        };
+  }
+  const polewardLatitude = convertPosition(toLngLat, [nearestX, nearestY])[1];
+  // Seen from a pole outside the tile, the tile spans less than 180 degrees of direction, and
+  // the extreme directions are at corners.
+  const longitudes = corners.map(([longitude]) => unwrapLongitude(longitude, corners[0][0]));
+  const south = Math.min(polewardLatitude, equatorwardLatitude);
+  const north = Math.max(polewardLatitude, equatorwardLatitude);
+  return normalizeBox(
+    Math.min(...longitudes) - FLOATING_POINT_PADDING_DEGREES,
+    south - FLOATING_POINT_PADDING_DEGREES,
+    Math.max(...longitudes) + FLOATING_POINT_PADDING_DEGREES,
+    north + FLOATING_POINT_PADDING_DEGREES
+  );
+}
+
+/** Converts one grid position and validates the result; throws if the conversion fails. */
+function convertPosition(
+  toLngLat: TileMatrixToLngLat,
+  position: [number, number]
+): [number, number] {
+  const lngLat = toLngLat(position);
+  const longitude = lngLat?.[0];
+  const latitude = lngLat?.[1];
+  if (
+    !Number.isFinite(longitude) ||
+    !Number.isFinite(latitude) ||
+    Math.abs(latitude!) > 90 + FLOATING_POINT_NOISE_DEGREES
+  ) {
+    throw new Error('Invalid toLngLat result.');
+  }
+  return [longitude!, Math.max(-90, Math.min(90, latitude!))];
+}
+
+/** Computes the culling box with the edge search; throws if the converter fails. */
 function computeCullBoundingBox(
   [left, bottom, right, top]: readonly [number, number, number, number],
   toLngLat: TileMatrixToLngLat
-): GeoBoundingBox {
+): GeoBoundingBox | null {
   // Counter-clockwise in the grid CRS (x right, y up).
   const corners: [number, number][] = [
     [left, bottom],
@@ -112,19 +253,8 @@ function computeCullBoundingBox(
     return [start[0] + (end[0] - start[0]) * fraction, start[1] + (end[1] - start[1]) * fraction];
   };
   /** Converts one grid position and validates the result. */
-  const convert = (position: [number, number]): [number, number] => {
-    const lngLat = toLngLat(position);
-    const longitude = lngLat?.[0];
-    const latitude = lngLat?.[1];
-    if (
-      !Number.isFinite(longitude) ||
-      !Number.isFinite(latitude) ||
-      Math.abs(latitude!) > 90 + FLOATING_POINT_NOISE_DEGREES
-    ) {
-      throw new Error('Invalid toLngLat result.');
-    }
-    return [longitude!, Math.max(-90, Math.min(90, latitude!))];
-  };
+  const convert = (position: [number, number]): [number, number] =>
+    convertPosition(toLngLat, position);
 
   // Sample the ring and unwrap longitudes so that consecutive samples differ by at most 180.
   const sampleCount = corners.length * EDGE_SEGMENT_COUNT;
@@ -178,8 +308,8 @@ function computeCullBoundingBox(
   let west = padExtreme(longitudeExtremes.minimum, -1, longitudeExtremes.minimumIsInterior);
   let east = padExtreme(longitudeExtremes.maximum, 1, longitudeExtremes.maximumIsInterior);
 
-  // Next to a pole, latitude along an edge has a sharp minimum of colatitude, and the search
-  // with a fixed budget can stop short of it. Extend such a box to the pole instead.
+  // Next to a pole, colatitude along an edge has a sharp minimum, and the search with a fixed
+  // budget can stop short of it. Such a tile gets no box unless it encloses or reaches the pole.
   let largestLatitudeStep = 0;
   for (let sample = 0; sample < sampleCount; sample++) {
     const step = Math.abs(latitudes[sample + 1] - latitudes[sample]);
@@ -189,10 +319,18 @@ function computeCullBoundingBox(
     POLE_LATITUDE_TOLERANCE_DEGREES,
     NEAR_POLE_STEP_FRACTION * largestLatitudeStep
   );
-  const touchesSouthPole = south <= -90 + poleTolerance;
-  const touchesNorthPole = north >= 90 - poleTolerance;
+  // A boundary sample at a pole: the box can extend to it.
+  const reachesSouthPole = latitudeExtremes.minimum <= -90;
+  const reachesNorthPole = latitudeExtremes.maximum >= 90;
   // The unwrapped boundary longitude turns by +/-360 degrees around an enclosed pole.
   const enclosesPole = Math.abs(winding) > 180;
+  if (
+    !enclosesPole &&
+    ((south <= -90 + poleTolerance && !reachesSouthPole) ||
+      (north >= 90 - poleTolerance && !reachesNorthPole))
+  ) {
+    return null;
+  }
   if (enclosesPole) {
     // A boundary in one hemisphere encloses the pole of that hemisphere. A boundary that crosses
     // the equator could enclose either pole, so the box then extends to both.
@@ -205,19 +343,31 @@ function computeCullBoundingBox(
       north = 90;
     }
   }
-  if (touchesSouthPole) south = -90;
-  if (touchesNorthPole) north = 90;
-  if (enclosesPole || touchesSouthPole || touchesNorthPole || east - west >= 360) {
+  if (reachesSouthPole) south = -90;
+  if (reachesNorthPole) north = 90;
+  if (enclosesPole || reachesSouthPole || reachesNorthPole || east - west >= 360) {
     return {west: -180, south: Math.max(-90, south), east: 180, north: Math.min(90, north)};
   }
+  return normalizeBox(west, south, east, north);
+}
 
-  // Move the box center into [-180, 180]. A box that then reaches west of -180 by more than the
-  // noise pad crosses the antimeridian, and moves east so that east > 180 marks the crossing.
+/**
+ * Moves the box center into [-180, 180] and clamps the latitudes. A box that then reaches west of
+ * -180 by more than the noise pad crosses the antimeridian, and moves east so that east > 180
+ * marks the crossing.
+ */
+function normalizeBox(west: number, south: number, east: number, north: number): GeoBoundingBox {
+  if (east - west >= 360) {
+    return {west: -180, south: Math.max(-90, south), east: 180, north: Math.min(90, north)};
+  }
   let worldOffset = 360 * Math.round((west + east) / 720);
   if (west - worldOffset < -180 - 2 * FLOATING_POINT_PADDING_DEGREES) worldOffset -= 360;
-  west -= worldOffset;
-  east -= worldOffset;
-  return {west, south: Math.max(-90, south), east, north: Math.min(90, north)};
+  return {
+    west: west - worldOffset,
+    south: Math.max(-90, south),
+    east: east - worldOffset,
+    north: Math.min(90, north)
+  };
 }
 
 /** Returns the longitude, moved by whole turns to within 180 degrees of the reference. */

@@ -5,6 +5,7 @@
 import {expect, test} from 'vitest';
 import {projectionEngine} from '@math.gl/geospatial/projection';
 import {createTileMatrixTileset2DAdapter} from '@loaders.gl/tiles/tileset-2d';
+import {getPolarStereographicPolePosition} from '../../src/tile-matrix-cull-bounding-box';
 import type {
   GeoBoundingBox,
   TileMatrixSelectionGrid,
@@ -40,11 +41,12 @@ function createToLngLat(definition: string): ToLngLat {
 /** Returns the culling box of a one-tile grid with the given native bounds. */
 function getCullBoundingBox(
   [left, bottom, right, top]: readonly [number, number, number, number],
-  toLngLat: ToLngLat
+  toLngLat: ToLngLat,
+  crs = 'test'
 ): GeoBoundingBox | null {
   const grid: TileMatrixSelectionGrid = {
     tileMatrixSet: {
-      crs: 'test',
+      crs,
       matrices: [
         {
           id: 'tile',
@@ -58,7 +60,7 @@ function getCullBoundingBox(
     }
   };
   const viewState: TileMatrixViewFrame = {
-    crs: 'test',
+    crs,
     extent: [left, bottom, right, top],
     resolution: (right - left) / 256
   };
@@ -167,22 +169,81 @@ function expectBoxContainsPoint(
   expect(isInsideBox(box, point), `${position} -> ${point} in ${JSON.stringify(box)}`).toBe(true);
 }
 
-test('culling box contains interior points of a tile next to the South Pole', () => {
+test('culling box of a known polar stereographic grid is exact next to the South Pole', () => {
   const toLngLat = createToLngLat(ANTARCTIC_POLAR_STEREOGRAPHIC);
   // The south edge passes 1 mm, 5 cm and 10 cm from the pole. Each point is 2 mm inside the tile.
   for (const edge of [0.001, 0.05, 0.1]) {
     const bounds = [-1026000, edge, 974000, 2000000 + edge] as const;
-    expectBoxContainsPoint(getCullBoundingBox(bounds, toLngLat), [0, edge + 0.002], toLngLat);
+    for (const crs of ['EPSG:3031', 'http://www.opengis.net/def/crs/EPSG/0/3031']) {
+      const box = getCullBoundingBox(bounds, toLngLat, crs);
+      expect(box).not.toBeNull();
+      expectBoxContainsPoint(box, [0, edge + 0.002], toLngLat);
+      // The point of the tile nearest the pole gives the exact south bound.
+      expect(box!.south).toBeCloseTo(toLngLat([0, edge])![1], 9);
+      expect(box!.south).toBeLessThanOrEqual(toLngLat([0, edge])![1]);
+      expectBoxContainsTile(box, bounds, toLngLat);
+    }
   }
 });
 
-test('culling box contains the extremum next to a corner close to a pole', () => {
+test('culling box of a known polar stereographic grid is exact next to a corner', () => {
   // The poleward latitude extremum is on the edge, 5 cm from the corner.
   const bounds = [-0.05, 0.05, 1999999.95, 2000000.05] as const;
-  for (const definition of [ANTARCTIC_POLAR_STEREOGRAPHIC, ARCTIC_POLAR_STEREOGRAPHIC]) {
+  for (const [definition, crs] of [
+    [ANTARCTIC_POLAR_STEREOGRAPHIC, 'EPSG:3031'],
+    [ARCTIC_POLAR_STEREOGRAPHIC, 'EPSG:3413'],
+    [ARCTIC_POLAR_STEREOGRAPHIC, ARCTIC_POLAR_STEREOGRAPHIC]
+  ]) {
     const toLngLat = createToLngLat(definition);
-    expectBoxContainsPoint(getCullBoundingBox(bounds, toLngLat), [0, 0.052], toLngLat);
+    const box = getCullBoundingBox(bounds, toLngLat, crs);
+    expect(box).not.toBeNull();
+    expectBoxContainsPoint(box, [0, 0.052], toLngLat);
+    expectBoxContainsTile(box, bounds, toLngLat);
   }
+});
+
+test('culling box is null for an unknown grid next to a pole', () => {
+  const south = createToLngLat(ANTARCTIC_POLAR_STEREOGRAPHIC);
+  const north = createToLngLat(ARCTIC_POLAR_STEREOGRAPHIC);
+  for (const edge of [0.001, 0.05, 0.1]) {
+    expect(getCullBoundingBox([-1026000, edge, 974000, 2000000 + edge], south)).toBeNull();
+  }
+  const bounds = [-0.05, 0.05, 1999999.95, 2000000.05] as const;
+  expect(getCullBoundingBox(bounds, south)).toBeNull();
+  expect(getCullBoundingBox(bounds, north)).toBeNull();
+});
+
+test('culling box of a tile with an edge on a pole extends to that pole', () => {
+  // A geographic grid: the top edge is the North Pole.
+  const box = getCullBoundingBox([0, 80, 10, 90], ([x, y]) => [x, y])!;
+  expect(box).toEqual({west: -180, south: expect.closeTo(80, 9), east: 180, north: 90});
+});
+
+test('polar stereographic CRS identifiers give the grid position of the pole', () => {
+  for (const [crs, expected] of [
+    ['EPSG:3031', [0, 0]],
+    ['epsg::3413', [0, 0]],
+    ['urn:ogc:def:crs:EPSG::32761', [2000000, 2000000]],
+    ['http://www.opengis.net/def/crs/EPSG/0/5041', [2000000, 2000000]],
+    [ARCTIC_POLAR_STEREOGRAPHIC, [0, 0]],
+    ['+proj=stere +lat_0=-90 +x_0=100 +y_0=-200 +units=m', [100, -200]],
+    ['+proj=ups +south +datum=WGS84', [2000000, 2000000]],
+    ['EPSG:3857', null],
+    ['test', null],
+    ['+proj=stere +lat_0=60', null],
+    ['+proj=stere +lat_0=90 +units=km', null],
+    ['+proj=stere +lat_0=90 +axis=neu', null],
+    ['+proj=stere +lat_0=90 +x_0=east', null]
+  ] as const) {
+    expect(getPolarStereographicPolePosition(crs), crs).toEqual(expected);
+  }
+});
+
+test('a polar CRS identifier that does not match the converter is ignored', () => {
+  // The converter is not polar stereographic, so the pole hint fails its check.
+  const box = getCullBoundingBox([10, 20, 18, 24], ([x, y]) => [x, y], 'EPSG:3031')!;
+  expect(box.west).toBeCloseTo(10, 9);
+  expect(box.north).toBeCloseTo(24, 9);
 });
 
 /** Returns a deterministic pseudo-random generator in [0, 1). */
@@ -202,9 +263,15 @@ test('culling box contains sampled interior points of random tiles near both pol
   /** Returns a value between 10^minimum and 10^maximum, uniform in the exponent. */
   const getLogUniform = (minimum: number, maximum: number) =>
     Math.max(1, Math.round(10 ** (minimum + (maximum - minimum) * random()) * 65536)) / 65536;
-  for (const definition of [ANTARCTIC_POLAR_STEREOGRAPHIC, ARCTIC_POLAR_STEREOGRAPHIC]) {
+  for (const [definition, crs] of [
+    [ANTARCTIC_POLAR_STEREOGRAPHIC, 'EPSG:3031'],
+    [ARCTIC_POLAR_STEREOGRAPHIC, 'EPSG:3413'],
+    // An unknown CRS identifier: the generic search, or null next to a pole.
+    [ANTARCTIC_POLAR_STEREOGRAPHIC, 'test'],
+    [ARCTIC_POLAR_STEREOGRAPHIC, 'test']
+  ]) {
     const toLngLat = createToLngLat(definition);
-    for (let tile = 0; tile < 60; tile++) {
+    for (let tile = 0; tile < 30; tile++) {
       // The pole is at the native origin. Put it just outside, on or inside the tile.
       const width = getLogUniform(0, 6.5);
       // The one-tile helper needs a whole number of 1/256 widths for the height.
@@ -214,7 +281,9 @@ test('culling box contains sampled interior points of random tiles near both pol
       const left = random() < 0.5 ? gapX : gapX - width;
       const bottom = random() < 0.5 ? gapY : gapY - height;
       const bounds = [left, bottom, left + width, bottom + height] as const;
-      const box = getCullBoundingBox(bounds, toLngLat);
+      const box = getCullBoundingBox(bounds, toLngLat, crs);
+      // A known polar stereographic grid always gives a box.
+      if (crs !== 'test') expect(box).not.toBeNull();
       if (box === null) continue;
       expectBoxContainsTile(box, bounds, toLngLat);
       // Points just inside the native point nearest the pole, where the latitude extremum is.
