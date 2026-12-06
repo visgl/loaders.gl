@@ -254,6 +254,7 @@
     "generate-gltf-schemas": "node scripts/gltf/generate-json-schema.mjs",
     "copy-libs-gltf": "mkdir -p dist/gltf/libs && cp -rf src/gltf/libs/. dist/gltf/libs/",
     "copy-libs-draco": "mkdir -p ./dist/libs && cp -rf ./src/draco/libs/. ./dist/libs && node ../../scripts/build-library-modules.mjs scene",
+    "build-workers": "npm run build-worker-obj && npm run build-worker-glb && npm run build-worker-glb-node && npm run build-draco-workers",
     "build-draco-workers": "yarn build-draco-loader-worker && yarn build-draco-loader-worker-node && yarn build-draco-writer-worker && yarn build-draco-writer-worker-node",
     "build-draco-loader-worker": "node ../../scripts/build-codec-worker.mjs src/draco/workers/draco-worker.ts --outfile=dist/draco-worker.js --target=esnext --bundle --sourcemap --define:__VERSION__=\\\"$npm_package_version\\\"",
     "build-draco-loader-worker-node": "node ../../scripts/build-codec-worker.mjs src/draco/workers/draco-worker-node.ts --outfile=dist/draco-worker-node.js --target=node16 --platform=node --bundle --sourcemap --define:__VERSION__=\\\"$npm_package_version\\\"",
