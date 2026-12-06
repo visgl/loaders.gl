@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 import React, {useEffect, useState} from 'react';
 import {HiPSImageSource, type HiPSImageMetadata} from '@loaders.gl/scientific/hips';
+import {LoadingStatus} from './loading-status';
 import {renderSkyImage} from './sky-image';
 import type {SkyObject} from './catalog';
 
@@ -69,7 +70,7 @@ export function Survey({object}: {object: SkyObject}) {
             {error} <button onClick={() => setAttempt((value) => value + 1)}>Retry</button>
           </span>
         ) : (
-          'Loading DSS imagery…'
+          <LoadingStatus>Loading DSS imagery…</LoadingStatus>
         )}
       </div>
       {metadata && (

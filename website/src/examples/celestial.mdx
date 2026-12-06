@@ -7,6 +7,14 @@ import {ClientExample} from '../components';
 
 <ClientExample kind="celestial" />
 
+Use the dockable panel to switch between **Gaia Sky** and **3D Atlas**.
+Gaia Sky reads the published Gaia DR3 HATS Parquet partitions and can overlay
+progressive DSS2 optical imagery. The panel reports catalog and survey size
+separately from the tiles and points loaded for the current view. In 3D Atlas,
+choose a **Live Parquet** region to stream Gaia stars as you pan and zoom.
+The browser converts reliable parallaxes to Cartesian positions and preserves
+Gaia color and brightness measurements.
+
 The four catalog layers share a heliocentric Cartesian frame measured in parsecs. Drag to orbit,
 scroll to zoom, or choose a scale. Select a point to assemble a north-up Digitized Sky Survey image centered on it.
 The [HiPS image source](/docs/modules/scientific/hips) reads the DSS survey. Tile order controls angular detail independently of the 3D camera. Galaxy symbols use catalog morphology, diameter and apparent flattening. Gas giants and

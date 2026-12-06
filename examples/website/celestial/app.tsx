@@ -1,20 +1,32 @@
 // SPDX-License-Identifier: MIT
 import React, {useEffect, useRef, useState} from 'react';
-import {BoxPanelContainer, CustomPanel, PanelManager} from '@deck.gl-community/panels';
+import {BoxPanelContainer, CustomPanel, PanelManager, TabbedPanel} from '@deck.gl-community/panels';
 import {DeckGL} from '@deck.gl/react/legacy';
-import {
-  OrbitView,
-  type Layer,
-  type Viewport,
-  type OrbitViewState
-} from '@deck.gl/core';
+import {OrbitView, type Layer, type Viewport, type OrbitViewState} from '@deck.gl/core';
 import {IconLayer, ScatterplotLayer} from '@deck.gl/layers';
-import {CATALOGS, loadCatalog, formatDistance, type Catalog, type SkyObject} from './catalog';
+import {
+  CATALOGS,
+  loadCatalog,
+  formatDistance,
+  getEquatorialPosition,
+  type Catalog,
+  type SkyObject
+} from './catalog';
 import {Survey} from './survey';
 import {createPortal} from 'react-dom';
 import {createModelAtlas, getModelName, getModelSize} from './models';
 import {GalacticAxis, GALACTIC_CENTER} from './galactic-axis';
 import {getStarColor, getStarSize, type BrightnessMode} from './photometry';
+import {
+  GAIA_REGIONS,
+  readGaiaStarSector,
+  selectGaiaSectors,
+  type GaiaStarSector
+} from './gaia-hats-stars';
+import {GaiaHatsSource} from './gaia-hats';
+import {GaiaSky} from './gaia-sky';
+import {LoadingStatus} from './loading-status';
+import {createZoomWidget} from './zoom-widget';
 import './styles.css';
 
 // Move the orthographic eye back so rotating through the 20 pc sample keeps foreground stars in view.
@@ -113,41 +125,8 @@ function ObjectTooltip({
 }
 
 /** Explore four measured catalogs at a common physical scale and inspect survey imagery. */
-export default function CelestialExplorer() {
+function CelestialExplorer({controls}: {controls?: HTMLElement}) {
   const mapRef = useRef<HTMLDivElement>(null);
-  const explorerRef = useRef<HTMLElement>(null);
-  const [controls, setControls] = useState<HTMLElement>();
-  useEffect(() => {
-    const parentElement = explorerRef.current;
-    const contentElement = mapRef.current;
-    if (!parentElement || !contentElement) return;
-    const manager = new PanelManager({parentElement, contentElement});
-    const panel = new CustomPanel({
-      id: 'celestial-controls',
-      title: '',
-      onRenderHTML: (element) => {
-        setControls(element);
-        return () => setControls(undefined);
-      }
-    });
-    manager.setProps({
-      components: [
-        new BoxPanelContainer({
-          id: 'celestial-info',
-          title: 'Celestial atlas',
-          panel,
-          placement: 'top-left',
-          pinnable: true,
-          side: 'left',
-          widthPx: 252,
-          defaultPinned: parentElement.clientWidth > 640,
-          collapsible: true,
-          defaultOpen: parentElement.clientWidth > 640
-        })
-      ]
-    });
-    return () => manager.finalize();
-  }, []);
   const [catalogs, setCatalogs] = useState<Partial<Record<Catalog, SkyObject[]>>>({});
   const [visible, setVisible] = useState<Record<Catalog, boolean>>({
     stars: true,
@@ -159,6 +138,7 @@ export default function CelestialExplorer() {
   const [brightness, setBrightness] = useState<BrightnessMode>('absolute');
   const [showAxis, setShowAxis] = useState(true);
   const [view, setView] = useState(HOME);
+  const [zoomWidget] = useState(() => createZoomWidget(VIEW.id));
   const [selection, setSelection] = useState<SkyObject>();
   const [hover, setHover] = useState<{object: SkyObject; x: number; y: number}>();
   const [error, setError] = useState('');
@@ -186,13 +166,122 @@ export default function CelestialExplorer() {
     ...(catalogs.holes || []),
     ...(catalogs.galaxies || []).filter((object) => object.name === 'Andromeda (M31)')
   ];
+  const [regionIndex, setRegionIndex] = useState(-1);
+  const [sectors, setSectors] = useState<GaiaStarSector[]>([]);
+  const [hatsStatus, setHatsStatus] = useState('');
+  const [hatsLoading, setHatsLoading] = useState(false);
+  const [hatsSource, setHatsSource] = useState<GaiaHatsSource>();
+  const completeSectors = useRef(new Map<string, GaiaStarSector>());
+  const [mapSize, setMapSize] = useState({width: 0, height: 0});
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+    const observer = new ResizeObserver(([entry]) =>
+      setMapSize({
+        width: entry.contentRect.width,
+        height: entry.contentRect.height
+      })
+    );
+    observer.observe(map);
+    return () => observer.disconnect();
+  }, []);
+  const liveGaia = regionIndex >= 0;
+  useEffect(() => {
+    if (!liveGaia || hatsSource) return;
+    const controller = new AbortController();
+    setHatsLoading(true);
+    setHatsStatus('');
+    GaiaHatsSource.open(undefined, controller.signal).then(
+      (source) => {
+        if (!controller.signal.aborted) setHatsSource(source);
+      },
+      (reason) => {
+        if (!controller.signal.aborted) {
+          setHatsStatus(String(reason));
+          setHatsLoading(false);
+        }
+      }
+    );
+    return () => controller.abort();
+  }, [liveGaia, hatsSource]);
+  const [sectorKey, setSectorKey] = useState('');
+  useEffect(() => {
+    if (!liveGaia || !hatsSource || !mapSize.width || !mapSize.height) return;
+    const timeout = setTimeout(() => {
+      setSectorKey(
+        selectGaiaSectors(hatsSource, view, mapSize.width, mapSize.height).sort().join('\n')
+      );
+    }, 250);
+    return () => clearTimeout(timeout);
+  }, [liveGaia, hatsSource, view, mapSize]);
+  useEffect(() => {
+    if (!liveGaia || !hatsSource) return;
+    if (!sectorKey) {
+      setHatsLoading(false);
+      return;
+    }
+    const controller = new AbortController();
+    const requested = sectorKey.split('\n');
+    const cache = completeSectors.current;
+    const visibleSectors = new Map<string, GaiaStarSector>();
+    for (const url of requested) {
+      const cached = cache.get(url);
+      if (cached) {
+        cache.delete(url);
+        cache.set(url, cached);
+        visibleSectors.set(url, cached);
+      }
+    }
+    setSectors([...visibleSectors.values()]);
+    const queue = requested.filter((url) => !visibleSectors.has(url));
+    setHatsLoading(Boolean(queue.length));
+    setHatsStatus('');
+    void Promise.all(
+      Array.from({length: 3}, async () => {
+        while (queue.length && !controller.signal.aborted) {
+          const url = queue.shift()!;
+          let sector: GaiaStarSector = {url, rows: 0, stars: []};
+          try {
+            for await (const batch of readGaiaStarSector(hatsSource, url, controller.signal)) {
+              if (controller.signal.aborted) return;
+              sector = {
+                url,
+                rows: sector.rows + batch.rows,
+                stars: [...sector.stars, ...batch.stars]
+              };
+              visibleSectors.set(url, sector);
+              setSectors([...visibleSectors.values()]);
+            }
+            if (controller.signal.aborted) return;
+            cache.set(url, sector);
+            if (cache.size > 24) cache.delete(cache.keys().next().value!);
+          } catch (error) {
+            if (controller.signal.aborted) return;
+            setHatsStatus(String(error));
+          }
+        }
+      })
+    ).then(() => {
+      if (!controller.signal.aborted) setHatsLoading(false);
+    });
+    return () => controller.abort();
+  }, [liveGaia, hatsSource, sectorKey]);
+  const hatsStars = React.useMemo(() => sectors.flatMap((sector) => sector.stars), [sectors]);
   // In OrbitView each zoom step doubles projected separations. Shrink the light profiles
   // at the same rate on pullback so thousands of nearby stars cannot pile up into a glow.
-  const starScale = Math.min(1, 2 ** (view.zoom - HOME.zoom));
+  const loadingMessage =
+    liveGaia && hatsLoading
+      ? hatsSource
+        ? 'Streaming Gaia stars…'
+        : 'Opening Gaia partition index…'
+      : !error && !catalogs.stars
+        ? 'Loading catalogs…'
+        : '';
+  const starScale = regionIndex >= 0 ? 0.55 : Math.min(1, 2 ** (view.zoom - HOME.zoom));
   const layers: Layer[] = KEYS.map((key) => {
     const common = {
       id: key,
-      data: catalogs[key] || [],
+      data: key === 'stars' && regionIndex >= 0 ? hatsStars : catalogs[key] || [],
       visible: visible[key],
       coordinateSystem: 'cartesian' as const,
       billboard: true,
@@ -247,10 +336,11 @@ export default function CelestialExplorer() {
     );
   }
   return (
-    <main className="celestial-explorer" ref={explorerRef}>
+    <>
       <div className="celestial-map" ref={mapRef} onPointerLeave={() => setHover(undefined)}>
         <DeckGL
           views={VIEW}
+          widgets={[zoomWidget]}
           viewState={view}
           controller
           onViewStateChange={({viewState}) => {
@@ -302,6 +392,11 @@ export default function CelestialExplorer() {
             )}
           </div>
         )}
+        {loadingMessage && (
+          <div className="celestial-map-status">
+            <LoadingStatus>{loadingMessage}</LoadingStatus>
+          </div>
+        )}
         <div className="celestial-scale">
           <div />
           {formatDistance(100 / 2 ** view.zoom)}
@@ -310,7 +405,6 @@ export default function CelestialExplorer() {
       {controls &&
         createPortal(
           <aside aria-label="Atlas controls">
-            <p>Orbit the Sun’s neighborhood and zoom out to nearby galaxies.</p>
             <div className="celestial-stops">
               {STOPS.map((stop) => (
                 <button key={stop.label} onClick={() => setView({...HOME, zoom: stop.zoom})}>
@@ -330,6 +424,59 @@ export default function CelestialExplorer() {
                 onChange={(event) => setView({...view, zoom: Number(event.target.value)})}
               />
             </label>
+            <label>
+              3D Gaia source
+              <select
+                value={regionIndex}
+                onChange={(event) => {
+                  const index = Number(event.target.value);
+                  if (index < 0) setSectorKey('');
+                  setSelection(undefined);
+                  setRegionIndex(index);
+                  const region = GAIA_REGIONS[index];
+                  setView(
+                    region
+                      ? {
+                          ...HOME,
+                          target: getEquatorialPosition(region.longitude, region.latitude, 550),
+                          zoom: -1.7
+                        }
+                      : HOME
+                  );
+                }}
+              >
+                <option value={-1}>Local · within 20 pc</option>
+                {GAIA_REGIONS.map((region, index) => (
+                  <option key={region.name} value={index}>
+                    Live Parquet · {region.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {regionIndex >= 0 && (
+              <section className="celestial-stream-stats" aria-label="HATS streaming statistics">
+                <output>
+                  {sectors.length} HATS sectors ·{' '}
+                  {sectors.reduce((count, sector) => count + sector.rows, 0).toLocaleString()} rows
+                  read · {hatsStars.length.toLocaleString()} 3D stars
+                </output>
+                <details>
+                  <summary>HEALPix cells</summary>
+                  {sectors.map(({url, rows, stars}) => (
+                    <div key={url}>
+                      {url
+                        .split('/')
+                        .filter((part) => part.startsWith('Norder=') || part.startsWith('Npix='))
+                        .join(' · ')
+                        .replace('.parquet', '')}
+                      {' · '}
+                      {rows.toLocaleString()} rows · {stars.length.toLocaleString()} stars
+                    </div>
+                  ))}
+                </details>
+                {hatsStatus && <p role="status">{hatsStatus}</p>}
+              </section>
+            )}
             <fieldset>
               <legend>Catalogs</legend>
               {KEYS.map((key) => (
@@ -360,7 +507,12 @@ export default function CelestialExplorer() {
                     />
                   )}
                   {CATALOGS[key].label}
-                  <small>{catalogs[key]?.length.toLocaleString()}</small>
+                  <small>
+                    {(key === 'stars' && regionIndex >= 0
+                      ? hatsStars
+                      : catalogs[key]
+                    )?.length.toLocaleString()}
+                  </small>
                 </label>
               ))}
             </fieldset>
@@ -375,7 +527,8 @@ export default function CelestialExplorer() {
                   <option value="apparent">From Earth · apparent G</option>
                 </select>
                 <small>
-                  Gaia stars within 20 pc of the Sun · color from BP−RP · gray if unavailable
+                  {regionIndex >= 0 ? 'Parallax S/N > 20' : 'Within 20 pc of the Sun'} · color from
+                  BP−RP · gray if unavailable
                 </small>
               </label>
             )}
@@ -397,7 +550,6 @@ export default function CelestialExplorer() {
               Center on Sagittarius A*
             </button>
             {error && <p role="alert">{error}</p>}
-            {!error && !catalogs.stars && <p role="status">Loading catalogs…</p>}
             <label>
               Inspect an object
               <select
@@ -421,6 +573,68 @@ export default function CelestialExplorer() {
           </aside>,
           controls
         )}
+    </>
+  );
+}
+
+/** Keep a single dockable panel mounted while the active tab switches the view. */
+export default function CelestialExample() {
+  const explorerRef = useRef<HTMLElement>(null);
+  const workspaceRef = useRef<HTMLDivElement>(null);
+  const [sky, setSky] = useState(false);
+  const [atlasControls, setAtlasControls] = useState<HTMLElement>();
+  const [skyControls, setSkyControls] = useState<HTMLElement>();
+  useEffect(() => {
+    const parentElement = explorerRef.current;
+    const contentElement = workspaceRef.current;
+    if (!parentElement || !contentElement) return;
+    const manager = new PanelManager({parentElement, contentElement});
+    const atlas = new CustomPanel({
+      id: 'celestial-atlas',
+      title: '3D Atlas',
+      onRenderHTML: (element) => {
+        setAtlasControls(element);
+        return () => setAtlasControls(undefined);
+      }
+    });
+    const sky = new CustomPanel({
+      id: 'celestial-sky',
+      title: 'Gaia Sky',
+      onRenderHTML: (element) => {
+        setSkyControls(element);
+        return () => setSkyControls(undefined);
+      }
+    });
+    const tabs = new TabbedPanel({
+      id: 'celestial-view',
+      title: '',
+      panels: [atlas, sky],
+      defaultActivePanelId: atlas.id,
+      onActivePanelIdChange: (id) => setSky(id === sky.id)
+    });
+    manager.setProps({
+      components: [
+        new BoxPanelContainer({
+          id: 'celestial-info',
+          title: 'Atlas controls',
+          panel: tabs,
+          placement: 'top-left',
+          pinnable: true,
+          side: 'left',
+          widthPx: 286,
+          defaultPinned: parentElement.clientWidth > 640,
+          collapsible: true,
+          defaultOpen: true
+        })
+      ]
+    });
+    return () => manager.finalize();
+  }, []);
+  return (
+    <main className="celestial-explorer" ref={explorerRef}>
+      <div className="celestial-workspace" ref={workspaceRef}>
+        {sky ? <GaiaSky controls={skyControls} /> : <CelestialExplorer controls={atlasControls} />}
+      </div>
     </main>
   );
 }

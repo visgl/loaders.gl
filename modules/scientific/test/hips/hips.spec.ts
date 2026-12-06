@@ -39,19 +39,21 @@ test('reads survey properties, addresses directory buckets, and handles missing 
     .fn()
     .mockResolvedValueOnce(
       new Response(
-        '# header\ndataproduct_type=image\nhips_frame = equatorial\nhips_tile_format=fits jpeg\nhips_order=9\nobs_title=A=B'
+        '# header\ndataproduct_type=image\nhips_frame = equatorial\nhips_tile_format=fits jpeg\nhips_order=9\nhips_tile_width=512\nmoc_sky_fraction=1\nobs_title=A=B'
       )
     )
     .mockResolvedValueOnce(new Response('tile'))
     .mockResolvedValueOnce(new Response(null, {status: 404}));
-  const source = new HiPSImageSource('https://survey.test/', {fetch});
+  const source = new HiPSImageSource('https://survey.test/', {core: {fetch}});
   const metadata = await source.getMetadata();
   expect(metadata).toEqual({
     title: 'A=B',
     frame: 'equatorial',
     extension: 'jpg',
     minOrder: 0,
-    maxOrder: 9
+    maxOrder: 9,
+    tileWidth: 512,
+    skyFraction: 1
   });
   const signal = new AbortController().signal;
   expect(await (await source.getTile({order: 6, pixel: 10302}, metadata, signal))?.text()).toBe(
@@ -69,6 +71,8 @@ test.each([
   'dataproduct_type=image\nhips_tile_format=png\nhips_frame=galactic',
   'dataproduct_type=image\nhips_tile_format=png\nhips_frame=galactic\nhips_order=3\nhips_order_min=4'
 ])('rejects incompatible survey properties', async properties => {
-  const source = new HiPSImageSource('survey', {fetch: async () => new Response(properties)});
+  const source = new HiPSImageSource('survey', {
+    core: {fetch: async () => new Response(properties)}
+  });
   await expect(source.getMetadata()).rejects.toThrow();
 });

@@ -20,24 +20,37 @@ function getSampleOffset(nested: number): number {
 }
 const SAMPLE_OFFSETS = Uint32Array.from({length: 65536}, (_, index) => getSampleOffset(index));
 
-/** Assemble the DSS tiles intersecting a tangent plane centered on a catalog direction. */
-export async function renderSkyImage(
-  source: HiPSImageSource,
-  metadata: HiPSImageMetadata,
-  object: SkyObject,
-  order: number,
-  signal: AbortSignal
-): Promise<Blob | null> {
-  const longitude = (object.rightAscension * Math.PI) / 180;
-  const latitude = (object.declination * Math.PI) / 180;
+/** Reproject native HEALPix tiles onto a north-up, east-left tangent plane. */
+export async function composeSkyImage({
+  rightAscension,
+  declination,
+  planeWidth,
+  aspect,
+  width,
+  height,
+  order,
+  readTile,
+  signal
+}: {
+  rightAscension: number;
+  declination: number;
+  planeWidth: number;
+  aspect: number;
+  width: number;
+  height: number;
+  order: number;
+  readTile: (pixel: number) => Promise<Uint8ClampedArray | null>;
+  signal: AbortSignal;
+}): Promise<HTMLCanvasElement | null> {
+  const longitude = (rightAscension * Math.PI) / 180;
+  const latitude = (declination * Math.PI) / 180;
   const sineLatitude = Math.sin(latitude);
   const cosineLatitude = Math.cos(latitude);
-  const planeWidth = 2 * Math.tan(((100 / 2 ** order) * Math.PI) / 360);
   const samples = new Map<number, number[]>();
-  for (let row = 0; row < WIDTH; row++) {
-    const north = (0.5 - (row + 0.5) / WIDTH) * planeWidth;
-    for (let column = 0; column < WIDTH; column++) {
-      const east = (0.5 - (column + 0.5) / WIDTH) * planeWidth;
+  for (let row = 0; row < height; row++) {
+    const north = (0.5 - (row + 0.5) / height) * planeWidth * aspect;
+    for (let column = 0; column < width; column++) {
+      const east = (0.5 - (column + 0.5) / width) * planeWidth;
       const horizontal = cosineLatitude - north * sineLatitude;
       const skyLongitude = longitude + Math.atan2(east, horizontal);
       const skyLatitude = Math.atan2(
@@ -55,20 +68,20 @@ export async function renderSkyImage(
         offsets = [];
         samples.set(pixel, offsets);
       }
-      offsets.push((row * WIDTH + column) * 4, SAMPLE_OFFSETS[finePixel % 65536]);
+      offsets.push((row * width + column) * 4, SAMPLE_OFFSETS[finePixel % 65536]);
     }
   }
-  const output = new ImageData(WIDTH, WIDTH);
-  const covered = await Promise.all(
-    Array.from(samples, async ([pixel, offsets]) => {
-      const blob = await source.getTile({order, pixel}, metadata, signal);
-      if (!blob) return false;
-      const bitmap = await createImageBitmap(blob);
-      try {
+  const output = new ImageData(width, height);
+  const queue = [...samples];
+  let covered = false;
+  await Promise.all(
+    Array.from({length: 4}, async () => {
+      while (queue.length) {
         signal.throwIfAborted();
-        const tile = new OffscreenCanvas(256, 256).getContext('2d')!;
-        tile.drawImage(bitmap, 0, 0, 256, 256);
-        const data = tile.getImageData(0, 0, 256, 256).data;
+        const [pixel, offsets] = queue.shift()!;
+        const data = await readTile(pixel);
+        if (!data) continue;
+        covered = true;
         for (let index = 0; index < offsets.length; index += 2) {
           const target = offsets[index];
           const sample = offsets[index + 1];
@@ -77,15 +90,49 @@ export async function renderSkyImage(
           output.data[target + 2] = data[sample + 2];
           output.data[target + 3] = data[sample + 3];
         }
-        return true;
-      } finally {
-        bitmap.close();
       }
     })
   );
-  if (!covered.some(Boolean)) return null;
   signal.throwIfAborted();
-  const canvas = new OffscreenCanvas(WIDTH, WIDTH);
+  if (!covered) return null;
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
   canvas.getContext('2d')!.putImageData(output, 0, 0);
-  return canvas.convertToBlob();
+  return canvas;
+}
+
+/** Decode a JPEG or PNG survey tile to the sampling grid. */
+export async function decodeSkyTile(blob: Blob | null): Promise<Uint8ClampedArray | null> {
+  if (!blob) return null;
+  const bitmap = await createImageBitmap(blob);
+  try {
+    const context = new OffscreenCanvas(256, 256).getContext('2d')!;
+    context.drawImage(bitmap, 0, 0, 256, 256);
+    return context.getImageData(0, 0, 256, 256).data;
+  } finally {
+    bitmap.close();
+  }
+}
+
+/** Assemble a DSS finder chart centered on a catalog direction. */
+export async function renderSkyImage(
+  source: HiPSImageSource,
+  metadata: HiPSImageMetadata,
+  object: SkyObject,
+  order: number,
+  signal: AbortSignal
+): Promise<Blob | null> {
+  const image = await composeSkyImage({
+    rightAscension: object.rightAscension,
+    declination: object.declination,
+    planeWidth: 2 * Math.tan(((100 / 2 ** order) * Math.PI) / 360),
+    width: WIDTH,
+    height: WIDTH,
+    aspect: 1,
+    order,
+    signal,
+    readTile: async (pixel) => decodeSkyTile(await source.getTile({order, pixel}, metadata, signal))
+  });
+  return image ? new Promise((resolve) => image.toBlob(resolve)) : null;
 }

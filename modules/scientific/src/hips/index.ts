@@ -24,6 +24,10 @@ export type HiPSImageMetadata = {
   maxOrder: number;
   /** Preferred browser-readable file extension. */
   extension: 'jpg' | 'png';
+  /** Native tile width in pixels, if published. */
+  tileWidth?: number;
+  /** Fraction of the sky covered, if published. */
+  skyFraction?: number;
 };
 
 /** Reject orders whose NESTED indices exceed JavaScript's safe integer range. */
@@ -151,7 +155,17 @@ export class HiPSImageSource extends DataSource<string, DataSourceOptions> {
     validateOrder(maxOrder);
     const frame = properties.get('hips_frame');
     if (!frame || minOrder > maxOrder) throw new Error('Invalid HiPS frame or order range');
-    return {title: properties.get('obs_title') || this.url, frame, minOrder, maxOrder, extension};
+    const tileWidth = Number(properties.get('hips_tile_width'));
+    const skyFraction = Number(properties.get('moc_sky_fraction'));
+    return {
+      title: properties.get('obs_title') || this.url,
+      frame,
+      minOrder,
+      maxOrder,
+      extension,
+      ...(Number.isSafeInteger(tileWidth) && tileWidth > 0 ? {tileWidth} : {}),
+      ...(skyFraction >= 0 && skyFraction <= 1 ? {skyFraction} : {})
+    };
   }
 
   /** Fetch a native image tile, returning null for uncovered cells (HTTP 404). */

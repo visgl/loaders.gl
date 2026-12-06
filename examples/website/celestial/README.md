@@ -48,3 +48,63 @@ distances in parsecs. Gaia source identifiers are preserved as strings.
 Gas-giant bands and black-hole rings are illustrative markers. The ring indicates the type of system even for dormant black holes. Observed sky imagery appears separately in the inspector.
 
 At a given zoom, black-hole marker diameter scales linearly with Gaia DR4’s estimated dark-companion mass (`m2`, in solar masses). The bright approaching limb and lensed far side of the disk are illustrative, including for dormant systems.
+
+## Progressive catalogs
+
+**Gaia sky** defaults to direct reads from the public MAST Gaia DR3 HATS Parquet
+catalog, with CDS HiPS TSV available in the format selector. Pan or change the
+field width to request nearby partitions. This preview samples directions around
+the current field and retains up to 1,500 rows from each loaded partition.
+It limits each view to 16 tiles with four tile reads in flight and remembers
+the latest 48 tiles. The TSV path also limits the response bytes it decodes.
+
+[MAST Gaia DR3](https://registry.opendata.aws/mast-gaia-dr3/) ·
+[CDS Gaia DR3 catalog registry](https://alasky.cds.unistra.fr/MocServer/query?ID=CDS%2FI%2F355%2Fgaiadr3&fmt=html&get=record)
+
+The **Layers** controls let you show Gaia points, DSS2 optical imagery, or
+both. The image layer requests coarse HiPS tiles first, then refines the
+current field and caches decoded tiles. Small pans that select the same Gaia
+partitions retain the displayed points and reuse the current scan. The panel
+reads the Gaia row count from HATS properties and estimates DSS2 gigapixels
+from its published coverage, tile width, and deepest order.
+
+### Explore live Gaia data in 3D
+
+Select a **Live Parquet** region in **3D Gaia source**, then pan or zoom.
+The browser samples the current orbit viewport at its target depth, looks up
+the corresponding HEALPix partitions, and streams batches from up to 12 active
+sectors. Each sector can contribute up to 24 batches, with three scans in flight.
+View changes cancel obsolete scans, and completed sectors are cached for reuse.
+Expand **HEALPix cells** for partition IDs and per-sector counts.
+
+The atlas uses inverse parallax for sources with parallax signal-to-noise above
+20. It converts positions to heliocentric ICRS XYZ at runtime, uses BP−RP for
+hue, and supports switching between apparent and estimated absolute G
+brightness. The viewport selection is approximate because HATS partitions
+index sky direction and the atlas samples a single depth plane.
+
+### Read Gaia Parquet directly
+
+The experimental `GaiaHatsSource` reads the public MAST Gaia DR3 partition index,
+maps an equatorial direction to its adaptive HEALPix partition, and streams just
+the astrometry and photometry columns as Arrow batches. It works directly against
+the published files in Node. Run from the repository root after building packages.
+
+```sh
+node --experimental-transform-types --input-type=module - <<'JS'
+import {GaiaHatsSource} from './examples/website/celestial/gaia-hats.ts';
+
+const catalog = await GaiaHatsSource.open();
+const url = catalog.getPartitionUrl(266.4, -29);
+if (!url) throw new Error('No partition for this direction');
+
+for await (const batch of catalog.readPartition(url)) {
+  console.log(url, batch.numRows, batch.schema.fields.map(field => field.name));
+  break;
+}
+JS
+```
+
+The MAST endpoint allows browser GET and HEAD requests. When CORS hides
+`Content-Range`, the loaders.gl range reader obtains the file size from
+`Content-Length` on HEAD, then checks the status and byte count of each range.
