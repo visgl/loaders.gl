@@ -21,7 +21,11 @@ import {createCesiumIonCredential} from '@loaders.gl/services/authentication';
 
 import ControlPanel from './components/control-panel.jsx';
 import {loadExampleIndex, INITIAL_EXAMPLE_CATEGORY, INITIAL_EXAMPLE_NAME} from './examples';
-import {createOpenFreeMapBasemap, OpenFreeMapAttribution, type OpenFreeMapStyle} from '../shared/openfreemap-basemap';
+import {
+  createOpenFreeMapBasemap,
+  OpenFreeMapAttribution,
+  type OpenFreeMapStyle
+} from '../shared/openfreemap-basemap';
 import {INITIAL_MAP_STYLE} from './constants';
 import {createTilesetViewState} from './create-tileset-view-state';
 import {TileFoldExtension, type TileFoldExtensionProps} from './tile-fold-extension';
@@ -244,7 +248,7 @@ type AppState = {
   viewState: any;
   tileset: any;
   error: string | null;
-  selectedMapStyle: OpenFreeMapStyle;
+  selectedMapStyle: OpenFreeMapStyle | 'none';
   droppedFile: File | null;
   examplesByCategory: any;
   selectedExample: SelectedExample | null;
@@ -426,7 +430,7 @@ export default class App extends PureComponent<AppProps, AppState> {
   }
 
   // Called by ControlPanel when user selects a new map style
-  _onSelectMapStyle({selectedMapStyle}: {selectedMapStyle: OpenFreeMapStyle}) {
+  _onSelectMapStyle({selectedMapStyle}: {selectedMapStyle: AppState['selectedMapStyle']}) {
     this.setState({selectedMapStyle});
   }
 
@@ -701,16 +705,8 @@ export default class App extends PureComponent<AppProps, AppState> {
     return widgets;
   }
 
-  _renderTile3DLayer() {
-    const {
-      selectedExample,
-      viewState,
-      foldAmount,
-      foldBearing,
-      foldGroundAltitude,
-      foldHinge,
-      foldLength
-    } = this.state;
+  _renderTile3DLayer(tileFoldProps: TileFoldExtensionProps) {
+    const {selectedExample} = this.state;
     if (!selectedExample) {
       return null;
     }
@@ -722,14 +718,6 @@ export default class App extends PureComponent<AppProps, AppState> {
       return null;
     }
     const layerKey = `${format || ''}|${dataUrl}|${ionAccessToken || ''}|${maximumScreenSpaceError || ''}`;
-    const tileFoldProps: TileFoldExtensionProps = {
-      tileFoldCenter: [viewState.longitude, viewState.latitude, foldGroundAltitude],
-      tileFoldAmount: foldAmount,
-      tileFoldBearing: foldBearing,
-      tileFoldHinge: foldHinge,
-      tileFoldLength: foldLength,
-      tileFoldShape: 'fold'
-    };
     if (!this._tile3dLayer || this._tile3dLayerKey !== layerKey) {
       const loadOptions: any = {};
       if (ionAssetId && ionAccessToken) {
@@ -781,10 +769,31 @@ export default class App extends PureComponent<AppProps, AppState> {
   }
 
   render() {
-    const {foldAmount, isFullscreen, sequenceProgress, viewState, selectedMapStyle} = this.state;
-    const showBasemap = foldAmount <= 0.02 && sequenceProgress <= 0.14;
-    const basemap = createOpenFreeMapBasemap(selectedMapStyle).clone({visible: showBasemap});
-    const tile3DLayer = this._renderTile3DLayer();
+    const {
+      foldAmount,
+      foldBearing,
+      foldGroundAltitude,
+      foldHinge,
+      foldLength,
+      isFullscreen,
+      viewState,
+      selectedMapStyle
+    } = this.state;
+    const tileFoldProps: TileFoldExtensionProps = {
+      tileFoldCenter: [viewState.longitude, viewState.latitude, foldGroundAltitude],
+      tileFoldAmount: foldAmount,
+      tileFoldBearing: foldBearing,
+      tileFoldHinge: foldHinge,
+      tileFoldLength: foldLength,
+      tileFoldShape: 'fold'
+    };
+    const basemap = selectedMapStyle === 'none'
+      ? null
+      : createOpenFreeMapBasemap(selectedMapStyle).clone({
+          extensions: [TILE_FOLD_EXTENSION],
+          ...tileFoldProps
+        });
+    const tile3DLayer = this._renderTile3DLayer(tileFoldProps);
     const controller = this.props.hideChrome && !isFullscreen
       ? false
       : {type: MapController, maxPitch: MAX_PITCH, inertia: true};
@@ -801,7 +810,7 @@ export default class App extends PureComponent<AppProps, AppState> {
           widgets={this.props.hideChrome ? [] : this._getDeckWidgets()}
           onAfterRender={() => this._updateStatWidgets()}
         />
-        {showBasemap && <OpenFreeMapAttribution style={selectedMapStyle} />}
+        {selectedMapStyle !== 'none' && <OpenFreeMapAttribution style={selectedMapStyle} />}
         {this._renderError()}
       </div>
     );

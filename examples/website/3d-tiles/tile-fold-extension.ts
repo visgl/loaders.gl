@@ -162,11 +162,15 @@ const tileFoldPlugin: ShaderPlugin = {
   module: shaderModule,
   injections: {
     'glsl:vs:DECKGL_FILTER_GL_POSITION': /* glsl */ `
-  vec2 tileFoldAxis;
-  float tileFoldAngle;
-  geometry.position.xyz = tileFold_bendPosition(geometry.position.xyz, tileFoldAxis, tileFoldAngle);
-  geometry.normal = tileFold_bendNormal(geometry.normal, tileFoldAxis, tileFoldAngle);
-  position = project_common_position_to_clipspace(geometry.position);
+  if (tileFold.amount > 0.0) {
+    vec2 tileFoldAxis;
+    float tileFoldAngle;
+    vec4 flatPosition = project_common_position_to_clipspace(geometry.position);
+    geometry.position.xyz = tileFold_bendPosition(geometry.position.xyz, tileFoldAxis, tileFoldAngle);
+    geometry.normal = tileFold_bendNormal(geometry.normal, tileFoldAxis, tileFoldAngle);
+    // Preserve clip-space offsets applied by path and symbol layers.
+    position += project_common_position_to_clipspace(geometry.position) - flatPosition;
+  }
 `
   }
 };

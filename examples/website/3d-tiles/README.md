@@ -37,4 +37,4 @@ can override the camera target with `viewState.position: [east, north, elevation
 `[0, 0, 0]` explicitly retains a sea-level target. This is an initial viewing target, not automatic
 terrain following. See the [camera elevation guide](https://loaders.gl/docs/modules/tiles-3d/3d-tiles/concepts/coordinate-reference-systems#camera-elevation-and-high-altitude-content).
 
-The light and dark OpenFreeMap basemaps render with tangram.gl in the same deck.gl view as the tiles. The example hides the basemap during the fold and restores it on reset.
+The light and dark OpenFreeMap basemaps render with tangram.gl in the same deck.gl view as the tiles. The basemap and 3D tiles share the same fold center, bearing, and curvature throughout playback. Select **No basemap** to show the 3D tiles alone.
