@@ -5,7 +5,12 @@ Explore and render 3D Tiles tilesets with deck.gl.
 Supported formats: 3D Tiles, B3DM, I3DM, PNTS, CMPT, glTF, GLB.
 
 This is a standalone deck.gl app for exploring 3D Tiles and I3S with loaders.gl. It includes a
-GPU "Tile Fold" deformation and an authored camera sequence.
+GPU "Tile Fold" deformation and an authored camera sequence. The ground bends through up to
+180° and then extends overhead along a straight tangent. The Angkor Wat example subdivides
+its coarse textured ground meshes on load so the bend can curve across each tile. Play dream
+moves the camera north along the middle 16.6 km of the survey strip, with the fold ahead of it. The camera stays close to the ground beneath the returning strip;
+its height adjusts to the fold length and viewport size. As the strip curls overhead, the lens
+widens and the camera frames the underside above the foreground.
 
 The deformation is inspired by David Ronai's exceptional
 [Dreamfold](https://dreamfold.netlify.app/) experiment. Dreamfold's
@@ -37,6 +42,4 @@ can override the camera target with `viewState.position: [east, north, elevation
 `[0, 0, 0]` explicitly retains a sea-level target. This is an initial viewing target, not automatic
 terrain following. See the [camera elevation guide](https://loaders.gl/docs/modules/tiles-3d/3d-tiles/concepts/coordinate-reference-systems#camera-elevation-and-high-altitude-content).
 
-The flat MapLibre background does not consume deck.gl's elevated `position`, so it is a geographic
-backdrop rather than a registered terrain overlay for elevated views. Applications requiring
-terrain-aligned map overlays should use a shared, terrain-aware host-map camera.
+The light and dark OpenFreeMap basemaps render with tangram.gl in the same deck.gl view as the tiles. The basemap and 3D tiles share the same fold center, bearing, and curvature throughout playback. Select **No basemap** to show the 3D tiles alone.

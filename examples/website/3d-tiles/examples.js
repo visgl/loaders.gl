@@ -6,12 +6,19 @@ const SHOWCASE_EXAMPLES = {
     name: '3D Tiles',
     examples: {
       'Angkor Wat': {
+        refineFoldSurface: true,
+        // Follow the central 16.6 km of the north–south survey strip.
+        dreamPath: {
+          start: [103.86674, 13.36311],
+          end: [103.86674, 13.51311],
+          bearing: 0
+        },
         tilesetUrl:
           'https://storage.googleapis.com/open-cogs/planet-stac/angkor-wat/3d-geofox.ai/3DTiles/tileset.json',
         viewState: {
           longitude: 103.86674,
           latitude: 13.43811,
-          zoom: 11,
+          zoom: 13,
           bearing: 0,
           pitch: 45
         }
