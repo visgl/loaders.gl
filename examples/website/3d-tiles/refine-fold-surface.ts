@@ -6,6 +6,11 @@ import {subdivideTriangleMesh} from '@math.gl/geometry/polygon';
 import {getGLTFAccessorValue, setGLTFAccessorValue} from '@loaders.gl/scene/api';
 import type {GLTFAccessor, GLTFWithBuffers} from '@loaders.gl/scene/gltf';
 
+/** Maximum output vertices per refined primitive, including unused input vertices. */
+const MAX_VERTICES = 65536;
+/** Maximum output triangles per refined primitive. */
+const MAX_TRIANGLES = 131072;
+
 /** Adds vertices to Angkor Wat's sparse, textured ground meshes before GPU upload. */
 export function refineFoldSurface(gltf: GLTFWithBuffers): void {
   const accessors = gltf.json.accessors;
@@ -44,17 +49,37 @@ export function refineFoldSurface(gltf: GLTFWithBuffers): void {
       // Aim for 10 m edges in detailed tiles. Limit the density of distant, kilometre-scale tiles.
       const triangleCount = indices.count / 3;
       if (!triangleCount) continue;
-      // One pass can quadruple the face count. Bound even a mesh of overlapping triangles.
-      const passes = Math.floor(Math.log(131072 / triangleCount) / Math.log(4));
+      // Each pass can add three unshared midpoints per face and quadruple the face count.
+      // After p passes, at most triangleCount * (4 ** p - 1) new vertices exist.
+      const growthLimit = Math.min(
+        MAX_TRIANGLES / triangleCount,
+        1 + (MAX_VERTICES - position.count) / triangleCount
+      );
+      const passes = Math.floor(Math.log2(growthLimit) / 2);
       const maxEdgeLength = Math.max(10, extent / Math.min(96, 2 ** passes));
       if (extent <= maxEdgeLength) continue;
-      const refined = subdivideTriangleMesh(
-        {
-          positions: getGLTFAccessorValue(gltf, POSITION) as Float32Array,
-          indices: getGLTFAccessorValue(gltf, primitive.indices) as Uint32Array
-        },
-        {size: 3, refinement: 'source-edge', maxEdgeLength, transform: point => point}
-      );
+      const mesh = {
+        positions: getGLTFAccessorValue(gltf, POSITION) as Float32Array,
+        indices: getGLTFAccessorValue(gltf, primitive.indices) as Uint32Array
+      };
+      let refined: ReturnType<typeof subdivideTriangleMesh>;
+      try {
+        refined = subdivideTriangleMesh(mesh, {
+          size: 3,
+          refinement: 'source-edge',
+          maxEdgeLength,
+          maxDepth: passes,
+          maxVertices: MAX_VERTICES,
+          maxTriangles: MAX_TRIANGLES,
+          transform: point => point
+        });
+      } catch (error) {
+        // Subdivision is optional. Keep the original accessors if refinement hits a limit.
+        if (error instanceof RangeError && error.message.startsWith('Triangle mesh subdivision exceeded ')) {
+          continue;
+        }
+        throw error;
+      }
       if (refined.indices.length === indices.count) continue;
 
       const originalTexture = getGLTFAccessorValue(gltf, TEXCOORD_0) as Float32Array;
