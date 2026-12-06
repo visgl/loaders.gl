@@ -106,3 +106,18 @@ test('stable workflow artifact names can be reused on job retries', () => {
     ]);
   }
 });
+
+test('coverage merging requires a blob from each coverage producer', () => {
+  const expected = jobs.test.strategy.matrix.include
+    .filter((entry: {coverage: boolean}) => entry.coverage)
+    .map((entry: {'coverage-flag': string}) => `blob-${entry['coverage-flag']}.json`);
+  const verify = gate.steps.find(
+    (step: {name: string}) => step.name === 'Verify required coverage blobs'
+  );
+  expect(verify.env.EXPECTED_COVERAGE_BLOBS.trim().split(/\s+/).sort()).toEqual(
+    [...expected, 'blob-slow.json'].sort()
+  );
+  expect(gate.steps.indexOf(verify)).toBeLessThan(
+    gate.steps.findIndex((step: {name: string}) => step.name === 'Merge browser and Node coverage')
+  );
+});
