@@ -73,7 +73,10 @@ from its published coverage, tile width, and deepest order.
 Select a **Live Parquet** region in **3D Gaia source**, then pan or zoom.
 The browser samples the current orbit viewport at its target depth, looks up
 the corresponding HEALPix partitions, and streams batches from up to 12 active
-sectors. Each sector can contribute up to 24 batches, with three scans in flight.
+sectors with three scans in flight. It prioritizes neighboring sectors near the
+view center. Each scan projects only the required Gaia
+columns and keeps up to 24 stars per finer HEALPix cell. Sampling throughout the
+sector avoids concentrating stars along the first few catalog sightlines.
 View changes cancel obsolete scans, and completed sectors are cached for reuse.
 Expand **HEALPix cells** for partition IDs and per-sector counts.
 

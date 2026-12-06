@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import {getHiPSTile} from '@loaders.gl/scientific/hips';
 import {OrbitViewport, type OrbitViewState} from '@deck.gl/core';
 import {getEquatorialPosition, type SkyObject} from './catalog';
 import {GaiaHatsSource} from './gaia-hats';
@@ -12,8 +13,10 @@ export const GAIA_REGIONS = [
 
 /** Maximum number of active HATS partitions, including the one under the center. */
 export const ACTIVE_SECTOR_LIMIT = 12;
-/** Each scan stops after this many Arrow batches. */
-const BATCH_LIMIT = 24;
+/** Maximum retained stars per angular subdivision. A partition has 256 subdivisions. */
+const STARS_PER_CELL = 24;
+/** Update the renderer periodically without rebuilding its buffers for every batch. */
+const BATCHES_PER_UPDATE = 12;
 
 /** Select adaptive partitions by sampling the orbit viewport at the target depth. */
 export function selectGaiaSectors(
@@ -32,16 +35,24 @@ export function selectGaiaSectors(
   });
   const depth = viewport.project(view.target)[2];
   const urls = new Set<string>();
-  for (const horizontal of [0.5, 0.25, 0.75, 0.05, 0.95]) {
-    for (const vertical of [0.5, 0.25, 0.75, 0.05, 0.95]) {
-      const [x, y, z] = viewport.unproject([horizontal * width, vertical * height, depth]);
-      if (Math.hypot(x, y, z) < 1e-6) continue;
-      const longitude = (Math.atan2(y, x) * 180) / Math.PI;
-      const latitude = (Math.atan2(z, Math.hypot(x, y)) * 180) / Math.PI;
-      const url = source.getPartitionUrl(longitude, latitude);
-      if (url) urls.add(url);
-      if (urls.size === ACTIVE_SECTOR_LIMIT) return [...urls];
-    }
+  const axis = Array.from({length: 41}, (_, index) => index / 40 - 0.5);
+  const samples = axis.flatMap((horizontal) => axis.map((vertical) => [horizontal, vertical]));
+  samples.sort(
+    ([firstX, firstY], [secondX, secondY]) =>
+      Math.hypot(firstX * width, firstY * height) - Math.hypot(secondX * width, secondY * height)
+  );
+  for (const [horizontal, vertical] of samples) {
+    const [x, y, z] = viewport.unproject([
+      (0.5 + horizontal) * width,
+      (0.5 + vertical) * height,
+      depth
+    ]);
+    if (Math.hypot(x, y, z) < 1e-6) continue;
+    const longitude = (Math.atan2(y, x) * 180) / Math.PI;
+    const latitude = (Math.atan2(z, Math.hypot(x, y)) * 180) / Math.PI;
+    const url = source.getPartitionUrl(longitude, latitude);
+    if (url) urls.add(url);
+    if (urls.size === ACTIVE_SECTOR_LIMIT) break;
   }
   return [...urls];
 }
@@ -49,12 +60,16 @@ export function selectGaiaSectors(
 /** Incremental display data and counts for a single partition. */
 export type GaiaStarSector = {url: string; rows: number; stars: SkyObject[]};
 
-/** Stream and convert a bounded series of batches from a published sector. */
+/** Scan projected columns and retain a bounded sample across each sector. */
 export async function* readGaiaStarSector(
   source: GaiaHatsSource,
   url: string,
   signal: AbortSignal
 ) {
+  const order = Number(/\/Norder=(\d+)\//.exec(url)?.[1]);
+  const sampleOrder = Math.min(order + 4, 24);
+  const cells = new Map<number, {seen: number; stars: SkyObject[]}>();
+  let rows = 0;
   let batchCount = 0;
   for await (const batch of source.readPartition(url, signal)) {
     const rightAscensions = batch.getChild('ra')!;
@@ -64,7 +79,7 @@ export async function* readGaiaStarSector(
     const magnitudes = batch.getChild('phot_g_mean_mag')!;
     const colors = batch.getChild('bp_rp')!;
     const identifiers = batch.getChild('source_id')!;
-    const stars: SkyObject[] = [];
+
     for (let row = 0; row < batch.numRows; row++) {
       const parallax = parallaxes.get(row);
       const uncertainty = errors.get(row);
@@ -80,7 +95,18 @@ export async function* readGaiaStarSector(
         continue;
       const distance = 1000 / parallax;
       const color = colors.get(row);
-      stars.push({
+      const {pixel} = getHiPSTile(sampleOrder, rightAscension, declination);
+      let cell = cells.get(pixel);
+      if (!cell) {
+        cell = {seen: 0, stars: []};
+        cells.set(pixel, cell);
+      }
+      cell.seen++;
+      // Reservoir sampling spreads the retained points through a cell's sorted rows.
+      const slot =
+        cell.seen <= STARS_PER_CELL ? cell.seen - 1 : Math.floor(Math.random() * cell.seen);
+      if (slot >= STARS_PER_CELL) continue;
+      cell.stars[slot] = {
         name: `Gaia DR3 ${identifiers.get(row)}`,
         classification: 'Gaia DR3 source',
         catalog: 'stars',
@@ -91,9 +117,14 @@ export async function* readGaiaStarSector(
         absoluteG: apparentG - 5 * Math.log10(distance / 10),
         bpRp: Number.isFinite(color) ? color : undefined,
         position: getEquatorialPosition(rightAscension, declination, distance)
-      });
+      };
     }
-    yield {url, rows: batch.numRows, stars};
-    if (++batchCount >= BATCH_LIMIT) break;
+    rows += batch.numRows;
+    if (++batchCount % BATCHES_PER_UPDATE === 0) {
+      yield {url, rows, stars: [...cells.values()].flatMap((cell) => cell.stars)};
+    }
+  }
+  if (batchCount % BATCHES_PER_UPDATE || batchCount === 0) {
+    yield {url, rows, stars: [...cells.values()].flatMap((cell) => cell.stars)};
   }
 }

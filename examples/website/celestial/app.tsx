@@ -242,13 +242,9 @@ function CelestialExplorer({controls}: {controls?: HTMLElement}) {
           const url = queue.shift()!;
           let sector: GaiaStarSector = {url, rows: 0, stars: []};
           try {
-            for await (const batch of readGaiaStarSector(hatsSource, url, controller.signal)) {
+            for await (const sample of readGaiaStarSector(hatsSource, url, controller.signal)) {
               if (controller.signal.aborted) return;
-              sector = {
-                url,
-                rows: sector.rows + batch.rows,
-                stars: [...sector.stars, ...batch.stars]
-              };
+              sector = sample;
               visibleSectors.set(url, sector);
               setSectors([...visibleSectors.values()]);
             }
@@ -277,7 +273,7 @@ function CelestialExplorer({controls}: {controls?: HTMLElement}) {
       : !error && !catalogs.stars
         ? 'Loading catalogs…'
         : '';
-  const starScale = regionIndex >= 0 ? 0.55 : Math.min(1, 2 ** (view.zoom - HOME.zoom));
+  const starScale = regionIndex >= 0 ? 0.38 : Math.min(1, 2 ** (view.zoom - HOME.zoom));
   const layers: Layer[] = KEYS.map((key) => {
     const common = {
       id: key,
@@ -439,7 +435,9 @@ function CelestialExplorer({controls}: {controls?: HTMLElement}) {
                       ? {
                           ...HOME,
                           target: getEquatorialPosition(region.longitude, region.latitude, 550),
-                          zoom: -1.7
+                          rotationOrbit: 90 - region.longitude,
+                          rotationX: -region.latitude,
+                          zoom: 2.6
                         }
                       : HOME
                   );
