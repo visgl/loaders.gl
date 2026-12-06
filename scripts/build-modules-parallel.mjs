@@ -47,7 +47,11 @@ for (const [levelIndex, moduleNames] of buildLevels.entries()) {
   await runModuleBuilds(moduleNames, buildConcurrency);
 }
 
-await runCommand(lernaPath, ['run', 'pre-build'], process.cwd());
+// Nx can resolve a linked worktree to its main checkout without an explicit root.
+await runCommand(lernaPath, ['run', 'pre-build'], process.cwd(), {
+  ...process.env,
+  NX_WORKSPACE_ROOT_PATH: process.cwd()
+});
 
 if (QUIET_BUILD) {
   console.log(`Built ${modules.size} modules and package assets successfully.`);
@@ -197,12 +201,12 @@ async function runModuleBuild(moduleName) {
 }
 
 /** Runs one child command and rejects when it fails. */
-function runCommand(command, commandArguments, workingDirectory) {
+function runCommand(command, commandArguments, workingDirectory, environment = process.env) {
   return new Promise((resolve, reject) => {
     let output = '';
     const childProcess = spawn(command, commandArguments, {
       cwd: workingDirectory,
-      env: process.env,
+      env: environment,
       shell: process.platform === 'win32',
       stdio: QUIET_BUILD ? ['ignore', 'pipe', 'pipe'] : 'inherit'
     });
