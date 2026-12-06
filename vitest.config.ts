@@ -9,6 +9,8 @@ import {createRangeServerMiddleware} from './scripts/range-server.mjs';
 const LOCAL_FIXTURE_PREFIX = '/__loaders_gl_test_fixtures__/';
 
 const excludePatterns = [
+  // These tests are registered once through grouped-geoarrow.spec.ts.
+  'modules/core/test/geoarrow/*.case.spec.ts',
   '**/*.disabled.*',
   'modules/**/wip/**',
   'modules/tiles-3d/test/3d-tiles/lib/styles/**',
