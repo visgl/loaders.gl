@@ -3,7 +3,7 @@
 // Copyright (c) vis.gl contributors
 
 import {LayerExtension, project, type Layer, type Viewport} from '@deck.gl/core';
-import type {ShaderModule} from '@luma.gl/shaders';
+import type {ShaderModule, ShaderPlugin} from '@luma.gl/shaders';
 
 /** Names of the fold shapes offered by the example. */
 export type TileFoldShape = 'fold' | 'box' | 'bowl' | 'tube';
@@ -41,9 +41,8 @@ type TileFoldUniforms = {
 const PI = Math.PI;
 
 const SHAPE_SETTINGS: Record<TileFoldShape, {curl: number; mode: number}> = {
-  // Keep the roll alive for a full turn so distant tiles continue rising
-  // overhead instead of switching to a straight tangent after the first half.
-  fold: {curl: PI * 2, mode: 0},
+  // After a half turn, the remaining ground continues along the overhead tangent.
+  fold: {curl: PI, mode: 0},
   box: {curl: PI, mode: 1},
   bowl: {curl: PI, mode: 2},
   tube: {curl: PI / 2, mode: 2}
@@ -118,15 +117,6 @@ vec3 tileFold_bendNormal(vec3 normal, vec2 foldAxis, float foldAngle) {
   return normalize(vec3(normalPerpendicular + foldAxis * bentAlong, bentUp));
 }
 `,
-  inject: {
-    'vs:DECKGL_FILTER_GL_POSITION': /* glsl */ `
-  vec2 tileFoldAxis;
-  float tileFoldAngle;
-  geometry.position.xyz = tileFold_bendPosition(geometry.position.xyz, tileFoldAxis, tileFoldAngle);
-  geometry.normal = tileFold_bendNormal(geometry.normal, tileFoldAxis, tileFoldAngle);
-  position = project_common_position_to_clipspace(geometry.position);
-`
-  },
   getUniforms: (props = {}): TileFoldUniforms => {
     const typedProps = props as Partial<TileFoldModuleProps>;
     if (!typedProps.viewport) {
@@ -165,6 +155,25 @@ vec3 tileFold_bendNormal(vec3 normal, vec2 foldAxis, float foldAngle) {
   }
 };
 
+/** Applies the bend to the projected position of each tile vertex. */
+const tileFoldPlugin: ShaderPlugin = {
+  name: 'tileFold',
+  module: shaderModule,
+  injections: {
+    'glsl:vs:DECKGL_FILTER_GL_POSITION': /* glsl */ `
+  if (tileFold.amount > 0.0) {
+    vec2 tileFoldAxis;
+    float tileFoldAngle;
+    vec4 flatPosition = project_common_position_to_clipspace(geometry.position);
+    geometry.position.xyz = tileFold_bendPosition(geometry.position.xyz, tileFoldAxis, tileFoldAngle);
+    geometry.normal = tileFold_bendNormal(geometry.normal, tileFoldAxis, tileFoldAngle);
+    // Preserve clip-space offsets applied by path and symbol layers.
+    position += project_common_position_to_clipspace(geometry.position) - flatPosition;
+  }
+`
+  }
+};
+
 /**
  * Bends decoded tiled meshes in the vertex shader without changing their source data.
  *
@@ -176,8 +185,8 @@ export class TileFoldExtension extends LayerExtension {
   static extensionName = 'TileFoldExtension';
 
   /** Adds the shared deformation shader to every primitive tile sublayer. */
-  getShaders(): {modules: ShaderModule[]} {
-    return {modules: [shaderModule]};
+  getShaders(): {plugins: ShaderPlugin[]} {
+    return {plugins: [tileFoldPlugin]};
   }
 
   /** Updates fold uniforms for the active tile sublayer and viewport. */
