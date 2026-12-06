@@ -120,7 +120,7 @@ test('coverage merging requires a blob from each coverage producer', () => {
     [...expected, 'blob-slow.json'].sort()
   );
   expect(gate.steps.indexOf(verify)).toBeLessThan(
-    gate.steps.findIndex((step: {name: string}) => step.name === 'Merge browser and Node coverage')
+    gate.steps.findIndex((step: {name: string}) => step.name === 'Merge coverage reports')
   );
 });
 
