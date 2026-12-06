@@ -204,7 +204,7 @@ jobs:
         with:
           name: coverage-blob-${{ matrix.coverage-flag }}
           overwrite: true
-          path: .vitest-reports/
+          path: .vitest-reports/blob-${{ matrix.coverage-flag }}.json
           include-hidden-files: true
           if-no-files-found: error
 
@@ -265,6 +265,19 @@ jobs:
           pattern: coverage-blob-*
           path: .vitest-reports/all
           merge-multiple: true
+
+      - name: Verify required coverage blobs
+        env:
+          EXPECTED_COVERAGE_BLOBS: >-
+            blob-node.json blob-slow.json blob-headless-1.json
+            blob-headless-2.json blob-headless-3.json blob-headless-4.json
+        run: |
+          for coverage_blob in $EXPECTED_COVERAGE_BLOBS; do
+            if [ ! -f ".vitest-reports/all/$coverage_blob" ] || [ ! -s ".vitest-reports/all/$coverage_blob" ]; then
+              echo "::error::Missing or empty coverage blob $coverage_blob"
+              exit 1
+            fi
+          done
 
       - name: Merge browser and Node coverage
         run: yarn vitest --config vitest.config.ts --merge-reports=.vitest-reports/all --coverage --coverage.reportsDirectory=coverage
@@ -385,9 +398,9 @@ jobs:
         with:
           name: coverage-blob-slow
           overwrite: true
-          path: .vitest-reports/
+          path: .vitest-reports/blob-slow.json
           include-hidden-files: true
-          if-no-files-found: warn
+          if-no-files-found: error
 
   external-tests:
     name: External service smoke tests
