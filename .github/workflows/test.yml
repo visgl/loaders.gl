@@ -247,17 +247,19 @@ jobs:
           corepack enable
           corepack prepare yarn@4.17.1 --activate
 
-      - name: Cache Yarn 4 artifacts
-        uses: actions/cache/restore@v6
+      - name: Cache coverage merge dependencies
+        uses: actions/cache@v6
         with:
-          path: |
-            ~/.yarn/berry/cache
-          key: yarn-berry-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('yarn.lock') }}
-          restore-keys: |
-            yarn-berry-${{ runner.os }}-${{ runner.arch }}-
+          path: ${{ runner.temp }}/coverage-yarn-cache
+          key: yarn-coverage-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('yarn.lock') }}
+          restore-keys: yarn-coverage-${{ runner.os }}-${{ runner.arch }}-
 
-      - name: Install dependencies
-        run: yarn install --immutable
+      - name: Install coverage merge dependencies
+        env:
+          YARN_ENABLE_GLOBAL_CACHE: 'false'
+          YARN_ENABLE_IMMUTABLE_INSTALLS: 'true'
+          YARN_CACHE_FOLDER: ${{ runner.temp }}/coverage-yarn-cache
+        run: yarn workspaces focus @loaders.gl/ci-coverage-tools --production
 
       - name: Download all coverage blobs
         uses: actions/download-artifact@v8
@@ -280,13 +282,13 @@ jobs:
           done
 
       - name: Merge browser and Node coverage
-        run: yarn vitest --config vitest.config.ts --merge-reports=.vitest-reports/all --coverage --coverage.reportsDirectory=coverage
+        run: node node_modules/vitest/vitest.mjs --config vitest.merge.config.mjs --merge-reports=.vitest-reports/all --coverage --coverage.reportsDirectory=coverage
 
       - name: Merge browser coverage
         run: |
           mkdir -p .vitest-reports/browser
           ln .vitest-reports/all/blob-headless-*.json .vitest-reports/browser/
-          yarn vitest --config vitest.config.ts --merge-reports=.vitest-reports/browser --coverage \
+          node node_modules/vitest/vitest.mjs --config vitest.merge.config.mjs --merge-reports=.vitest-reports/browser --coverage \
             --coverage.reportsDirectory=coverage/browser \
             ${{ (github.event_name != 'schedule' && github.event_name != 'workflow_dispatch') && '--coverage.reporter=json-summary' || '' }}
 

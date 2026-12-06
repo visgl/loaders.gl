@@ -1,0 +1,9 @@
+{
+  "name": "@loaders.gl/ci-coverage-tools",
+  "private": true,
+  "dependencies": {
+    "@vitest/coverage-v8": "5.1.0",
+    "vite": "^8.0.0",
+    "vitest": "5.1.0"
+  }
+}

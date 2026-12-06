@@ -243,7 +243,8 @@
     "modules/*",
     "apps/*",
     "examples/**",
-    "website"
+    "website",
+    "test/ci-coverage-tools"
   ],
   "engines": {
     "node": "^22.13.0 || ^24.0.0 || ^26.0.0"
