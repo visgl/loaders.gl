@@ -62,6 +62,10 @@ An explicit tile stores its child headers directly in `children`. An implicit ro
 
 The source tileset is still authoritative. Lazy loading changes when availability metadata is requested, not the tile coordinates, refinement mode, geometric error, or final selected LOD.
 
+Some exporters understate `availableLevels`. Within a loaded subtree, loaders.gl honors explicit
+tile availability bits for deeper descendants. The declared level count still limits constant
+availability expansion and requests for deeper subtree files.
+
 ## Lifecycle
 
 The runtime follows this sequence:

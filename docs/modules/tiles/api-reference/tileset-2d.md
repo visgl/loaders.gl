@@ -196,8 +196,14 @@ retain the deck.gl-community-style traversal contract. The optional hooks extend
   covers the full tile. In a non-nested grid, placeholder coverage is best effort. Any part
   of the fine tile outside that parent has no placeholder from refinement until the fine tile
   loads, even if another overlapping coarse tile is cached.
-- `getTileOutline(context, index)` optionally supplies a geographic ring for deck.gl culling and
-  request priority. It is unused by the loaders.gl `Tileset2D`.
+- `getTileOutline(context, index)` optionally supplies an approximate geographic ring for deck.gl
+  request priority. A sampled ring can be smaller than the tile. deck.gl versions without
+  `getTileCullBoundingBox` also cull with it. It is unused by the loaders.gl `Tileset2D`.
+- `getTileCullBoundingBox(context, index)` optionally supplies a geographic box
+  `{west, south, east, north}` that contains the whole tile, or `null`. deck.gl culls tiles
+  outside this box in geospatial views. `west > east` or `east > 180` marks a box that crosses
+  the antimeridian. A box 360 degrees or more wide matches all longitudes. Older deck.gl versions
+  ignore the hook. It is unused by the loaders.gl `Tileset2D`.
 
 When these hooks are omitted, identity and parents retain their existing XYZ behavior. Custom
 non-quadtree adapters should explicitly return `null` for an unknown parent. Changing the source

@@ -53,7 +53,8 @@ for stable v4 migrations.
 - **3D content and tiles.** [Scene](./modules/scene/README.md) groups glTF, Draco, and mesh
   formats. [Tile Converter](./modules/tile-converter/README.md) defaults to the v5 engine.
   The [TileMatrix adapter](./modules/tiles/api-reference/tile-matrix.md) adds coarse-to-fine
-  levels, center-based parents, and optional geographic outlines for deck.gl.
+  levels, center-based parents, and optional geographic outlines and conservative culling
+  boxes for deck.gl.
   The `TraversalViewport` type now requires `getFrustumPlanes()` for 3D Tiles culling.
 - **Arrow GLB loading.** [GLBLoader](./modules/scene/gltf/api-reference/glb-loader.md) returns raw
   chunk bytes or completed GLB v2 and v3 bufferViews as Arrow. The asynchronous APIs can
