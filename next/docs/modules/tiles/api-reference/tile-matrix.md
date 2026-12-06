@@ -117,7 +117,20 @@ The adapter selects from the native frame and `grid.limits`. An explicitly suppl
 
 A frame must already account for the relevant viewport and layer transform. Identity model matrices are accepted; non-identity matrices and non-null elevation ranges throw instead of silently producing an incorrect selection. A viewport integration must produce a conservative native frame for transformed or elevated views before calling the adapter. Numeric `z` remains a compatibility array index for direct calls to `selectTileMatrixTiles` as described above.
 
-Supply `toLngLat` to add a `getTileOutline` hook for deck.gl culling and request priority. The adapter is synchronous, so the caller provides a synchronous conversion from the grid CRS to `[longitude, latitude]`, such as `converter.WGS84.to` from a math.gl CRS descriptor. The hook samples four segments per tile edge and returns a 16-position ring without a repeated closing point. It returns `null` if a position cannot be converted to finite longitude and latitude. The loaders.gl `Tileset2D` uses the tile's native bounding box and does not use the outline.
+Supply `toLngLat` to add the `getTileOutline` and `getTileCullBoundingBox` hooks for deck.gl. The adapter is synchronous, so the caller provides a synchronous conversion from the grid CRS to `[longitude, latitude]`, such as `converter.WGS84.to` from a math.gl CRS descriptor. The conversion must be continuous and one-to-one on each tile. It returns `null` where it fails.
+
+`getTileOutline` is an approximate ring for request priority. It samples four segments per tile edge and returns a 16-position ring without a repeated closing point. It returns `null` if a position cannot be converted to finite longitude and latitude. A curved projected edge can bulge past the ring, so the ring can be smaller than the tile.
+
+`getTileCullBoundingBox` returns a box `{west, south, east, north}` for hard culling. It returns a box only when the box provably contains the whole tile, else `null`. A `null` box means that no conservative bound is known, so a consumer must not cull the tile. A sampled search over an arbitrary `toLngLat` cannot prove containment, so the hook does not use one. The CRS identifier of the TileMatrixSet selects the path. Grid coordinates are in canonical X/Y order (x east, y north):
+
+* Geographic: `EPSG:4326`, `CRS:84`, `OGC:CRS84` and their OGC URI and URN forms. The box is the native rectangle, with x as longitude and latitudes clamped to \[-90, 90].
+* Web Mercator: EPSG 3857, 3785, 900913, 102100 and 102113. Longitude is linear in x and latitude increases with y, so the inverse of the corners gives the exact box.
+* Polar stereographic: EPSG 3031, 3411, 3412, 3413, 3976, 3995, 3996, 5041, 5042, 32661 and 32761, or a PROJ string with `+proj=stere +lat_0=90` or `+lat_0=-90`, or `+proj=ups`, in meters without `+axis`. Latitude is monotone in the distance from the pole. The pole clamped into the tile gives the poleward latitude, and the corners give the other bounds. A tile that contains the pole covers all longitudes and extends to the pole. `toLngLat` must convert the grid position of the pole to latitude +/-90 (within 1e-7 degrees), else the hook returns `null`.
+* Any other CRS, including PROJ strings for geographic or Web Mercator grids: the hook returns `null`.
+
+The geographic and Web Mercator boxes come from the CRS definition. The hook converts the four corners with `toLngLat` and returns `null` if a corner differs from the closed form by more than 1e-7 degrees. This check finds a swapped axis order or a wrong CRS identifier. It does not prove that `toLngLat` is the inverse of the CRS between the corners. Each side of a box gets a pad of 1e-10 degrees for floating-point noise. If the tile crosses the antimeridian, `east` is larger than 180. The hook also returns `null` if the conversion returns `null`, a non-finite value or a latitude outside \[-90, 90], or throws, at a position that it converts. The cost is 4 to 6 conversions per tile.
+
+The loaders.gl `Tileset2D` uses the tile's native bounding box and does not use either hook.
 
 ## Support by source[​](#support-by-source "Direct link to Support by source")
 
