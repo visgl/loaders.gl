@@ -4,8 +4,6 @@
 
 import React, {PureComponent} from 'react';
 import {createRoot} from 'react-dom/client';
-import {Map as BaseMap} from 'react-map-gl/maplibre';
-import * as maplibregl from 'maplibre-gl';
 import styled from 'styled-components';
 
 import {luma} from '@luma.gl/core';
@@ -23,13 +21,12 @@ import {createCesiumIonCredential} from '@loaders.gl/services/authentication';
 
 import ControlPanel from './components/control-panel.jsx';
 import {loadExampleIndex, INITIAL_EXAMPLE_CATEGORY, INITIAL_EXAMPLE_NAME} from './examples';
+import {createOpenFreeMapBasemap, OpenFreeMapAttribution, type OpenFreeMapStyle} from '../shared/openfreemap-basemap';
 import {INITIAL_MAP_STYLE} from './constants';
 import {createTilesetViewState} from './create-tileset-view-state';
 import {TileFoldExtension, type TileFoldExtensionProps} from './tile-fold-extension';
 
-maplibregl.setWorkerUrl(new URL('maplibre-gl/dist/maplibre-gl-worker.mjs', import.meta.url).toString());
-
-/** Pitch limit shared by the deck.gl controller and the MapLibre basemap. MapLibre stops at 60 by default. */
+/** Maximum camera pitch during the dream sequence. */
 const MAX_PITCH = 85;
 
 const TILESET_SERVER_URL = 'https://assets.ion.cesium.com';
@@ -247,7 +244,7 @@ type AppState = {
   viewState: any;
   tileset: any;
   error: string | null;
-  selectedMapStyle: string;
+  selectedMapStyle: OpenFreeMapStyle;
   droppedFile: File | null;
   examplesByCategory: any;
   selectedExample: SelectedExample | null;
@@ -429,7 +426,7 @@ export default class App extends PureComponent<AppProps, AppState> {
   }
 
   // Called by ControlPanel when user selects a new map style
-  _onSelectMapStyle({selectedMapStyle}: {selectedMapStyle: string}) {
+  _onSelectMapStyle({selectedMapStyle}: {selectedMapStyle: OpenFreeMapStyle}) {
     this.setState({selectedMapStyle});
   }
 
@@ -785,6 +782,8 @@ export default class App extends PureComponent<AppProps, AppState> {
 
   render() {
     const {foldAmount, isFullscreen, sequenceProgress, viewState, selectedMapStyle} = this.state;
+    const showBasemap = foldAmount <= 0.02 && sequenceProgress <= 0.14;
+    const basemap = createOpenFreeMapBasemap(selectedMapStyle).clone({visible: showBasemap});
     const tile3DLayer = this._renderTile3DLayer();
     const controller = this.props.hideChrome && !isFullscreen
       ? false
@@ -795,24 +794,14 @@ export default class App extends PureComponent<AppProps, AppState> {
         {!this.props.hideChrome && this._renderStats()}
         {!this.props.hideChrome && this._renderControlPanel()}
         <DeckGL
-          layers={[tile3DLayer]}
+          layers={[basemap, tile3DLayer]}
           viewState={viewState}
           onViewStateChange={this._onViewStateChange.bind(this)}
           controller={controller}
           widgets={this.props.hideChrome ? [] : this._getDeckWidgets()}
           onAfterRender={() => this._updateStatWidgets()}
-        >
-          <BaseMap
-            reuseMaps
-            mapLib={maplibregl}
-            mapStyle={selectedMapStyle}
-            maxPitch={MAX_PITCH}
-            style={{
-              opacity: foldAmount > 0.02 || sequenceProgress > 0.14 ? 0 : 1,
-              transition: 'opacity 500ms ease'
-            }}
-          />
-        </DeckGL>
+        />
+        {showBasemap && <OpenFreeMapAttribution style={selectedMapStyle} />}
         {this._renderError()}
       </div>
     );

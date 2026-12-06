@@ -3,7 +3,7 @@
 // Copyright (c) vis.gl contributors
 
 import {LayerExtension, project, type Layer, type Viewport} from '@deck.gl/core';
-import type {ShaderModule} from '@luma.gl/shaders';
+import type {ShaderModule, ShaderPlugin} from '@luma.gl/shaders';
 
 /** Names of the fold shapes offered by the example. */
 export type TileFoldShape = 'fold' | 'box' | 'bowl' | 'tube';
@@ -118,15 +118,6 @@ vec3 tileFold_bendNormal(vec3 normal, vec2 foldAxis, float foldAngle) {
   return normalize(vec3(normalPerpendicular + foldAxis * bentAlong, bentUp));
 }
 `,
-  inject: {
-    'vs:DECKGL_FILTER_GL_POSITION': /* glsl */ `
-  vec2 tileFoldAxis;
-  float tileFoldAngle;
-  geometry.position.xyz = tileFold_bendPosition(geometry.position.xyz, tileFoldAxis, tileFoldAngle);
-  geometry.normal = tileFold_bendNormal(geometry.normal, tileFoldAxis, tileFoldAngle);
-  position = project_common_position_to_clipspace(geometry.position);
-`
-  },
   getUniforms: (props = {}): TileFoldUniforms => {
     const typedProps = props as Partial<TileFoldModuleProps>;
     if (!typedProps.viewport) {
@@ -165,6 +156,21 @@ vec3 tileFold_bendNormal(vec3 normal, vec2 foldAxis, float foldAngle) {
   }
 };
 
+/** Applies the bend to the projected position of each tile vertex. */
+const tileFoldPlugin: ShaderPlugin = {
+  name: 'tileFold',
+  module: shaderModule,
+  injections: {
+    'glsl:vs:DECKGL_FILTER_GL_POSITION': /* glsl */ `
+  vec2 tileFoldAxis;
+  float tileFoldAngle;
+  geometry.position.xyz = tileFold_bendPosition(geometry.position.xyz, tileFoldAxis, tileFoldAngle);
+  geometry.normal = tileFold_bendNormal(geometry.normal, tileFoldAxis, tileFoldAngle);
+  position = project_common_position_to_clipspace(geometry.position);
+`
+  }
+};
+
 /**
  * Bends decoded tiled meshes in the vertex shader without changing their source data.
  *
@@ -176,8 +182,8 @@ export class TileFoldExtension extends LayerExtension {
   static extensionName = 'TileFoldExtension';
 
   /** Adds the shared deformation shader to every primitive tile sublayer. */
-  getShaders(): {modules: ShaderModule[]} {
-    return {modules: [shaderModule]};
+  getShaders(): {plugins: ShaderPlugin[]} {
+    return {plugins: [tileFoldPlugin]};
   }
 
   /** Updates fold uniforms for the active tile sublayer and viewport. */
