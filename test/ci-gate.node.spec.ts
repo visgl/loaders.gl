@@ -121,3 +121,17 @@ test('coverage merging requires a blob from each coverage producer', () => {
     gate.steps.findIndex((step: {name: string}) => step.name === 'Merge browser and Node coverage')
   );
 });
+
+test('the focused coverage installer uses the same Vitest and Vite versions as the test jobs', () => {
+  const rootManifest = JSON.parse(
+    readFileSync(new URL('../package.json', import.meta.url), 'utf8')
+  );
+  const coverageManifest = JSON.parse(
+    readFileSync(new URL('./ci-coverage-tools/package.json', import.meta.url), 'utf8')
+  );
+  expect(coverageManifest.dependencies).toEqual({
+    '@vitest/coverage-v8': rootManifest.devDependencies['@vitest/coverage-v8'],
+    vite: rootManifest.devDependencies.vite,
+    vitest: rootManifest.devDependencies.vitest
+  });
+});
