@@ -393,8 +393,14 @@ function materializeAvailableTile(
   );
   const children: ImplicitTileHeader[] = [];
 
-  if (globalCoordinates.level < descriptor.maximumLevel) {
-    if (localCoordinates.localLevel + 1 < descriptor.subtreeLevels) {
+  const hasLocalChildLevel = localCoordinates.localLevel + 1 < descriptor.subtreeLevels;
+  // Some tilesets understate availableLevels. Within a loaded subtree, an explicit tile
+  // bit identifies a concrete descendant. Keep the declared cap for inferred tiles and requests.
+  if (
+    globalCoordinates.level < descriptor.maximumLevel ||
+    (hasLocalChildLevel && subtree.tileAvailability.explicitBitstream)
+  ) {
+    if (hasLocalChildLevel) {
       for (let childIndex = 0; childIndex < childCount; childIndex++) {
         const childCoordinates = getChildCoordinates(
           globalCoordinates,
