@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) vis.gl contributors
 
-import type {Bounds, TileBoundingBox, TileIndex, ZRange} from './types';
+import type {Bounds, GeoBoundingBox, TileBoundingBox, TileIndex, ZRange} from './types';
 
 /** Traversal inputs required by a {@link Tileset2DAdapter}. */
 export type Tileset2DTraversalContext<ViewStateT> = {
@@ -72,11 +72,23 @@ export type Tileset2DAdapter<ViewStateT> = {
     index: TileIndex
   ) => TileBoundingBox;
   /**
-   * Returns a ring of [longitude, latitude] positions, or null when unavailable. deck.gl uses it
-   * for culling and request priority. The loaders.gl `Tileset2D` does not use this hook.
+   * Returns an approximate ring of [longitude, latitude] positions, or null when unavailable.
+   * A sampled ring can be smaller than the tile. deck.gl uses it for request priority, and
+   * deck.gl versions without `getTileCullBoundingBox` also use it for culling. The loaders.gl
+   * `Tileset2D` does not use this hook.
    */
   getTileOutline?: (
     context: Tileset2DTileContext<ViewStateT>,
     index: TileIndex
   ) => number[][] | null;
+  /**
+   * Returns a geographic box that contains the whole tile, or null when unavailable. deck.gl
+   * culls tiles outside this box in geospatial views. `west > east` or `east > 180` marks a box
+   * that crosses the antimeridian. A box 360 degrees or more wide matches all longitudes.
+   * deck.gl versions without this hook ignore it. The loaders.gl `Tileset2D` does not use it.
+   */
+  getTileCullBoundingBox?: (
+    context: Tileset2DTileContext<ViewStateT>,
+    index: TileIndex
+  ) => GeoBoundingBox | null;
 };
