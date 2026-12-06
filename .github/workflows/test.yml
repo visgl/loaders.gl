@@ -189,8 +189,10 @@ jobs:
           LOADERS_GL_TEST_PROFILE_OUTPUT: test-results/${{ matrix.profile-name }}.json
           # The Node 24 coverage job checks the same declarations with the same TypeScript version.
           LOADERS_GL_CI_NODE_RUNTIME_ONLY: ${{ matrix.test-command == 'test-node' && '1' || '0' }}
-        run: |
-          yarn run ${{ matrix.test-command }} ${{ matrix.test-arguments }} --reporter=default --reporter=./scripts/test-profile-reporter.mjs
+        run: >-
+          yarn run ${{ matrix.test-command }} ${{ matrix.test-arguments }}
+          ${{ matrix.coverage && '--coverage.reporter=text-summary' || '' }}
+          --reporter=default --reporter=./scripts/test-profile-reporter.mjs
 
       - name: Test production Rspack Parquet worker
         if: matrix.coverage-flag == 'headless-1'
@@ -271,7 +273,9 @@ jobs:
         run: |
           mkdir -p .vitest-reports/browser
           ln .vitest-reports/all/blob-headless-*.json .vitest-reports/browser/
-          yarn vitest --config vitest.config.ts --merge-reports=.vitest-reports/browser --coverage --coverage.reportsDirectory=coverage/browser
+          yarn vitest --config vitest.config.ts --merge-reports=.vitest-reports/browser --coverage \
+            --coverage.reportsDirectory=coverage/browser \
+            ${{ (github.event_name != 'schedule' && github.event_name != 'workflow_dispatch') && '--coverage.reporter=json-summary' || '' }}
 
       - name: Enforce per-package coverage ratchets
         run: yarn test-coverage-check
@@ -374,7 +378,7 @@ jobs:
           --reporter=default
           --reporter=blob
           --outputFile.blob=.vitest-reports/blob-slow.json
-          --coverage.reporter=json
+          --coverage.reporter=text-summary
 
       - name: Upload slow coverage blob
         uses: actions/upload-artifact@v7
