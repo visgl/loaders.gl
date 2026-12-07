@@ -273,6 +273,33 @@ describe('TopoJSONLoader', () => {
     ]);
   });
 
+  test.each([
+    'geoarrow.wkb',
+    'geoarrow.geometry'
+  ] as const)('arrow shape keeps a property named __proto__ (%s)', encodingPreference => {
+    // JSON.parse creates an own "__proto__" property; an object literal would set the prototype.
+    const protoText =
+      '{"type":"Topology","arcs":[],"objects":{"places":{"type":"GeometryCollection","geometries":[' +
+      '{"type":"Point","properties":{"__proto__":"survey note","description":"a"},"coordinates":[0,0]},' +
+      '{"type":"Point","properties":{"description":"b"},"coordinates":[1,1]}]}}}';
+    const table = TopoJSONLoaderWithParser.parseTextSync(protoText, {
+      geoarrow: {encodingPreference}
+    }) as ArrowTable;
+    expect(table.schema.fields.map(field => field.name)).toEqual([
+      '__proto__',
+      'description',
+      'geometry'
+    ]);
+    expect(table.getChild('__proto__')?.toArray()).toEqual(['survey note', null]);
+    expect(table.getChild('description')?.toArray()).toEqual(['a', 'b']);
+    const properties = convertGeoArrowTableToGeoJSON(table).features.map(
+      feature => feature.properties
+    );
+    expect(Object.getOwnPropertyDescriptor(properties[0], '__proto__')?.value).toBe('survey note');
+    expect(Object.getPrototypeOf(properties[0])).toBe(Object.prototype);
+    expect(properties[1]?.description).toBe('b');
+  });
+
   test('arrow shape keeps an objectNameProperty named geometry', () => {
     const table = TopoJSONLoaderWithParser.parseTextSync(text, {
       topojson: {shape: 'arrow', objects: ['lines'], objectNameProperty: 'geometry'}

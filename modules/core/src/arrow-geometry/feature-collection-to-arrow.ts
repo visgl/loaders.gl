@@ -85,7 +85,8 @@ function normalizeProperties(properties: GeoJsonProperties): Record<string, unkn
     return {};
   }
 
-  const normalizedProperties: Record<string, unknown> = {};
+  // A null prototype keeps a property named "__proto__", and a missing name reads undefined.
+  const normalizedProperties: Record<string, unknown> = Object.create(null);
   for (const [propertyName, propertyValue] of Object.entries(properties)) {
     normalizedProperties[propertyName] = normalizePropertyValue(propertyValue);
   }
