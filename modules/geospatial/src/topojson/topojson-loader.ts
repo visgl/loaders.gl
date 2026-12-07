@@ -13,7 +13,7 @@ import type {
   ObjectRowTable,
   Schema
 } from '@loaders.gl/core/schema';
-import {convertFeaturesToWKBArrowTable} from '@loaders.gl/core/arrow-geometry/feature-collection-to-arrow';
+import {convertFeaturesToGeoArrowTable} from '@loaders.gl/core/arrow-geometry/feature-table';
 import {
   TopoJSONLoader as TopoJSONLoaderMetadata,
   type TopoJSONLoaderOptions
@@ -101,9 +101,10 @@ function parseTextSync(
       return table;
     }
     case 'arrow':
-      return convertFeaturesToWKBArrowTable(
+      return convertFeaturesToGeoArrowTable(
         convertMixedTypeValuesToStrings(moveFeatureIdsToProperties(features)),
         {
+          geometryColumnName: getGeometryColumnName(features),
           encodingPreference: (options?.geoarrow || topojsonOptions.geoarrow)?.encodingPreference
         }
       );
@@ -117,6 +118,34 @@ const FEATURE_ID_COLUMN_NAME = 'id';
 
 /** Alternative name of the Arrow feature id column, when a property is named `id`. */
 const ALTERNATIVE_FEATURE_ID_COLUMN_NAME = 'feature_id';
+
+/** Name of the Arrow geometry column, when no property has this name. */
+const GEOMETRY_COLUMN_NAME = 'geometry';
+
+/** Alternative name of the Arrow geometry column, when a property is named `geometry`. */
+const ALTERNATIVE_GEOMETRY_COLUMN_NAME = 'feature_geometry';
+
+/**
+ * Returns the name of the Arrow geometry column. A property named `geometry` keeps its name and
+ * its values, and the geometry column gets the name `feature_geometry`.
+ *
+ * @param features - Decoded features.
+ * @returns `geometry`, or `feature_geometry` when a property is named `geometry`.
+ * @throws when the properties use both names, so that no free column name is left.
+ */
+function getGeometryColumnName(features: Feature[]): string {
+  const hasPropertyNamed = (name: string) =>
+    features.some(feature => Object.prototype.hasOwnProperty.call(feature.properties || {}, name));
+  if (!hasPropertyNamed(GEOMETRY_COLUMN_NAME)) {
+    return GEOMETRY_COLUMN_NAME;
+  }
+  if (hasPropertyNamed(ALTERNATIVE_GEOMETRY_COLUMN_NAME)) {
+    throw new Error(
+      `TopoJSONLoader: the properties use the names "${GEOMETRY_COLUMN_NAME}" and "${ALTERNATIVE_GEOMETRY_COLUMN_NAME}", so the Arrow output has no column for the geometry`
+    );
+  }
+  return ALTERNATIVE_GEOMETRY_COLUMN_NAME;
+}
 
 /**
  * Builds a property schema for GeoJSON and row tables.

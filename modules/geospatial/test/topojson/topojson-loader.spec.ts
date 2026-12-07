@@ -242,6 +242,62 @@ describe('TopoJSONLoader', () => {
     );
   });
 
+  test.each([
+    'geoarrow.wkb',
+    'geoarrow.geometry'
+  ] as const)('arrow shape keeps a property named geometry (%s)', encodingPreference => {
+    const collisionText = JSON.stringify({
+      type: 'Topology',
+      objects: {
+        places: {
+          type: 'GeometryCollection',
+          geometries: [
+            {type: 'Point', properties: {geometry: 'survey sketch'}, coordinates: [0, 0]},
+            {type: 'Point', properties: {}, coordinates: [1, 1]}
+          ]
+        }
+      },
+      arcs: []
+    });
+    const table = TopoJSONLoaderWithParser.parseTextSync(collisionText, {
+      geoarrow: {encodingPreference}
+    }) as ArrowTable;
+    const geoMetadata = getGeoMetadata(Object.fromEntries(table.schema.metadata));
+    expect(table.schema.fields.map(field => field.name)).toEqual(['geometry', 'feature_geometry']);
+    expect(table.getChild('geometry')?.toArray()).toEqual(['survey sketch', null]);
+    expect(geoMetadata?.primary_column).toBe('feature_geometry');
+    expect(Object.keys(geoMetadata?.columns || {})).toEqual(['feature_geometry']);
+    expect(convertGeoArrowTableToGeoJSON(table).features.map(feature => feature.geometry)).toEqual([
+      {type: 'Point', coordinates: [0, 0]},
+      {type: 'Point', coordinates: [1, 1]}
+    ]);
+  });
+
+  test('arrow shape keeps an objectNameProperty named geometry', () => {
+    const table = TopoJSONLoaderWithParser.parseTextSync(text, {
+      topojson: {shape: 'arrow', objects: ['lines'], objectNameProperty: 'geometry'}
+    }) as ArrowTable;
+    expect(table.schema.fields.map(field => field.name)).toContain('feature_geometry');
+    expect(table.getChild('geometry')?.toArray()).toEqual(['lines', 'lines', 'lines']);
+  });
+
+  test('arrow shape rejects properties named geometry and feature_geometry', () => {
+    const collisionText = JSON.stringify({
+      type: 'Topology',
+      objects: {
+        place: {
+          type: 'Point',
+          properties: {geometry: 'x', feature_geometry: 'y'},
+          coordinates: [0, 0]
+        }
+      },
+      arcs: []
+    });
+    expect(() => TopoJSONLoaderWithParser.parseTextSync(collisionText)).toThrow(
+      /the properties use the names "geometry" and "feature_geometry"/
+    );
+  });
+
   test('arrow shape accepts a native GeoArrow encoding preference', () => {
     const table = TopoJSONLoaderWithParser.parseTextSync(text, {
       topojson: {shape: 'arrow', objects: ['lines']},

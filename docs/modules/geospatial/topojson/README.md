@@ -96,6 +96,7 @@ The loader converts the topology objects in the order of the `objects` member, o
 - The `id`, `properties` and `bbox` members of a geometry object go to the feature. A missing or null `properties` member gives an empty object. A `null` id is not copied.
 - A geometry object with a `null` type, or with no `type` member, gives a feature with a `null` geometry.
 - In the Arrow output, the feature ids go to a column named `id`, for all geometry encodings. When a property is named `id`, the feature ids go to a column named `feature_id`, and the `id` column keeps the property values. If the properties also use `feature_id`, the loader throws an error. Features without an id get a null value.
+- In the Arrow output, the geometry goes to a column named `geometry`. When a property is named `geometry` (also from `objectNameProperty`), the geometry goes to a column named `feature_geometry`, and the `geometry` column keeps the property values. The GeoArrow metadata names `feature_geometry` as the primary column. If the properties also use `feature_geometry`, the loader throws an error.
 - A `GeometryCollection` in a `GeometryCollection` gives a GeoJSON `GeometryCollection` geometry. Members with a `null` type are not included, because GeoJSON does not allow them.
 
 ### Decoding rules
