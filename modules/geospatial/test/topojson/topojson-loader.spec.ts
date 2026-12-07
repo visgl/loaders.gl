@@ -281,7 +281,9 @@ describe('TopoJSONLoader', () => {
     const protoText =
       '{"type":"Topology","arcs":[],"objects":{"places":{"type":"GeometryCollection","geometries":[' +
       '{"type":"Point","properties":{"__proto__":"survey note","description":"a"},"coordinates":[0,0]},' +
-      '{"type":"Point","properties":{"description":"b"},"coordinates":[1,1]}]}}}';
+      '{"type":"Point","properties":{"description":"b"},"coordinates":[1,1]},' +
+      // A feature without properties must not read Object.prototype for "__proto__".
+      '{"type":"Point","coordinates":[2,2]}]}}}';
     const table = TopoJSONLoaderWithParser.parseTextSync(protoText, {
       geoarrow: {encodingPreference}
     }) as ArrowTable;
@@ -290,8 +292,8 @@ describe('TopoJSONLoader', () => {
       'description',
       'geometry'
     ]);
-    expect(table.getChild('__proto__')?.toArray()).toEqual(['survey note', null]);
-    expect(table.getChild('description')?.toArray()).toEqual(['a', 'b']);
+    expect(table.getChild('__proto__')?.toArray()).toEqual(['survey note', null, null]);
+    expect(table.getChild('description')?.toArray()).toEqual(['a', 'b', null]);
     const properties = convertGeoArrowTableToGeoJSON(table).features.map(
       feature => feature.properties
     );
