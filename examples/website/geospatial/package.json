@@ -49,6 +49,7 @@
     "GeoPackage",
     "CSV",
     "GeoJSON",
+    "TopoJSON",
     "Arrow",
     "GeoArrow",
     "Parquet",
