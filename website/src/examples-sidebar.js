@@ -59,6 +59,7 @@ const sidebars = {
         'geospatial/csv',
         'geospatial/shapefile',
         'geospatial/geojson',
+        'geospatial/topojson',
         'geospatial/geoarrow',
         'geospatial/flatgeobuf',
         'geospatial/geoparquet',

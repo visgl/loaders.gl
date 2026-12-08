@@ -16,6 +16,7 @@ import {makeGeoArrowColumnFromArrowVector} from '@math.gl/core/arrow';
 import {materializeGeoArrowRows} from '@math.gl/core/arrow';
 import {convertArrowToSchema} from '../schema-utils/lib/schema/convert-arrow-schema';
 import {getGeoMetadata} from '@loaders.gl/core/schema';
+import {setOwnProperty} from './property-utils';
 
 /**
  * Converts an Arrow table with GeoArrow geometry metadata to a GeoJSON table.
@@ -52,7 +53,11 @@ export function convertGeoArrowTableToGeoJSON(
   for (let rowIndex = 0; rowIndex < arrowTable.numRows; rowIndex++) {
     const properties: Record<string, unknown> = {};
     propertyColumnNames.forEach((name, columnIndex) => {
-      properties[name] = normalizeGeoJSONProperty(propertyColumns[columnIndex]?.get(rowIndex));
+      setOwnProperty(
+        properties,
+        name,
+        normalizeGeoJSONProperty(propertyColumns[columnIndex]?.get(rowIndex))
+      );
     });
     features.push({
       type: 'Feature',

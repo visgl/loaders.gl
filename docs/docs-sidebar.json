@@ -786,6 +786,11 @@
           },
           {
             "type": "doc",
+            "id": "modules/geospatial/topojson/README",
+            "label": "@loaders.gl/geospatial/topojson"
+          },
+          {
+            "type": "doc",
             "id": "modules/geospatial/kmz/README",
             "label": "@loaders.gl/geospatial/kmz"
           },
