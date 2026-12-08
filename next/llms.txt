@@ -478,6 +478,7 @@ Geospatial vector formats and geometry loader/writer descriptors share one packa
 - [Treat the sidecars as part of the dataset.](https://loaders.gl/next/docs/modules/geospatial/shapefile/formats/shapefile.md): Read the multi-file ESRI vector format and its sidecar metadata as one geospatial dataset.
 - [@loaders.gl/geospatial/shp](https://loaders.gl/next/docs/modules/geospatial/shp.md): Read the geometry component of an ESRI Shapefile. This entry point exports SHPLoader and SHPLoaderWithParser.
 - [@loaders.gl/geospatial/tcx](https://loaders.gl/next/docs/modules/geospatial/tcx.md): Read training activities and tracks. This entry point exports TCXLoader and TCXLoaderWithParser.
+- [TopoJSON — shared-arc vector topologies](https://loaders.gl/next/docs/modules/geospatial/topojson.md): Read TopoJSON topologies into GeoJSON features or Arrow tables.
 - [@loaders.gl/geospatial/wkb](https://loaders.gl/next/docs/modules/geospatial/wkb.md): Decode binary geometry and write WKB. This entry point exports WKBLoader, HexWKBLoader, TWKBLoader, and WKBWriter.
 - [Keep geometry and coordinate systems interoperable.](https://loaders.gl/next/docs/modules/geospatial/wkt.md): Parse and write geometry and coordinate reference systems in OGC text and binary forms.
 - [HexWKBLoader](https://loaders.gl/next/docs/modules/geospatial/wkt/api-reference/hex-wkb-loader.md): Parse hexadecimal WKB strings into structured geometry data.
