@@ -26,15 +26,15 @@ import {
   type ExampleSource
 } from '../shared/example-source-picker';
 import {getExampleDevicePixelRatio} from '../shared/example-performance';
+import {createOpenFreeMapBasemap, OpenFreeMapAttribution} from '../shared/openfreemap-basemap';
 
-import {Map} from 'react-map-gl/maplibre';
-import * as maplibregl from 'maplibre-gl';
 
 import type {Example} from './examples';
-import {EXAMPLES, INITIAL_CATEGORY_NAME, INITIAL_EXAMPLE_NAME, INITIAL_MAP_STYLE} from './examples';
+import {EXAMPLES, INITIAL_CATEGORY_NAME, INITIAL_EXAMPLE_NAME} from './examples';
 import '@deck.gl/widgets/stylesheet.css';
 
-maplibregl.setWorkerUrl(new URL('maplibre-gl/dist/maplibre-gl-worker.mjs', import.meta.url).toString());
+/** OpenFreeMap style for the basemap and attribution. */
+const BASEMAP_STYLE = 'deck-light';
 
 /** Stable loader identities prevent metadata updates from restarting source resolution. */
 const TILE_LOADERS = [
@@ -70,6 +70,11 @@ export default function App(props: AppProps = {}) {
     getRangeStats(rangeStatsObjectRef.current)
   );
   const [hideBasemap, setHideBasemap] = useState(false);
+  // Hiding the basemap keeps its loaded tiles, so showing it again does not reload them.
+  const basemap = useMemo(
+    () => createOpenFreeMapBasemap(BASEMAP_STYLE).clone({visible: !hideBasemap}),
+    [hideBasemap]
+  );
   const [currentExample, setCurrentExample] = useState<Example | null>(null);
   const availableExamples = useMemo(
     () => getExamplesForFormat(EXAMPLES, props.format),
@@ -223,7 +228,7 @@ export default function App(props: AppProps = {}) {
     <div style={{position: 'relative', height: '100%'}}>
       <DeckGL
         useDevicePixels={getExampleDevicePixelRatio()}
-        layers={[tileLayer]}
+        layers={[basemap, tileLayer]}
         views={new MapView({repeat: true})}
         viewState={state.viewState as any}
         controller={true}
@@ -236,7 +241,7 @@ export default function App(props: AppProps = {}) {
           }))
         }
       >
-        {!hideBasemap && <Map mapLib={maplibregl} mapStyle={INITIAL_MAP_STYLE} />}
+        {!hideBasemap && <OpenFreeMapAttribution style={BASEMAP_STYLE} />}
         {!props.hideChrome && <Attributions attributions={currentExample?.attributions} />}
       </DeckGL>
     </div>
