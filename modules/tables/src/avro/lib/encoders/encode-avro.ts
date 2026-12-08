@@ -157,17 +157,33 @@ function createColumnReader(
   schema: AvroSchema,
   namedTypes: Map<string, AvroSchema>
 ): ColumnReader {
-  const exactReader = column ? createExactColumnReader(column, schema, namedTypes) : undefined;
-  return exactReader || (rowIndex => column?.get(rowIndex));
+  // Like Vector.get(), find the row's chunk first and read that one Data with a local index.
+  const chunkReaders = (column?.data || []).map(data =>
+    createExactDataReader(data, schema, namedTypes)
+  );
+  if (!column || !chunkReaders.length || chunkReaders.some(reader => !reader)) {
+    return rowIndex => column?.get(rowIndex);
+  }
+  const chunkRowStarts: number[] = [];
+  let rowStart = 0;
+  for (const data of column.data) {
+    chunkRowStarts.push(rowStart);
+    rowStart += data.length;
+  }
+  return rowIndex => {
+    const chunkIndex = findChunkIndex(chunkRowStarts, rowIndex);
+    return chunkReaders[chunkIndex]!(rowIndex - chunkRowStarts[chunkIndex]);
+  };
 }
 
 /**
- * Walks an Arrow column and its Avro schema together. Where a timestamp column meets an Avro
- * timestamp type, directly or inside records, returns a reader of exact values in Avro units.
- * Returns undefined when no such pair exists, so the column is read with `Vector.get()`.
+ * Walks one Arrow Data and its Avro schema together. Where timestamp data meets an Avro
+ * timestamp type, directly or inside records and maps, returns a reader of exact values in Avro
+ * units. Returns undefined when no such pair exists, so the column is read with `Vector.get()`.
+ * Child data may be longer than its parent, so readers only ever index one Data.
  */
-function createExactColumnReader(
-  column: arrow.Vector,
+function createExactDataReader(
+  data: arrow.Data,
   inputSchema: AvroSchema,
   namedTypes: Map<string, AvroSchema>
 ): ColumnReader | undefined {
@@ -176,10 +192,10 @@ function createExactColumnReader(
   const avroUnitsPerSecond = schema.logicalType
     ? AVRO_TIMESTAMP_UNITS_PER_SECOND[schema.logicalType]
     : undefined;
-  if (avroUnitsPerSecond && arrow.DataType.isTimestamp(column.type)) {
+  if (avroUnitsPerSecond && arrow.DataType.isTimestamp(data.type)) {
     // Arrow returns timestamps as epoch milliseconds; Int64 views return the stored counts.
-    const arrowUnitsPerSecond = ARROW_TIMESTAMP_UNITS_PER_SECOND[column.type.unit];
-    const storage = arrow.makeVector(column.data.map(data => data.clone(new arrow.Int64())));
+    const arrowUnitsPerSecond = ARROW_TIMESTAMP_UNITS_PER_SECOND[data.type.unit];
+    const storage = arrow.makeVector(data.clone(new arrow.Int64()));
     return rowIndex => {
       const value = storage.get(rowIndex);
       return value === null
@@ -187,21 +203,67 @@ function createExactColumnReader(
         : convertTimestampUnit(value, arrowUnitsPerSecond, avroUnitsPerSecond);
     };
   }
-  if (schema.type !== 'record' || !arrow.DataType.isStruct(column.type)) return undefined;
+  if (schema.type === 'map' && schema.values && arrow.DataType.isMap(data.type)) {
+    return createExactMapReader(data, schema.values, namedTypes);
+  }
+  if (schema.type !== 'record' || !arrow.DataType.isStruct(data.type)) return undefined;
   const fields = schema.fields || [];
-  const children = fields.map(field => column.getChild(field.name));
+  const children = fields.map(field => {
+    const childIndex = data.type.children.findIndex(child => child.name === field.name);
+    return childIndex < 0 ? undefined : data.children[childIndex];
+  });
   const exactReaders = fields.map((field, index) => {
     const child = children[index];
-    return child ? createExactColumnReader(child, field.type, namedTypes) : undefined;
+    return child ? createExactDataReader(child, field.type, namedTypes) : undefined;
   });
   if (exactReaders.every(reader => !reader)) return undefined;
-  const readers = exactReaders.map(
-    (reader, index): ColumnReader => reader || (rowIndex => children[index]?.get(rowIndex))
-  );
+  const readers = exactReaders.map((reader, index): ColumnReader => {
+    const child = children[index];
+    if (reader) return reader;
+    const vector = child && arrow.makeVector(child);
+    return rowIndex => vector?.get(rowIndex);
+  });
   return rowIndex =>
-    column.isValid(rowIndex)
+    data.getValid(rowIndex)
       ? Object.fromEntries(fields.map((field, index) => [field.name, readers[index](rowIndex)]))
       : null;
+}
+
+/**
+ * Reads the rows of one Arrow map Data as JavaScript maps whose values come from an exact value
+ * reader. Like Arrow's own map reader, the value offsets index the Data's entries child.
+ */
+function createExactMapReader(
+  data: arrow.Data,
+  valueSchema: AvroSchema,
+  namedTypes: Map<string, AvroSchema>
+): ColumnReader | undefined {
+  const [entries] = data.children;
+  const valueReader = createExactDataReader(entries.children[1], valueSchema, namedTypes);
+  if (!valueReader) return undefined;
+  const keys = arrow.makeVector(entries.children[0]);
+  const {valueOffsets} = data;
+  return rowIndex => {
+    if (!data.getValid(rowIndex)) return null;
+    const map = new Map<string, unknown>();
+    const end = valueOffsets[rowIndex + 1];
+    for (let entryIndex = valueOffsets[rowIndex]; entryIndex < end; entryIndex++) {
+      map.set(String(keys.get(entryIndex)), valueReader(entryIndex));
+    }
+    return map;
+  };
+}
+
+/** Finds the chunk that holds a row by binary search over the chunks' first row indexes. */
+function findChunkIndex(chunkRowStarts: number[], rowIndex: number): number {
+  let low = 0;
+  let high = chunkRowStarts.length - 1;
+  while (low < high) {
+    const middle = (low + high + 1) >> 1;
+    if (chunkRowStarts[middle] <= rowIndex) low = middle;
+    else high = middle - 1;
+  }
+  return low;
 }
 
 /** Resolves named references, wrapped types and nullable unions to one non-null schema. */

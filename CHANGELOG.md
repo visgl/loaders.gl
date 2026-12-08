@@ -11,7 +11,7 @@
 - Read the GDAL `_CRS` attribute in GeoZarr: `wkt`, an OGC EPSG `url`, or `projjson` only.
 - Bake `KHR_texture_transform` rotations in the direction the extension defines. Before, `GLTFLoader` turned the UVs the opposite way.
 - Bake I3S mesh writer texture rotations in the same direction as `GLTFLoader`. Before, `encodeI3SMeshLayer` and SLPK conversion turned the UVs the opposite way.
-- Read Avro `timestamp-micros` values into Arrow `TimestampMicrosecond` columns with every microsecond, whatever the `longType`. Before, `AvroLoader` rounded them to `TimestampMillisecond`. `AvroWriter` writes Arrow timestamp columns, and timestamp fields of struct columns, in the unit of the schema's Avro timestamp type.
+- Read Avro `timestamp-micros` values into Arrow `TimestampMicrosecond` columns with every microsecond, whatever the `longType`. Before, `AvroLoader` rounded them to `TimestampMillisecond`. `AvroWriter` writes Arrow timestamp columns, and timestamp fields and values of struct and map columns, in the unit of the schema's Avro timestamp type.
 
 ### v5.0.0
 

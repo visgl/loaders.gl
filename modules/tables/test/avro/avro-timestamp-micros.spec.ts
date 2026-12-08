@@ -129,10 +129,10 @@ test('AvroWriter converts Arrow timestamps inside struct columns', async () => {
             type: 'record',
             name: 'Inner',
             fields: [
+              {name: 'label', type: 'string'},
               childType('micros'),
               childType('fromMillis'),
-              {name: 'wrapped', type: {type: TIMESTAMP_MICROS}},
-              {name: 'label', type: 'string'}
+              {name: 'wrapped', type: {type: TIMESTAMP_MICROS}}
             ]
           }
         ]
@@ -168,6 +168,176 @@ test('AvroWriter converts Arrow timestamps inside struct columns', async () => {
   expectMicroseconds(column.getChild('fromMillis'), [1_700_000_000_123_000n, -2_000n, null, null]);
   expectMicroseconds(column.getChild('wrapped'), [1_700_000_000_123_456n, -1_500n, 0n, null]);
   expect(Array.from(column.getChild('label')!)).toEqual(['a', 'b', 'c', null]);
+});
+
+/**
+ * Builds one Arrow map chunk with string keys from row entry offsets and a value child. The
+ * entries end at the last offset, so keys and values past it belong to no row.
+ */
+function makeMapData(keys: string[], values: arrow.Data, offsets: number[], valid: boolean[]) {
+  const entriesType = new arrow.Struct([
+    new arrow.Field('key', new arrow.Utf8(), false),
+    new arrow.Field('value', values.type, true)
+  ]);
+  const entries = arrow.makeData({
+    type: entriesType,
+    length: offsets[offsets.length - 1],
+    children: [arrow.vectorFromArray(keys, new arrow.Utf8()).data[0], values]
+  });
+  const nullBitmap = new Uint8Array(Math.ceil(valid.length / 8));
+  valid.forEach((isValid, index) => {
+    if (isValid) nullBitmap[index >> 3] |= 1 << (index & 7);
+  });
+  return arrow.makeData({
+    type: new arrow.Map_(new arrow.Field('entries', entriesType, false)),
+    length: valid.length,
+    nullCount: valid.filter(isValid => !isValid).length,
+    nullBitmap,
+    valueOffsets: Int32Array.from(offsets),
+    child: entries
+  });
+}
+
+/** Reads map rows back as plain objects of exact microsecond counts. */
+function getMapMicroseconds(column: arrow.Vector): (Record<string, bigint | null> | null)[] {
+  return column.data.flatMap(data => {
+    const [keyData, valueData] = data.children[0].children;
+    const keys = Array.from(arrow.makeVector(keyData));
+    const values = getTimestampStorage(arrow.makeVector(valueData));
+    return Array.from({length: data.length}, (_, index) => {
+      if (!data.getValid(index)) return null;
+      const begin = data.valueOffsets[index];
+      const entryKeys = keys.slice(begin, data.valueOffsets[index + 1]);
+      return Object.fromEntries(entryKeys.map((key, offset) => [key, values[begin + offset]]));
+    });
+  });
+}
+
+test('AvroWriter converts Arrow timestamps inside map columns', async () => {
+  const schema = {
+    type: 'record',
+    name: 'Maps',
+    fields: [
+      {name: 'micros', type: ['null', {type: 'map', values: ['null', TIMESTAMP_MICROS]}]},
+      {name: 'fromMillis', type: {type: 'map', values: TIMESTAMP_MICROS}},
+      {
+        name: 'record',
+        type: {
+          type: 'record',
+          name: 'Holder',
+          fields: [{name: 'map', type: {type: 'map', values: TIMESTAMP_MICROS}}]
+        }
+      }
+    ]
+  };
+  // Two chunks, the second sliced so its offsets index an unsliced entries child. The table
+  // splits the other columns at the same row, so their second chunks are slices too.
+  const micros = new arrow.Vector([
+    makeMapData(
+      ['a', 'b', 'c'],
+      makeTimestampVector([1_700_000_000_123_456n, null, -1_500n]).data[0],
+      [0, 2, 2, 3],
+      [true, false, true]
+    ),
+    makeMapData(
+      ['skipped', 'd'],
+      makeTimestampVector([7n, -1_000_001n]).data[0],
+      [0, 1, 2],
+      [true, true]
+    ).slice(1, 1)
+  ]);
+  const fromMillis = arrow.makeVector(
+    makeMapData(
+      ['a', 'b', 'c', 'd'],
+      makeTimestampVector([1_700_000_000_123n, -2n, 0n, 5n], new arrow.TimestampMillisecond())
+        .data[0],
+      [0, 1, 2, 3, 4],
+      [true, true, true, true]
+    )
+  );
+  const map = makeMapData(
+    ['a', 'b', 'c'],
+    makeTimestampVector([-1n, 1_001n, 9_007_199_254_740_993n]).data[0],
+    [0, 1, 1, 3, 3],
+    [true, true, true, true]
+  );
+  const record = arrow.makeVector(
+    arrow.makeData({
+      type: new arrow.Struct([new arrow.Field('map', map.type, false)]),
+      length: 4,
+      children: [map]
+    })
+  );
+  const table = await parseAvro(
+    await AvroWriter.encode(new arrow.Table({micros, fromMillis, record}), {avro: {schema}})
+  );
+
+  expect(getMapMicroseconds(table.getChild('micros')!)).toEqual([
+    {a: 1_700_000_000_123_456n, b: null},
+    null,
+    {c: -1_500n},
+    {d: -1_000_001n}
+  ]);
+  expect(getMapMicroseconds(table.getChild('fromMillis')!)).toEqual([
+    {a: 1_700_000_000_123_000n},
+    {b: -2_000n},
+    {c: 0n},
+    {d: 5_000n}
+  ]);
+  expect(getMapMicroseconds(table.getChild('record')!.getChild('map')!)).toEqual([
+    {a: -1n},
+    {},
+    {b: 1_001n, c: 9_007_199_254_740_993n},
+    {}
+  ]);
+});
+
+// Arrow allows child data longer than its parent, so each chunk must be read on its own.
+test('AvroWriter reads struct chunks whose children are longer than the struct', async () => {
+  const makeStructData = (milliseconds: bigint[], length: number) =>
+    arrow.makeData({
+      type: new arrow.Struct([new arrow.Field('time', new arrow.TimestampMillisecond(), true)]),
+      length,
+      children: [makeTimestampVector(milliseconds, new arrow.TimestampMillisecond()).data[0]]
+    });
+  const record = new arrow.Vector([makeStructData([1n, 2n, 99n], 2), makeStructData([3n], 1)]);
+  const schema = {
+    type: 'record',
+    name: 'Outer',
+    fields: [
+      {
+        name: 'record',
+        type: {
+          type: 'record',
+          name: 'Inner',
+          fields: [{name: 'time', type: {type: 'long', logicalType: 'timestamp-millis'}}]
+        }
+      }
+    ]
+  };
+  const table = await parseAvro(
+    await AvroWriter.encode(new arrow.Table({record}), {avro: {schema}})
+  );
+  expect(Array.from(table.getChild('record')!.getChild('time')!)).toEqual([1, 2, 3]);
+});
+
+test('AvroWriter reads map chunks whose entries children are longer than the entries', async () => {
+  const map = new arrow.Vector([
+    makeMapData(
+      ['a', 'b', 'unused'],
+      makeTimestampVector([1n, 2n, 99n]).data[0],
+      [0, 1, 2],
+      [true, true]
+    ),
+    makeMapData(['c'], makeTimestampVector([3n]).data[0], [0, 1], [true])
+  ]);
+  const schema = {
+    type: 'record',
+    name: 'Maps',
+    fields: [{name: 'map', type: {type: 'map', values: TIMESTAMP_MICROS}}]
+  };
+  const table = await parseAvro(await AvroWriter.encode(new arrow.Table({map}), {avro: {schema}}));
+  expect(getMapMicroseconds(table.getChild('map')!)).toEqual([{a: 1n}, {b: 2n}, {c: 3n}]);
 });
 
 test('Avro resolves timestamp-micros reader defaults and plain long projections', async () => {
