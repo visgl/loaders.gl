@@ -99,7 +99,7 @@ test('Avro preserves large signed longs and bigint logical time values', async (
       minimum: -9223372036854775808n,
       maximum: 9223372036854775807n,
       millis: new Date(1234),
-      micros: new Date(1234),
+      micros: 1234567n,
       timeMillis: 42n,
       timeMicros: 42000n,
       nanos: 9007199254740993n,

@@ -23,6 +23,13 @@ To retain HTTP range coalescing, wrap `HttpFile` in `ScheduledReadableFile`. Mov
 `schedulerProps`. Direct `HttpFile.read()` calls issue their exact ranges. See
 [ScheduledReadableFile](./modules/core/loader-utils/api-reference/scheduled-readable-file.md).
 
+`AvroLoader` returns Avro `timestamp-micros` fields as Arrow `TimestampMicrosecond` columns.
+Before, they were `TimestampMillisecond` columns rounded to whole milliseconds. `Vector.get()`
+still returns epoch milliseconds, now with the microseconds as a fraction (`1234.567`).
+`new Date(Math.floor(vector.get(index)))` gives the date that the default `longType` returned
+before. Read the column data's values for the exact `bigint` microsecond counts. Code that
+checks for `TimestampMillisecond` must also accept `TimestampMicrosecond`.
+
 `GLBLoader` returns native Arrow tables and record batches. Replace reads of the former
 `glb.json` property with `getGLBJSONBytes(table)` from `@loaders.gl/scene/glb` followed by
 UTF-8 decoding and JSON parsing. Read raw BIN bytes from the table's `chunkData` column, using

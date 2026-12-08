@@ -16,12 +16,16 @@ export function createAvroTable(
   registerTypes(schema, namedTypes);
   const type = createArrowType(schema, rows, namedTypes, new Set(), longType);
   if (!arrow.DataType.isStruct(type)) throw new Error('Avro root schema must be a record');
+  // Arrow's timestamp builders take epoch milliseconds, so build exact Int64 storage instead.
+  const storageType = createStorageType(type);
   const vector = arrow.vectorFromArray(
-    rows.map(row => normalizeArrowValue(row, type)),
-    type
+    rows.map(row => normalizeArrowValue(row, storageType)),
+    storageType
   );
   return new arrow.Table(
-    vector.data.map(data => new arrow.RecordBatch(new arrow.Schema(type.children), data))
+    vector.data.map(
+      data => new arrow.RecordBatch(new arrow.Schema(type.children), viewArrowData(data, type))
+    )
   );
 }
 
@@ -109,8 +113,9 @@ function createArrowType(
       ]);
     case 'date':
     case 'timestamp-millis':
-    case 'timestamp-micros':
       return new arrow.TimestampMillisecond();
+    case 'timestamp-micros':
+      return new arrow.TimestampMicrosecond();
   }
   if (ancestors.has(schema)) return arrow.vectorFromArray(values).type;
   const descendants = new Set(ancestors).add(schema);
@@ -175,6 +180,41 @@ function createArrowType(
   return createArrowType(schema.type, values, namedTypes, descendants, longType);
 }
 
+/**
+ * Replaces microsecond timestamps with Int64, whose builder stores bigint values unchanged.
+ * Returns the same type when it contains no microsecond timestamps.
+ */
+function createStorageType(type: arrow.DataType): arrow.DataType {
+  if (arrow.DataType.isTimestamp(type) && type.unit === arrow.TimeUnit.MICROSECOND) {
+    return new arrow.Int64();
+  }
+  const children: arrow.Field[] = type.children || [];
+  const storageChildren = children.map(createStorageField);
+  if (storageChildren.every((field, index) => field === children[index])) return type;
+  if (arrow.DataType.isStruct(type)) return new arrow.Struct(storageChildren);
+  if (arrow.DataType.isList(type)) return new arrow.List(storageChildren[0]);
+  // Maps are the only other Avro container type built with child fields.
+  return new arrow.Map_(storageChildren[0], (type as arrow.Map_).keysSorted);
+}
+
+/** Returns the field with its storage type, or the same field when the type is unchanged. */
+function createStorageField(field: arrow.Field): arrow.Field {
+  const storageType = createStorageType(field.type);
+  return storageType === field.type
+    ? field
+    : new arrow.Field(field.name, storageType, field.nullable, field.metadata);
+}
+
+/** Views built storage with the schema's Arrow types, sharing the same buffers. */
+function viewArrowData<T extends arrow.DataType>(data: arrow.Data, type: T): arrow.Data<T> {
+  if (data.type === type) return data as arrow.Data<T>;
+  const children = data.children.map((child, index) =>
+    viewArrowData(child, type.children[index].type)
+  );
+  // Omitted buffers default to the existing ones.
+  return data.clone(type, data.offset, data.length, data.nullCount, undefined, children);
+}
+
 /** Converts Avro JSON defaults and nested containers to the values expected by Arrow builders. */
 function normalizeArrowValue(value: unknown, type: arrow.DataType): unknown {
   if (value === null || value === undefined) return value;
@@ -187,6 +227,7 @@ function normalizeArrowValue(value: unknown, type: arrow.DataType): unknown {
   if (arrow.DataType.isInt(type) && type.bitWidth === 64 && typeof value === 'number') {
     return BigInt(value);
   }
+  if (arrow.DataType.isFloat(type) && typeof value === 'bigint') return Number(value);
   if (arrow.DataType.isStruct(type)) {
     return Object.fromEntries(
       type.children.map(field => [

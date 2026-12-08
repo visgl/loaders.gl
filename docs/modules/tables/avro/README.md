@@ -30,6 +30,12 @@ Avro binary fields without a recognized logical type use Arrow `Binary` for
 including empty byte arrays and nullable values. These types also apply inside
 records, arrays, and maps.
 
+Avro `date` and `timestamp-millis` values use Arrow `TimestampMillisecond`. `timestamp-micros`
+values use Arrow `TimestampMicrosecond` and keep every microsecond, whatever the `longType`.
+Other long-based time logical types return their stored counts as numbers, or as `bigint` with
+`longType: 'bigint'`. `AvroWriter` converts Arrow timestamp columns, and timestamp fields of
+struct columns, to the unit of the Avro timestamp type in the schema.
+
 ## Loader options
 
 Pass these options inside `avro`:

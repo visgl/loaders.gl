@@ -921,7 +921,11 @@ class AvroReader {
         value = this.readMap(() => this.readValue(schema.values as AvroSchema));
         break;
       default:
-        value = this.readPrimitive(schema.type);
+        // Microsecond timestamps keep all 64 bits regardless of `longType`.
+        value =
+          schema.type === 'long' && schema.logicalType === 'timestamp-micros'
+            ? this.readBigIntLong()
+            : this.readPrimitive(schema.type);
         break;
     }
     return applyLogicalType(schema.logicalType, value, schema);
@@ -953,6 +957,12 @@ class AvroReader {
 
   /** Reads an Avro long while preserving 64-bit precision when requested. */
   private readLongValue(): number | bigint {
+    const decoded = this.readBigIntLong();
+    return this.longType === 'bigint' ? decoded : Number(decoded);
+  }
+
+  /** Reads an Avro zig-zag encoded long as an exact 64-bit integer. */
+  private readBigIntLong(): bigint {
     let value = 0n;
     let shift = 0n;
     let byte: number;
@@ -961,8 +971,7 @@ class AvroReader {
       value |= BigInt(byte & 0x7f) << shift;
       shift += 7n;
     } while (byte & 0x80);
-    const decoded = (value >> 1n) ^ -(value & 1n);
-    return this.longType === 'bigint' ? decoded : Number(decoded);
+    return (value >> 1n) ^ -(value & 1n);
   }
 
   /** Reads an Avro array. */
@@ -1054,7 +1063,6 @@ function applyLogicalType(
     };
   }
   if (typeof value === 'bigint') {
-    if (logicalType === 'timestamp-micros') return new Date(Number(value / 1_000n));
     if (logicalType === 'timestamp-millis') return new Date(Number(value));
     if (logicalType === 'time-millis' || logicalType === 'time-micros') return value;
     if (logicalType === 'timestamp-nanos' || logicalType === 'local-timestamp-nanos') return value;
@@ -1066,10 +1074,9 @@ function applyLogicalType(
       return new Date(value * 86_400_000);
     case 'timestamp-millis':
       return new Date(value);
-    case 'timestamp-micros':
-      return new Date(Math.floor(value / 1_000));
     case 'time-millis':
     case 'time-micros':
+    case 'timestamp-micros':
     case 'local-timestamp-millis':
     case 'local-timestamp-micros':
     case 'timestamp-nanos':

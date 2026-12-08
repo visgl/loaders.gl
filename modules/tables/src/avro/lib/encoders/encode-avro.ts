@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) vis.gl contributors
 
-import type {Table} from 'apache-arrow';
+import * as arrow from 'apache-arrow';
 import {compressAvro, type AvroCodec} from '../../avro-compression';
 import {getAvroSchemaFingerprint} from '../parsers/parse-avro';
 
@@ -46,9 +46,23 @@ const MAGIC = new Uint8Array([0x4f, 0x62, 0x6a, 0x01]);
 const DEFAULT_SYNC_MARKER = new Uint8Array([
   0x6c, 0x6f, 0x61, 0x64, 0x65, 0x72, 0x73, 0x2e, 0x67, 0x6c, 0x2d, 0x61, 0x76, 0x72, 0x6f, 0x31
 ]);
+/** Arrow timestamp units per second, indexed by `TimeUnit`. */
+const ARROW_TIMESTAMP_UNITS_PER_SECOND = [1n, 1_000n, 1_000_000n, 1_000_000_000n];
+/** Units per second of the Avro timestamp logical types. */
+const AVRO_TIMESTAMP_UNITS_PER_SECOND: Record<string, bigint> = {
+  'timestamp-millis': 1_000n,
+  'timestamp-micros': 1_000_000n,
+  'timestamp-nanos': 1_000_000_000n,
+  'local-timestamp-millis': 1_000n,
+  'local-timestamp-micros': 1_000_000n,
+  'local-timestamp-nanos': 1_000_000_000n
+};
 
 /** Encodes an Arrow table as a null-codec Avro Object Container File. */
-export async function encodeAvro(table: Table, options?: AvroWriterOptions): Promise<ArrayBuffer> {
+export async function encodeAvro(
+  table: arrow.Table,
+  options?: AvroWriterOptions
+): Promise<ArrayBuffer> {
   if (options?.avro?.encoding === 'raw') return encodeAvroRaw(table, options);
   if (options?.avro?.encoding === 'single-object') return encodeAvroSingleObject(table, options);
   const chunks: Uint8Array[] = [];
@@ -58,7 +72,7 @@ export async function encodeAvro(table: Table, options?: AvroWriterOptions): Pro
 
 /** Encodes an Arrow table as an async sequence of OCF header and block chunks. */
 export async function* encodeAvroInChunks(
-  table: Table,
+  table: arrow.Table,
   options?: AvroWriterOptions
 ): AsyncIterable<Uint8Array> {
   if (options?.avro?.encoding === 'raw' || options?.avro?.encoding === 'single-object')
@@ -74,13 +88,15 @@ export async function* encodeAvroInChunks(
 
   yield createAvroHeader(schema, codec, syncMarker, options?.avro?.metadata);
   const fields = schema.fields || [];
-  const columns = fields.map(field => table.getChild(field.name));
+  const columnReaders = fields.map(field =>
+    createColumnReader(table.getChild(field.name), field.type, namedTypes)
+  );
   let block = new ByteWriter();
   let blockRowCount = 0;
   for (let rowIndex = 0; rowIndex < table.numRows; rowIndex++) {
     const record: Record<string, unknown> = {};
     for (let fieldIndex = 0; fieldIndex < fields.length; fieldIndex++) {
-      record[fields[fieldIndex].name] = columns[fieldIndex]?.get(rowIndex);
+      record[fields[fieldIndex].name] = columnReaders[fieldIndex](rowIndex);
     }
     const row = new ByteWriter();
     writeValue(row, schema, record, namedTypes);
@@ -97,7 +113,7 @@ export async function* encodeAvroInChunks(
 }
 
 /** Encodes exactly one Arrow record as a raw Avro binary datum. */
-function encodeAvroRaw(table: Table, options: AvroWriterOptions): ArrayBuffer {
+function encodeAvroRaw(table: arrow.Table, options: AvroWriterOptions): ArrayBuffer {
   if (table.numRows !== 1) throw new Error('Avro raw encoding requires exactly one table row');
   const schema = options.avro?.schema || deriveRecordSchema(table);
   if (!isRecordSchema(schema)) throw new Error('AvroWriter requires a root record schema');
@@ -105,26 +121,123 @@ function encodeAvroRaw(table: Table, options: AvroWriterOptions): ArrayBuffer {
   const output = new ByteWriter();
   const fields = schema.fields || [];
   const record: Record<string, unknown> = {};
-  for (const field of fields) record[field.name] = table.getChild(field.name)?.get(0);
+  for (const field of fields) {
+    record[field.name] = createColumnReader(table.getChild(field.name), field.type, namedTypes)(0);
+  }
   writeValue(output, schema, record, namedTypes);
   return output.finish().buffer as ArrayBuffer;
 }
 
 /** Encodes exactly one Arrow record using Avro's single-object encoding. */
-function encodeAvroSingleObject(table: Table, options: AvroWriterOptions): ArrayBuffer {
+function encodeAvroSingleObject(table: arrow.Table, options: AvroWriterOptions): ArrayBuffer {
   if (table.numRows !== 1)
     throw new Error('Avro single-object encoding requires exactly one table row');
   const schema = options.avro?.schema || deriveRecordSchema(table);
   if (!isRecordSchema(schema)) throw new Error('AvroWriter requires a root record schema');
+  const namedTypes = collectNamedTypes(schema);
   const record: Record<string, unknown> = {};
-  for (const field of schema.fields || []) record[field.name] = table.getChild(field.name)?.get(0);
+  for (const field of schema.fields || []) {
+    record[field.name] = createColumnReader(table.getChild(field.name), field.type, namedTypes)(0);
+  }
   const writer = new ByteWriter();
-  writeValue(writer, schema, record, collectNamedTypes(schema));
+  writeValue(writer, schema, record, namedTypes);
   const output = new Uint8Array(10 + writer.length);
   output.set([0xc3, 0x01]);
   new DataView(output.buffer).setBigUint64(2, getAvroSchemaFingerprint(schema), true);
   output.set(writer.finish(), 10);
   return output.buffer;
+}
+
+/** Reads the value of one row from an Arrow column. */
+type ColumnReader = (rowIndex: number) => unknown;
+
+/** Creates a value reader for one column that keeps Arrow timestamp storage exact. */
+function createColumnReader(
+  column: arrow.Vector | null,
+  schema: AvroSchema,
+  namedTypes: Map<string, AvroSchema>
+): ColumnReader {
+  const exactReader = column ? createExactColumnReader(column, schema, namedTypes) : undefined;
+  return exactReader || (rowIndex => column?.get(rowIndex));
+}
+
+/**
+ * Walks an Arrow column and its Avro schema together. Where a timestamp column meets an Avro
+ * timestamp type, directly or inside records, returns a reader of exact values in Avro units.
+ * Returns undefined when no such pair exists, so the column is read with `Vector.get()`.
+ */
+function createExactColumnReader(
+  column: arrow.Vector,
+  inputSchema: AvroSchema,
+  namedTypes: Map<string, AvroSchema>
+): ColumnReader | undefined {
+  const schema = resolveNonNullSchema(inputSchema, namedTypes);
+  if (typeof schema !== 'object' || Array.isArray(schema)) return undefined;
+  const avroUnitsPerSecond = schema.logicalType
+    ? AVRO_TIMESTAMP_UNITS_PER_SECOND[schema.logicalType]
+    : undefined;
+  if (avroUnitsPerSecond && arrow.DataType.isTimestamp(column.type)) {
+    // Arrow returns timestamps as epoch milliseconds; Int64 views return the stored counts.
+    const arrowUnitsPerSecond = ARROW_TIMESTAMP_UNITS_PER_SECOND[column.type.unit];
+    const storage = arrow.makeVector(column.data.map(data => data.clone(new arrow.Int64())));
+    return rowIndex => {
+      const value = storage.get(rowIndex);
+      return value === null
+        ? null
+        : convertTimestampUnit(value, arrowUnitsPerSecond, avroUnitsPerSecond);
+    };
+  }
+  if (schema.type !== 'record' || !arrow.DataType.isStruct(column.type)) return undefined;
+  const fields = schema.fields || [];
+  const children = fields.map(field => column.getChild(field.name));
+  const exactReaders = fields.map((field, index) => {
+    const child = children[index];
+    return child ? createExactColumnReader(child, field.type, namedTypes) : undefined;
+  });
+  if (exactReaders.every(reader => !reader)) return undefined;
+  const readers = exactReaders.map(
+    (reader, index): ColumnReader => reader || (rowIndex => children[index]?.get(rowIndex))
+  );
+  return rowIndex =>
+    column.isValid(rowIndex)
+      ? Object.fromEntries(fields.map((field, index) => [field.name, readers[index](rowIndex)]))
+      : null;
+}
+
+/** Resolves named references, wrapped types and nullable unions to one non-null schema. */
+function resolveNonNullSchema(
+  inputSchema: AvroSchema,
+  namedTypes: Map<string, AvroSchema>
+): AvroSchema | undefined {
+  const schema = resolveSchema(inputSchema, namedTypes);
+  if (Array.isArray(schema)) {
+    const branches = schema.filter(branch => !isNullSchema(resolveSchema(branch, namedTypes)));
+    return branches.length === 1 ? resolveNonNullSchema(branches[0], namedTypes) : undefined;
+  }
+  if (typeof schema === 'string' || schema.logicalType || typeof schema.type === 'string') {
+    return schema;
+  }
+  return resolveNonNullSchema(schema.type, namedTypes);
+}
+
+/** Recognizes null schemas in both primitive-name and schema-object form. */
+function isNullSchema(schema: AvroSchema): boolean {
+  if (typeof schema === 'string') return schema === 'null';
+  return !Array.isArray(schema) && isNullSchema(schema.type);
+}
+
+/** Converts an epoch count between units, rounding toward negative infinity. */
+function convertTimestampUnit(
+  value: bigint,
+  fromUnitsPerSecond: bigint,
+  toUnitsPerSecond: bigint
+): bigint {
+  if (toUnitsPerSecond >= fromUnitsPerSecond) {
+    return value * (toUnitsPerSecond / fromUnitsPerSecond);
+  }
+  const divisor = fromUnitsPerSecond / toUnitsPerSecond;
+  const quotient = value / divisor;
+  return value % divisor < 0n ? quotient - 1n : quotient;
 }
 
 /** Encodes the OCF header and metadata map. */
@@ -183,7 +296,7 @@ function concatBytes(chunks: Uint8Array[]): Uint8Array {
 }
 
 /** Derives a flat Avro record schema from Arrow fields. */
-function deriveRecordSchema(table: Table): AvroSchema {
+function deriveRecordSchema(table: arrow.Table): AvroSchema {
   return {
     type: 'record',
     name: 'ArrowRecord',
