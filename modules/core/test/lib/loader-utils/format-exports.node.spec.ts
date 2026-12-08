@@ -43,6 +43,7 @@ const FORMAT_EXPORTS = {
   'geospatial/kml': ['KMLFormat', 'KMZFormat'],
   'geospatial/gpx': ['GPXFormat'],
   'geospatial/tcx': ['TCXFormat'],
+  'geospatial/topojson': ['TopoJSONFormat'],
   'scientific/omm': ['OMMFormat'],
   'scientific/tle': ['TLEFormat'],
   'pointclouds/las': ['LASFormat'],

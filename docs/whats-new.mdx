@@ -37,6 +37,7 @@ for stable v4 migrations.
   and terrain meshes. [Scientific](./modules/scientific/README.md) groups multidimensional
   arrays and VTK, NRRD, and PDB formats.
 - **EPA SWMM models.** [`SWMMLoader`](./modules/graphs/api-reference/swmm-loader.md) reads EPA SWMM `.inp` input files into Arrow tables of nodes, edges, subcatchments, rain gauges, time series and options. The node and edge tables start with the columns of the other graph loaders, with directed edges and a typed `attributes` Struct. [`SWMMOutputLoader`](./modules/graphs/api-reference/swmm-output-loader.md) reads the binary `.out` results of a SWMM run into Arrow tables with one time series column per variable.
+- **TopoJSON.** [`TopoJSONLoader`](./modules/geospatial/topojson/README.md) reads TopoJSON topologies, with or without quantized and delta-encoded arcs. It returns Arrow, GeoJSON, or object-row tables.
 - **FITS images.** [`FITSLoader`](./modules/scientific/fits/README.md) reads FITS headers and images, including GZIP tile-compressed images. `getFITSWCS` returns the linear world coordinate system of an image.
 - **GeoZarr pyramids.** [GeoZarrRasterSource](./modules/scientific/zarr/api-reference/geo-zarr-loader.md) opens xarray level groups, preserves CF CRS definitions, reads CF nodata with optional Zarr fill values, and selects native overviews by viewport.
   Pass `zarr.store` to read GeoZarr metadata and chunks through a custom Zarrita store.
