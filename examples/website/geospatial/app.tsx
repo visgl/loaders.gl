@@ -5,9 +5,6 @@
 import {type ReactNode, useEffect, useMemo, useRef, useState} from 'react';
 import {createRoot} from 'react-dom/client';
 
-import {Map} from 'react-map-gl/maplibre';
-import * as maplibregl from 'maplibre-gl';
-
 import {DeckGL} from '@deck.gl/react/legacy';
 import {MapController} from '@deck.gl/core';
 import {GeoJsonLayer} from '@deck.gl/layers';
@@ -15,6 +12,7 @@ import {ColumnPanel, CustomPanel} from '@deck.gl-community/panels';
 import {SidebarPanelWidget} from '@deck.gl-community/widgets';
 import {GeoArrowLayer} from '@deck.gl-community/layers/source-layers';
 import {createDeckFullscreenWidget, createDeckStatsWidget} from '../shared/create-deck-stats-widget';
+import {createOpenFreeMapBasemap, OpenFreeMapAttribution} from '../shared/openfreemap-basemap';
 import {
   createExampleSourcePanel,
   getExampleSourceFromUrl,
@@ -54,10 +52,8 @@ import {convertArrowToSchema, convertTable, getTableLength, isArrowTable} from '
 import {ZstdCodec} from 'zstd-codec';
 import '@deck.gl/widgets/stylesheet.css';
 
-maplibregl.setWorkerUrl(new URL('maplibre-gl/dist/maplibre-gl-worker.mjs', import.meta.url).toString());
-
-export const INITIAL_MAP_STYLE =
-  'https://loaders.gl/mapstyle/deck-light.json';
+/** OpenFreeMap style for the basemap and attribution. */
+const BASEMAP_STYLE = 'deck-light';
 
 const LOADER_OPTIONS = {
   core: {
@@ -101,7 +97,7 @@ const LOADER_OPTIONS = {
   }
 } as const;
 
-/** Pitch limit shared by the deck.gl controller and the MapLibre basemap. */
+/** Pitch limit of the deck.gl controller. */
 const MAX_PITCH = 85;
 
 type TableFormat = 'geojson' | 'geoarrow';
@@ -164,6 +160,7 @@ type AppState = {
  * A Geospatial table map viewer
  */
 export default function App(props: AppProps = {}) {
+  const basemap = useMemo(() => createOpenFreeMapBasemap(BASEMAP_STYLE), []);
   const [tableFormat, setTableFormat] = useState<TableFormat>('geoarrow');
   const [parquetLoaderName, setParquetLoaderName] = useState<ParquetLoaderName>(
     props.parquetLoaderName ?? 'parquet'
@@ -328,15 +325,14 @@ export default function App(props: AppProps = {}) {
     <div style={{position: 'relative', height: '100%'}}>
       <DeckGL
         useDevicePixels={getExampleDevicePixelRatio()}
-        layers={renderLayer(state)}
+        layers={[basemap, ...renderLayer(state)]}
         viewState={state.viewState}
         onViewStateChange={({viewState}) => setState((state) => ({...state, viewState}))}
         controller={{type: MapController, maxPitch: MAX_PITCH} as any}
         getTooltip={({object}) => getTooltipData({object}, state)}
         widgets={widgets}
       >
-        {/* Keep the same pitch limit as the deck.gl controller. MapLibre stops at 60 by default. */}
-        <Map reuseMaps mapLib={maplibregl} mapStyle={INITIAL_MAP_STYLE} maxPitch={MAX_PITCH} />
+        <OpenFreeMapAttribution style={BASEMAP_STYLE} />
       </DeckGL>
     </div>
   );

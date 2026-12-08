@@ -4,10 +4,8 @@
 
 import type {PickingInfo} from '@deck.gl/core';
 import {DeckGL} from '@deck.gl/react/legacy';
-import {setWorkerUrl} from 'maplibre-gl';
 import {useEffect, useMemo, useState} from 'react';
 import {createRoot} from 'react-dom/client';
-import {Map as MapLibreMap} from 'react-map-gl/maplibre';
 import {
   getCapacityColor,
   getFloodingNodes,
@@ -29,10 +27,8 @@ import {type FlowPath, getFlowPath} from './src/flow-path';
 import {ProfilePanel} from './src/profile-panel';
 import {getTerrainImageUrl} from './src/terrain-image';
 import {TimeControl} from './src/time-control';
-import 'maplibre-gl/dist/maplibre-gl.css';
 import './style.css';
-
-setWorkerUrl(new URL('maplibre-gl/dist/maplibre-gl-worker.mjs', import.meta.url).toString());
+import {createOpenFreeMapBasemap, OpenFreeMapAttribution} from '../shared/openfreemap-basemap';
 
 /**
  * Folder of the example data files (`.inp`, `.out`, `terrain.png`, `terrain.json`) in the
@@ -40,9 +36,9 @@ setWorkerUrl(new URL('maplibre-gl/dist/maplibre-gl-worker.mjs', import.meta.url)
  */
 export const DATA_BASE_URL =
   'https://raw.githubusercontent.com/visgl/deck.gl-data/master/formats/swmm/sioux-falls/';
-/** Basemap used by the geospatial examples. */
-const MAP_STYLE = 'https://loaders.gl/mapstyle/deck-light.json';
-/** Highest camera pitch, in degrees. The basemap gets the same limit, so it tilts with the layers. */
+/** OpenFreeMap style for the basemap and attribution. */
+const BASEMAP_STYLE = 'deck-light';
+/** Highest camera pitch, in degrees. */
 const MAX_PITCH = 85;
 /** Initial 3D view of the Sioux Falls sub-network. */
 const INITIAL_VIEW_STATE = {
@@ -109,6 +105,7 @@ function getTooltipText(model: SWMMModel, period: number, info: PickingInfo): st
 
 /** The SWMM stormwater example: a 3D network on terrain with a time slider. */
 export default function App({baseUrl = DATA_BASE_URL}: AppProps) {
+  const basemap = useMemo(() => createOpenFreeMapBasemap(BASEMAP_STYLE), []);
   const [scenario, setScenario] = useState<ScenarioName>('2yr');
   const [modelState, setModelState] = useState<ModelState>({});
   const [period, setPeriod] = useState(0);
@@ -200,14 +197,14 @@ export default function App({baseUrl = DATA_BASE_URL}: AppProps) {
       <DeckGL
         controller
         initialViewState={INITIAL_VIEW_STATE}
-        layers={layers}
+        layers={[basemap, ...layers]}
         pickingRadius={6}
         onClick={handleClick}
         getTooltip={info =>
           model && info.object ? getTooltipText(model, shownPeriod, info) : null
         }
       >
-        <MapLibreMap mapStyle={MAP_STYLE} maxPitch={MAX_PITCH} />
+        <OpenFreeMapAttribution style={BASEMAP_STYLE} />
       </DeckGL>
       {model && flowPath && (
         <ProfilePanel
