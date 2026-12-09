@@ -679,6 +679,34 @@ test('CLI feature schema preserves exact identifiers and nullable strings throug
     expect.arrayContaining([expect.objectContaining({code: 'I3S_INTEGER_DECIMAL_STRING'})])
   );
 
+  await writeFile(
+    mapping,
+    JSON.stringify({
+      metadataClass: 'building',
+      sourceFeatureIdProperty: 'feature_id',
+      integer64Encoding: 'decimal-string'
+    })
+  );
+  expect(await runTileConverterCLI(slpkArguments, destinations), stderr.join('\n')).toBe(0);
+  expect(JSON.parse(stdout.pop()!).report.outputResources).toBe(1);
+  expect(
+    await runTileConverterCLI(['inspect', input, '--draft-feature-schema'], destinations)
+  ).toBe(0);
+  expect(JSON.parse(stdout.pop()!)).toMatchObject({
+    featureSchema: {
+      metadataClass: 'building',
+      featureIdField: 'feature_id_2',
+      schema: {
+        fields: [
+          {name: 'feature_id', type: 'uint64'},
+          {name: 'feature_id_2', type: 'uint32', nullable: false},
+          {name: 'label', type: 'utf8', nullable: true}
+        ]
+      }
+    },
+    schemaDraft: {sampledTables: 1, skippedContents: 0}
+  });
+
   expect(
     await runTileConverterCLI(['inspect', input, '--feature-schema', mapping], destinations)
   ).toBe(1);

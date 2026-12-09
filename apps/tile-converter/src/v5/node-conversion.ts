@@ -26,7 +26,8 @@ import {
 } from '@loaders.gl/tile-converter/v5/adapters';
 import type {
   I3SMeshSourceFeatureOptions,
-  MeshSourceFeatureOptions
+  MeshSourceFeatureOptions,
+  MeshSourceSchemaOptions
 } from '@loaders.gl/tile-converter/v5/adapters';
 import {createNodeTilesetConversionSource} from './node-source.js';
 import {prepareMeshHierarchy} from './mesh-hierarchy.js';
@@ -69,8 +70,8 @@ export interface NodeTileConversionOptions
   readonly resourceIds: readonly string[];
   /** Select every inspected 3D Tiles placement. Supply an empty resourceIds array. */
   readonly allContents?: boolean;
-  /** Explicit feature class/schema mapping, also supplied by the CLI feature-schema file. */
-  readonly features?: MeshSourceFeatureOptions;
+  /** Feature mapping or a class selection for deriving the inline glTF schema. */
+  readonly features?: MeshSourceFeatureOptions | MeshSourceSchemaOptions;
   /** Target mesh profile, independent of output filename. */
   readonly outputFormat: NodeTileConversionOutputFormat;
   /** New destination path; omitted for profile validation without publishing a destination. */
