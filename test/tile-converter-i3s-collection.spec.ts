@@ -7,6 +7,7 @@ import {preloadI3SMeshCompression} from '@loaders.gl/tiles-3d/i3s-mesh-writer';
 import {beforeAll as preloadBeforeAll} from 'vitest';
 import {expect, test} from 'vitest';
 import {Ellipsoid} from '@math.gl/geospatial/ellipsoid';
+import {Matrix4} from '@math.gl/core/matrix';
 import {encodeI3SMeshLayer} from '@loaders.gl/tiles-3d/i3s-mesh-writer';
 import {I3SNodePageSchema, I3SSceneLayerSchema} from '@loaders.gl/tiles-3d/i3s-zod-schema';
 import {GZipFflateDecompressor as GZipDecompressor} from '@loaders.gl/compression/gzip-decompressor-fflate';
@@ -112,12 +113,24 @@ test.each([
   }
   const root = await readJson(files, 'nodes/root/3dNodeIndexDocument.json.gz');
   const center = Ellipsoid.WGS84.cartographicToCartesian(root.obb.center);
+  const fixedToRoot = new Matrix4().fromQuaternion(root.obb.quaternion).transpose();
   for (const child of root.children) {
     const childCenter = Ellipsoid.WGS84.cartographicToCartesian(child.obb.center);
-    for (let axis = 0; axis < 3; axis++)
-      expect(
-        Math.abs(childCenter[axis] - center[axis]) + child.obb.halfSize[axis]
-      ).toBeLessThanOrEqual(root.obb.halfSize[axis]);
+    const childToFixed = new Matrix4().fromQuaternion(child.obb.quaternion);
+    const [halfWidth, halfLength, halfHeight] = child.obb.halfSize;
+    for (const width of [-halfWidth, halfWidth]) {
+      for (const length of [-halfLength, halfLength]) {
+        for (const height of [-halfHeight, halfHeight]) {
+          const offset = childToFixed.transformAsVector([width, length, height]);
+          const corner = fixedToRoot.transformAsVector(
+            offset.map((component, axis) => component + childCenter[axis] - center[axis])
+          );
+          for (const [axis, component] of corner.entries()) {
+            expect(Math.abs(component)).toBeLessThanOrEqual(root.obb.halfSize[axis]);
+          }
+        }
+      }
+    }
   }
   const leaf = await readJson(files, `nodes/${count}/3dNodeIndexDocument.json.gz`);
   expect(leaf.parentNode.obb).toEqual(root.obb);
