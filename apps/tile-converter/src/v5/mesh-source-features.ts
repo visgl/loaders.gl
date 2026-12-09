@@ -26,6 +26,12 @@ interface MeshSourcePropertyMapping {
   readonly noData?: unknown;
 }
 
+/** Reads one lazily encoded structural metadata value. */
+interface StructuralTextReader {
+  /** Encodes a row after applying the declared default and noData rules. */
+  read(row: number): string | null;
+}
+
 /** Explicit source feature mapping; target type changes must be authorized separately. */
 export interface MeshSourceFeatureOptions extends FeatureArrowBatchOptions {
   /** Batch-table class label, or the exact structural-metadata class to select. */
@@ -103,7 +109,7 @@ export function extractMeshFeatures(
       'Only unmapped non-identifier properties may be explicitly omitted'
     );
   const propertyMappings = new Map<string, MeshSourcePropertyMapping>();
-  const textProperties = new Map<string, (row: number) => string | null>();
+  const textProperties = new Map<string, StructuralTextReader>();
   let count: number;
   let attributeReference = legacy;
   let properties: Record<string, ArrayLike<unknown>>;
@@ -410,8 +416,8 @@ export function extractMeshFeatures(
   }
   /** Reads one referenced source value without expanding defaults or noData columns. */
   const readProperty = (name: string, row: number): unknown => {
-    const readText = textProperties.get(name);
-    if (readText) return readText(row);
+    const textProperty = textProperties.get(name);
+    if (textProperty) return textProperty.read(row);
     const values = properties[name];
     const propertyMapping = propertyMappings.get(name);
     if (!values) return propertyMapping?.defaultValue;
@@ -462,7 +468,7 @@ function createStructuralTextReader(
   data: unknown,
   count: number,
   enumNames?: ReadonlySet<string>
-): (row: number) => string | null {
+): StructuralTextReader {
   const components = /^(?:VEC|MAT)[234]$/.test(property.type)
     ? Number(property.type.at(-1)) ** (property.type.startsWith('MAT') ? 2 : 1)
     : 1;
@@ -523,13 +529,17 @@ function createStructuralTextReader(
   };
   const defaultValue = property.default === undefined ? null : encode(property.default);
   const noData = property.noData === undefined ? undefined : encode(property.noData);
-  return row => {
-    if (!isStructuralSequence(data)) return defaultValue;
-    const start = row * rowSize;
-    const value = encode(
-      rowSize === 1 ? data[start] : Array.from({length: rowSize}, (_, index) => data[start + index])
-    );
-    return value === noData ? defaultValue : value;
+  return {
+    read(row) {
+      if (!isStructuralSequence(data)) return defaultValue;
+      const start = row * rowSize;
+      const value = encode(
+        rowSize === 1
+          ? data[start]
+          : Array.from({length: rowSize}, (_, index) => data[start + index])
+      );
+      return value === noData ? defaultValue : value;
+    }
   };
 }
 
