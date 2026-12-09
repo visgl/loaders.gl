@@ -1168,7 +1168,7 @@ test('SLPK replacement hierarchy retains parent geometry, child links and explic
       {index: 2, parentIndex: 1, children: [], lodThreshold: 0, mesh: {geometry: {resource: 2}}}
     ]);
     expect(page.nodes[2].obb.center[2] - page.nodes[1].obb.center[2]).toBeCloseTo(5);
-    expect(page.nodes[1].obb.halfSize[0]).toBeGreaterThan(5);
+    expect(Math.max(...page.nodes[1].obb.halfSize)).toBeGreaterThan(5);
     const parent = JSON.parse(
       new TextDecoder().decode(await archive.getFile('nodes/1/3dNodeIndexDocument.json'))
     );

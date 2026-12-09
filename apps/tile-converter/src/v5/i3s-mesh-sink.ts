@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) vis.gl contributors
 
+import {Matrix4} from '@math.gl/core/matrix';
 import {Ellipsoid} from '@math.gl/geospatial/ellipsoid';
 import {GZipDecompressor, GZipCompressor} from '@loaders.gl/compression/gzip';
 import {
@@ -42,11 +43,11 @@ export interface I3SMeshSink extends TileConversionSink<I3SMeshConversionResourc
   getFiles(): readonly BrowserTileConversionFile[];
 }
 
-/** Geographic center and conservative axis-aligned ECEF half extents. */
+/** Geographic center and conservative oriented ECEF extents. */
 interface MeshBounds {
   /** Longitude, latitude and ellipsoidal height. */ readonly center: number[];
-  /** Half extents in meters along ECEF axes. */ readonly halfSize: number[];
-  /** Identity orientation from the qualified mesh writer. */ readonly quaternion: number[];
+  /** Half extents in meters along the oriented axes. */ readonly halfSize: number[];
+  /** Unit quaternion rotating box axes into ECEF. */ readonly quaternion: number[];
 }
 /** Generated paged mesh node, retaining geometry/material/attribute references. */
 interface MeshNode {
@@ -236,13 +237,17 @@ export function createI3SMeshSink(options: I3SMeshSinkOptions): I3SMeshSink {
         'nodes/1/3dNodeIndexDocument.json.gz'
       );
       if (
-        node.obb.quaternion.join(',') !== '0,0,0,1' ||
+        node.obb.center.length !== 3 ||
+        node.obb.halfSize.length !== 3 ||
+        node.obb.quaternion.length !== 4 ||
+        !node.obb.quaternion.every(Number.isFinite) ||
+        Math.abs(Math.hypot(...node.obb.quaternion) - 1) > 1e-6 ||
         [...node.obb.center, ...node.obb.halfSize].some(value => !Number.isFinite(value)) ||
         node.obb.halfSize.some(value => value < 0)
       )
         throw new TileConversionError(
           'I3S_COLLECTION_BOUNDS_INVALID',
-          'Expected finite axis-aligned bounds from the I3S mesh writer'
+          'Expected finite oriented bounds from the I3S mesh writer'
         );
       if (!layer) {
         layer = structuredClone(authored);
@@ -354,9 +359,10 @@ export function createI3SMeshSink(options: I3SMeshSinkOptions): I3SMeshSink {
       const maximum = [-Infinity, -Infinity, -Infinity];
       for (const {node} of leaves) {
         const center = Ellipsoid.WGS84.cartographicToCartesian(node.obb.center);
+        const extents = projectBoundsExtents(node.obb, new Matrix4());
         for (let axis = 0; axis < 3; axis++) {
-          minimum[axis] = Math.min(minimum[axis], center[axis] - node.obb.halfSize[axis]);
-          maximum[axis] = Math.max(maximum[axis], center[axis] + node.obb.halfSize[axis]);
+          minimum[axis] = Math.min(minimum[axis], center[axis] - extents[axis]);
+          maximum[axis] = Math.max(maximum[axis], center[axis] + extents[axis]);
         }
       }
       const center = minimum.map((value, axis) => value / 2 + maximum[axis] / 2);
@@ -494,9 +500,27 @@ function linkMeshHierarchy(
     parent.lodThreshold = hierarchy.lodThreshold;
     const parentCenter = Ellipsoid.WGS84.cartographicToCartesian(parent.obb.center);
     const childCenter = Ellipsoid.WGS84.cartographicToCartesian(node.obb.center);
+    const ecefToParent = new Matrix4().fromQuaternion(parent.obb.quaternion).transpose();
+    const childOffset = ecefToParent.transformAsVector(
+      childCenter.map((value, axis) => value - parentCenter[axis])
+    );
+    const childExtents = projectBoundsExtents(node.obb, ecefToParent);
     for (let axis = 0; axis < 3; axis++) {
-      const halfSize = Math.abs(parentCenter[axis] - childCenter[axis]) + node.obb.halfSize[axis];
+      const halfSize = Math.abs(childOffset[axis]) + childExtents[axis] + 1e-7;
       parent.obb.halfSize[axis] = Math.max(parent.obb.halfSize[axis], halfSize);
     }
   }
+}
+
+/** Returns the enclosing half extents after projecting all box axes into the target frame. */
+function projectBoundsExtents(bounds: MeshBounds, ecefToTarget: Matrix4): number[] {
+  const axes = new Matrix4(ecefToTarget).multiplyRight(
+    new Matrix4().fromQuaternion(bounds.quaternion)
+  );
+  return [0, 1, 2].map(
+    axis =>
+      Math.abs(axes[axis]) * bounds.halfSize[0] +
+      Math.abs(axes[axis + 4]) * bounds.halfSize[1] +
+      Math.abs(axes[axis + 8]) * bounds.halfSize[2]
+  );
 }

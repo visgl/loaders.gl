@@ -26,7 +26,8 @@ Geometry, attributes and JSON resources are individually GZIP compressed with a 
 
 Output positions use WGS84 longitude/latitude and ellipsoidal height relative to the leaf
 center. The writer measures reconstruction error in ECEF meters and rejects positions above
-`maxPositionError`. Bounds include the reconstructed vertices and numerical center error.
+`maxPositionError`. Bounds enclose the reconstructed vertices. The writer chooses the smaller box volume between
+ECEF axes and a local east-north-up orientation.
 Antimeridian wrapping, undefined geographic coordinates, vertex colors,
 and unknown layouts/attributes are outside this initial profile.
 
