@@ -13,7 +13,7 @@ import {
   convertFeatureAttributesToArrowBatches
 } from '@loaders.gl/tile-converter/v5/adapters';
 import {GLTFLoader} from '@loaders.gl/scene/gltf';
-import {GLTFScenegraph} from '@loaders.gl/scene/api';
+import {GLTFScenegraph, getGLTFAccessorValue} from '@loaders.gl/scene/api';
 import {GLTFWriter} from '@loaders.gl/scene/gltf/bundled';
 import {BlobFile} from '@loaders.gl/core/loader-utils';
 import {parse3DTilesArchive} from '@loaders.gl/tiles-3d/api';
@@ -1301,6 +1301,54 @@ test('SLPK replacement hierarchy retains parent geometry, child links and explic
       new TextDecoder().decode(await archive.getFile('nodes/2/3dNodeIndexDocument.json'))
     );
     expect(child).toMatchObject({level: 2, parentNode: {id: '1', href: '../1'}});
+  } finally {
+    await archive.close();
+  }
+});
+
+test('CLI converts the meshopt fixture with nonzero geometry and both feature IDs', async () => {
+  const fixture = join('test', 'data', 'i3s-meshopt-positions');
+  const destination = join(directory, 'quantized.3tz');
+  const errors: string[] = [];
+  expect(
+    await runTileConverterCLI(
+      [
+        'convert',
+        join(fixture, 'tileset.json'),
+        '--all-contents',
+        '--feature-schema',
+        join(fixture, 'schema.i3s.json'),
+        '--output-format',
+        '3tz',
+        '--output',
+        destination
+      ],
+      {stdout: () => {}, stderr: line => errors.push(line)}
+    ),
+    errors.join('\n')
+  ).toBe(0);
+  const archive = await parse3DTilesArchive(
+    new BlobFile(new Blob([new Uint8Array(await readFile(destination))]))
+  );
+  try {
+    const tileset = JSON.parse(new TextDecoder().decode(await archive.getFile('tileset.json')));
+    const box = tileset.root.boundingVolume.box;
+    // ECEF half extents of the uncompressed fixture, within its original quantization error.
+    for (const [index, extent] of [
+      [3, 30.55],
+      [7, 23.25],
+      [11, 17.16]
+    ]) {
+      expect(Math.abs(box[index] - extent)).toBeLessThan(0.01);
+    }
+    const gltf = await parse(await archive.getFile('meshes/0.glb'), GLTFLoader, {
+      core: {worker: false, useLocalLibraries: true}
+    });
+    const mesh = gltf.json.meshes![0].primitives[0];
+    expect(
+      Array.from(new Set(mesh.extensions!.EXT_mesh_features.featureIds[0].data)).sort()
+    ).toEqual([0, 1]);
+    expect(getGLTFAccessorValue(gltf, mesh.indices!).length).toBe(72);
   } finally {
     await archive.close();
   }
