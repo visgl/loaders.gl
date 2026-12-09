@@ -7,6 +7,7 @@ import type {
   GLTFWithBuffers,
   GLTFMeshPrimitive,
   GLTF_EXT_mesh_features,
+  GLTF_EXT_structural_metadata_ClassProperty,
   GLTF_EXT_structural_metadata_GLTF
 } from '@loaders.gl/scene/gltf';
 import {getGLTFAccessor, getGLTFAccessorValue} from '@loaders.gl/scene/api';
@@ -31,7 +32,7 @@ export interface MeshSourceFeatureOptions extends FeatureArrowBatchOptions {
   readonly metadataClass: string;
   /** Optional source property providing stable identifiers; otherwise row indices are stable within the content. */
   readonly sourceFeatureIdProperty?: string;
-  /** Legacy batch-table columns explicitly excluded from the mapping. */
+  /** Source properties explicitly excluded from the mapping. */
   readonly omitSourceProperties?: readonly string[];
   /** Accept decimal strings in legacy batch-table numeric properties. */
   readonly coerceNumericStrings?: boolean;
@@ -91,18 +92,18 @@ export function extractMeshFeatures(
   const omitted = new Set(options.omitSourceProperties);
   if (
     omitted.size &&
-    (declarations ||
-      mapping.schema.fields.some(
-        field => field.name !== (options.featureIdField ?? 'feature_id') && omitted.has(field.name)
-      ) ||
+    (mapping.schema.fields.some(
+      field => field.name !== (options.featureIdField ?? 'feature_id') && omitted.has(field.name)
+    ) ||
       (options.sourceFeatureIdProperty !== undefined &&
         omitted.has(options.sourceFeatureIdProperty)))
   )
     throw new TileConversionError(
       'MESH_FEATURE_MAPPING_UNSUPPORTED',
-      'Only unmapped legacy properties may be explicitly omitted'
+      'Only unmapped non-identifier properties may be explicitly omitted'
     );
   const propertyMappings = new Map<string, MeshSourcePropertyMapping>();
+  const textProperties = new Map<string, (row: number) => string | null>();
   let count: number;
   let attributeReference = legacy;
   let properties: Record<string, ArrayLike<unknown>>;
@@ -164,24 +165,64 @@ export function extractMeshFeatures(
         'MESH_FEATURE_PROPERTY_UNMAPPED',
         'Property table columns must be declared in the metadata class'
       );
-    for (const [name, property] of Object.entries(classProperties) as [
-      string,
-      {
-        type: string;
-        required?: boolean;
-        componentType?: string;
-        array?: boolean;
-        noData?: unknown;
-        default?: unknown;
-        normalized?: boolean;
-        offset?: unknown;
-        scale?: unknown;
-      }
-    ][]) {
+    for (const name of omitted) {
+      if (!Object.hasOwn(classProperties, name))
+        throw new TileConversionError(
+          'MESH_FEATURE_PROPERTY_UNMAPPED',
+          `Cannot omit unknown property ${name}`
+        );
+    }
+    for (const [name, property] of Object.entries(classProperties)) {
+      if (omitted.has(name)) continue;
       const column = table.properties?.[name];
+      if (property.array || !['SCALAR', 'STRING'].includes(property.type)) {
+        if (
+          mapping.schema.fields.find(field => field.name === name)?.type !== 'utf8' ||
+          name === options.sourceFeatureIdProperty
+        ) {
+          throw new TileConversionError(
+            'MESH_FEATURE_PROPERTY_UNSUPPORTED',
+            `Property ${name} requires an explicit utf8 mapping or omission`
+          );
+        }
+        if (
+          (property.noData !== undefined ||
+            ['INT64', 'UINT64'].includes(property.componentType || '')) &&
+          (property.normalized ||
+            property.offset !== undefined ||
+            property.scale !== undefined ||
+            column?.offset !== undefined ||
+            column?.scale !== undefined)
+        ) {
+          throw new TileConversionError(
+            'MESH_FEATURE_PROPERTY_UNSUPPORTED',
+            `Property ${name} has unsupported sentinel or 64-bit transforms`
+          );
+        }
+        if (column && column.data === undefined)
+          throw new TileConversionError(
+            'MESH_FEATURE_PROPERTY_UNAVAILABLE',
+            `Property ${name} has not been decoded`
+          );
+        const enumValues = property.enumType && metadata.schema?.enums?.[property.enumType]?.values;
+        if (property.type === 'ENUM' && !enumValues)
+          throw new TileConversionError(
+            'MESH_FEATURE_PROPERTY_UNSUPPORTED',
+            `Property ${name} requires a declared enum`
+          );
+        textProperties.set(
+          name,
+          createStructuralTextReader(
+            name,
+            property,
+            column?.data,
+            count,
+            enumValues ? new Set(enumValues.map(value => value.name)) : undefined
+          )
+        );
+        continue;
+      }
       if (
-        !['SCALAR', 'STRING'].includes(property.type) ||
-        property.array ||
         (property.noData !== undefined &&
           (property.normalized ||
             property.offset !== undefined ||
@@ -369,6 +410,8 @@ export function extractMeshFeatures(
   }
   /** Reads one referenced source value without expanding defaults or noData columns. */
   const readProperty = (name: string, row: number): unknown => {
+    const readText = textProperties.get(name);
+    if (readText) return readText(row);
     const values = properties[name];
     const propertyMapping = propertyMappings.get(name);
     if (!values) return propertyMapping?.defaultValue;
@@ -378,7 +421,7 @@ export function extractMeshFeatures(
       : value;
   };
   const propertyNames = [
-    ...new Set([...Object.keys(properties), ...propertyMappings.keys()])
+    ...new Set([...Object.keys(properties), ...propertyMappings.keys(), ...textProperties.keys()])
   ].filter(name => name !== sourceIdentifier && !omitted.has(name));
   /** Look up declared types only for the legacy batch-table coercion path. */
   const numericTypes =
@@ -410,6 +453,114 @@ export function extractMeshFeatures(
     i3sNumericNullValues: options.i3sNumericNullValues,
     integer64Encoding: options.integer64Encoding
   };
+}
+
+/** Reads row-sized composites from flat vectors/matrices or decoded array columns. */
+function createStructuralTextReader(
+  name: string,
+  property: GLTF_EXT_structural_metadata_ClassProperty,
+  data: unknown,
+  count: number,
+  enumNames?: ReadonlySet<string>
+): (row: number) => string | null {
+  const components = /^(?:VEC|MAT)[234]$/.test(property.type)
+    ? Number(property.type.at(-1)) ** (property.type.startsWith('MAT') ? 2 : 1)
+    : 1;
+  const rowSize = property.array ? 1 : components;
+  if (
+    data === undefined
+      ? property.required
+      : !isStructuralSequence(data) || data.length !== count * rowSize
+  ) {
+    throw new TileConversionError(
+      'MESH_FEATURE_PROPERTY_UNAVAILABLE',
+      `Property ${name} must match the feature row count`
+    );
+  }
+  /** Converts a decoded scalar or full row using the declared glTF component type. */
+  const encode = (value: unknown): string => {
+    if (!property.array && components === 1) {
+      if (property.type === 'BOOLEAN' && typeof value === 'boolean') return String(value);
+      if (property.type === 'ENUM' && typeof value === 'string' && enumNames?.has(value))
+        return value;
+    } else if (isStructuralSequence(value)) {
+      const entries = Array.from(value).flatMap(entry => {
+        if (
+          property.array &&
+          components > 1 &&
+          isStructuralSequence(entry) &&
+          entry.length === components
+        )
+          return Array.from(entry, component =>
+            encodeStructuralComponent(component, property, name, enumNames)
+          );
+        return [encodeStructuralComponent(entry, property, name, enumNames)];
+      });
+      if (property.array) {
+        if (
+          entries.length % components ||
+          (property.count !== undefined && entries.length !== property.count * components)
+        )
+          throw new TileConversionError(
+            'MESH_FEATURE_PROPERTY_UNAVAILABLE',
+            `Property ${name} has an invalid array length`
+          );
+        if (components > 1) {
+          return JSON.stringify(
+            Array.from({length: entries.length / components}, (_, index) =>
+              entries.slice(index * components, (index + 1) * components)
+            )
+          );
+        }
+        return JSON.stringify(entries);
+      }
+      if (entries.length === components) return JSON.stringify(entries);
+    }
+    throw new TileConversionError(
+      'MESH_FEATURE_PROPERTY_UNAVAILABLE',
+      `Property ${name} has an invalid decoded value`
+    );
+  };
+  const defaultValue = property.default === undefined ? null : encode(property.default);
+  const noData = property.noData === undefined ? undefined : encode(property.noData);
+  return row => {
+    if (!isStructuralSequence(data)) return defaultValue;
+    const start = row * rowSize;
+    const value = encode(
+      rowSize === 1 ? data[start] : Array.from({length: rowSize}, (_, index) => data[start + index])
+    );
+    return value === noData ? defaultValue : value;
+  };
+}
+
+/** Identifies a JavaScript array or typed array with indexed elements. */
+function isStructuralSequence(value: unknown): value is ArrayLike<unknown> {
+  return Array.isArray(value) || (ArrayBuffer.isView(value) && 'length' in value);
+}
+
+/** Validates JSON array components and represents exact 64-bit integers as decimal strings. */
+function encodeStructuralComponent(
+  value: unknown,
+  property: GLTF_EXT_structural_metadata_ClassProperty,
+  name: string,
+  enumNames?: ReadonlySet<string>
+): string | number | boolean {
+  if (property.type === 'BOOLEAN' && typeof value === 'boolean') return value;
+  if (property.type === 'STRING' && typeof value === 'string') return value;
+  if (property.type === 'ENUM' && typeof value === 'string' && enumNames?.has(value)) return value;
+  if (['INT64', 'UINT64'].includes(property.componentType || '')) {
+    if (typeof value === 'bigint' || (typeof value === 'number' && Number.isSafeInteger(value)))
+      return String(value);
+  } else if (
+    typeof value === 'number' &&
+    Number.isFinite(value) &&
+    (property.type === 'SCALAR' || /^(?:VEC|MAT)[234]$/.test(property.type))
+  )
+    return value;
+  throw new TileConversionError(
+    'MESH_FEATURE_PROPERTY_UNAVAILABLE',
+    `Property ${name} has an invalid composite component`
+  );
 }
 
 /** Converts decimal strings while letting the Arrow validator report invalid values by field. */

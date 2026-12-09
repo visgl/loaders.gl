@@ -81,7 +81,7 @@ export async function readFeatureSchema(
       options.omitSourceProperties.length > 255 ||
       new Set(options.omitSourceProperties).size !== options.omitSourceProperties.length
     )
-      rejectSchema('omitSourceProperties must list up to 255 unique legacy property names');
+      rejectSchema('omitSourceProperties must list up to 255 unique source property names');
     if (options.omitSourceProperties.some(name => typeof name !== 'string'))
       rejectSchema('omitSourceProperties must contain strings');
   }
