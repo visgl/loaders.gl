@@ -1,6 +1,6 @@
 {
   "name": "@loaders.gl/scene",
-  "version": "5.0.5",
+  "version": "5.0.6",
   "description": "glTF, GLB, OBJ, MTL, OpenUSD, and Draco geometry loaders and writers",
   "license": "MIT",
   "type": "module",
@@ -268,8 +268,8 @@
     "apache-arrow": ">= 17.0.0"
   },
   "dependencies": {
-    "@loaders.gl/documents": "5.0.5",
-    "@loaders.gl/images": "5.0.5",
+    "@loaders.gl/documents": "5.0.6",
+    "@loaders.gl/images": "5.0.6",
     "@math.gl/core": "^5.0.6",
     "@math.gl/geometry": "^5.0.6",
     "zod": "^4.1.12"
