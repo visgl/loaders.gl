@@ -262,6 +262,7 @@ function convertMixedTypeValuesToStrings(features: Feature[]): Feature[] {
     }
     const properties = {...feature.properties};
     for (const propertyName of mixedPropertyNames) {
+      if (!Object.hasOwn(properties, propertyName)) continue;
       const propertyValue = properties[propertyName];
       if (propertyValue !== undefined && propertyValue !== null) {
         properties[propertyName] =
