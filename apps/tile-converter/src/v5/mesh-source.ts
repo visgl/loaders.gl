@@ -311,11 +311,15 @@ async function extractPrimitive(
         'MESH_SOURCE_ATTRIBUTE_UNSUPPORTED',
         `Unsupported mesh attribute ${name}`
       );
+    const value = getGLTFAccessorValue(gltf, reference) as MeshAttribute['value'];
     attributes[name] = {
-      value: getGLTFAccessorValue(gltf, reference) as MeshAttribute['value'],
+      value,
       size: accessor.type === 'SCALAR' ? 1 : Number(accessor.type.slice(3)),
       ...(accessor.normalized ? {normalized: true} : {})
     };
+  }
+  if (attributes.POSITION && gltf.json.extensionsRequired?.includes('KHR_mesh_quantization')) {
+    attributes.POSITION = decodeQuantizedPositions(attributes.POSITION);
   }
   const mesh = validateMeshGeometry(
     {
@@ -365,6 +369,29 @@ async function extractPrimitive(
       contentUri,
       signal,
       gltf
+    )
+  };
+}
+
+/** Decodes integer position components before the existing glTF node transform places them. */
+function decodeQuantizedPositions(attribute: MeshAttribute): MeshAttribute {
+  const values = attribute.value;
+  const maximum =
+    values instanceof Int8Array
+      ? 127
+      : values instanceof Uint8Array
+        ? 255
+        : values instanceof Int16Array
+          ? 32767
+          : values instanceof Uint16Array
+            ? 65535
+            : undefined;
+  if (maximum === undefined) return attribute;
+  const divisor = attribute.normalized ? maximum : 1;
+  return {
+    size: attribute.size,
+    value: Float64Array.from(values, component =>
+      attribute.normalized ? Math.max(component / divisor, -1) : component
     )
   };
 }

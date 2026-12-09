@@ -372,12 +372,7 @@ function createSelectedRuntime(
     gltf: {
       loadImages: false,
       decompressMeshes: true,
-      excludeExtensions: {
-        KHR_texture_transform: false,
-        // Only Draco input compression is qualified by this conversion profile.
-        EXT_meshopt_compression: false,
-        KHR_meshopt_compression: false
-      }
+      excludeExtensions: ['KHR_texture_transform']
     },
     '3d-tiles': {loadGLTF: true}
   };
