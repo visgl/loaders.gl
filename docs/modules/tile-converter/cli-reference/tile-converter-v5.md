@@ -267,6 +267,10 @@ object as a schema file, review inferred types and field aliases, and pass it to
 nullable numeric fields that need an explicit I3S null replacement policy. The draft’s
 `omitSourceProperties` list explicitly excludes unsupported legacy source columns.
 
+For inline GLBs, the draft uses the declared field types of one shared property-table class.
+Draft legacy and inline metadata separately. Review the returned mapping before using it,
+including the identifier field and any explicit I3S 64-bit or nullable field policies.
+
 Use `--feature-schema ./features.json` with either `convert` or `validate`. The local file
 contains the existing source mapping directly (no `features` or `i3sFeatures` wrapper):
 
@@ -284,7 +288,10 @@ contains the existing source mapping directly (no `features` or `i3sFeatures` wr
 }
 ```
 
-`metadataClass` and `schema.fields` are required. For 3D Tiles, select the exact inline
+`metadataClass` is required. For an inline glTF structural-metadata table, omit `schema` to
+derive fields from the selected class. You can still set `sourceFeatureIdProperty`,
+`featureIdField`, `batchSize`, and `integer64Encoding`. Legacy B3DM and I3S inputs require
+an explicit `schema.fields` array. For 3D Tiles, select the exact inline
 structural-metadata class, or label a legacy batch table. `sourceFeatureIdProperty` selects
 stable source identifiers; omit it to use integer table-row IDs. `featureIdField` defaults
 to `feature_id`. Include every remaining source property in the schema; unmapped properties
