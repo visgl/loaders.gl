@@ -74,6 +74,7 @@ tile tree and the dataset fits that profile.
 | `--resource ID` | | Select a content placement for convert or validate. Repeat to select more than one. |
 | `--all-contents` | Off | Select every inspected 3D Tiles or 3TZ content placement. Use in place of `--resource`. |
 | `--draft-feature-schema` | Off | Draft a feature mapping from B3DM batch tables during 3D Tiles or 3TZ inspection. |
+| `--source-crs EPSG:4978` | | Declare native ECEF for 3D Tiles/3TZ without a source CRS when converting or validating. |
 | `--feature-schema PATH` | | Local UTF-8 JSON feature mapping, at most 64 KiB, for convert or validate. |
 
 ### Output and conversion
@@ -250,6 +251,11 @@ Legacy node documents also carry the equivalent screen-diameter threshold.
 Source geometric errors are preserved for 3D Tiles/3TZ output. SLPK uses the explicit
 screen threshold and the source’s existing meshes.
 
+For a 3D Tiles or 3TZ input with root box or sphere bounds and no CRS declaration, use
+`--source-crs EPSG:4978` if the effective positions already use ECEF meters with ellipsoidal
+heights. The option supplies the frame for an absent declaration. Existing CRS and vertical
+metadata retain their validation, and tile transforms still place the mesh.
+
 ### Feature-schema controls
 
 Use `tile-converter inspect ./tileset.json --draft-feature-schema` to scan bounded legacy
@@ -302,6 +308,10 @@ numeric coercion is inferred. This mapping does not add support for multiple pro
 classes or texture/implicit feature IDs. The JSON configuration has its own 64 KiB read
 limit and does not count as dataset bytes. See the [feature profiles](../api-reference/v5-conversion.md#declared-gltf-feature-schemas)
 for the source/destination semantic checks.
+
+SLPK output includes layer statistics for each encoded attribute. Numeric fields include
+counts, range and mean. Category counts are exact while the distinct values fit the
+statistics retention limits. Nulls are excluded and shared object IDs are counted once.
 
 SLPK collections share byte-identical encoded texture sets with compatible texture
 profiles across mesh nodes. Geometry, UVs and material definitions remain per mesh.
