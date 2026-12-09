@@ -2,6 +2,14 @@
 
 ## v5.0
 
+### v5.0.6
+
+- Add a conservative culling box to TileMatrix traversal and preserve explicit leaves beyond understated implicit depth (#4738, #4740).
+- Add TopoJSON loading (#4750).
+- Preserve I3S vertex colors and scalar attributes, and tighten oriented mesh bounds (#4754, #4757, #4762).
+- Extend tile conversion with declared ECEF source CRS, I3S attribute statistics, higher explicit hierarchy limits, glTF feature schemas and properties, and quantized meshopt position decoding (#4756, #4758, #4760, #4761, #4763, #4764).
+- Restore the Dreamfold example, update example basemaps, and streamline CI artifacts, coverage, worker builds, and LAS fixtures (#4734, #4741–#4744, #4746–#4749, #4751).
+
 ### v5.0.5
 
 - Restore GLB writer round trips from Arrow chunk tables and overlap glTF buffer and image loading (#4707, #4719, #4720).
