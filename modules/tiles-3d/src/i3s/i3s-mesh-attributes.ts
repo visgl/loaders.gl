@@ -95,16 +95,17 @@ export function encodeI3SMeshAttributes(
   for (const [name, replacement] of Object.entries(features.i3sNumericNullValues ?? {})) {
     /** Validate every configured replacement, including columns without nulls in this node. */
     const field = schema.fields.find(column => column.name === name);
+    const numericType = field && getI3SNumericType(field.type);
     if (
       field?.nullable !== true ||
-      (field.type !== 'int32' && field.type !== 'float64') ||
+      !numericType ||
       typeof replacement !== 'number' ||
       !Number.isFinite(replacement) ||
-      (field.type === 'int32' &&
+      (numericType === 'int32' &&
         (!Number.isInteger(replacement) || replacement < -2147483648 || replacement > 2147483647))
     ) {
       throw new Error(
-        `Invalid I3S null replacement for "${name}": expected a nullable int32 or float64 column and an in-range value`
+        `Invalid I3S null replacement for "${name}": expected a nullable numeric column and a value in the I3S storage range`
       );
     }
   }
@@ -136,29 +137,32 @@ export function encodeI3SMeshAttributes(
     });
     if (field.nullable !== true && values.some(value => value === null))
       throw new Error('I3S non-nullable fields must not contain null values');
-    if (!['utf8', 'int32', 'float64', 'int64', 'uint64'].includes(String(field.type)))
-      throw new Error('Unsupported I3S scalar property type');
     const isInteger64 = field.type === 'int64' || field.type === 'uint64';
     const isString = field.type === 'utf8' || isInteger64;
+    const numericType = getI3SNumericType(field.type);
+    if (!isString && !numericType)
+      throw new Error(
+        `Unsupported I3S scalar property type for "${field.name}": ${String(field.type)}`
+      );
     if (isInteger64 && features.integer64Encoding !== 'decimal-string') {
       throw new Error('I3S int64/uint64 fields require explicit decimal-string encoding');
     }
     if (isInteger64 && values.some(value => value !== null && typeof value !== 'bigint'))
       throw new Error('I3S 64-bit attributes require exact bigint values');
-    const buffer = isString
-      ? encodeStringValues(
+    const buffer = numericType
+      ? encodeNumericValues(values, numericType, maxResourceBytes)
+      : encodeStringValues(
           values.map(value => (isInteger64 && value !== null ? String(value) : value)),
           maxResourceBytes
-        )
-      : encodeNumericValues(values, field.type, maxResourceBytes);
-    const valueType = isString ? 'String' : field.type === 'int32' ? 'Int32' : 'Float64';
+        );
+    const valueType = isString ? 'String' : numericType === 'int32' ? 'Int32' : 'Float64';
     if (isInteger64) decimalStringFields.push(field.name);
     fields.push({
       name: outputName,
       alias: field.name,
       type: isString
         ? 'esriFieldTypeString'
-        : field.type === 'int32'
+        : numericType === 'int32'
           ? 'esriFieldTypeInteger'
           : 'esriFieldTypeDouble'
     });
@@ -166,6 +170,24 @@ export function encodeI3SMeshAttributes(
     buffers.push(buffer);
   }
   return {count, fields, storage, buffers, decimalStringFields};
+}
+
+/** Selects a lossless I3S numeric storage width for a declared Arrow field. */
+function getI3SNumericType(type: Field['type']): 'int32' | 'float64' | undefined {
+  switch (type) {
+    case 'int8':
+    case 'uint8':
+    case 'int16':
+    case 'uint16':
+    case 'int32':
+      return 'int32';
+    case 'uint32':
+    case 'float32':
+    case 'float64':
+      return 'float64';
+    default:
+      return undefined;
+  }
 }
 
 /** Encodes UTF-8 with zero byte counts for null and one terminator byte for an empty string. */

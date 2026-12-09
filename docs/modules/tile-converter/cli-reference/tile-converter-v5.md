@@ -297,9 +297,9 @@ the shared transport and decoded-data budgets still apply. For example, select `
 as both `objectIdProperty` and `sourceFeatureIdProperty` and map it to `feature_id`.
 Dates, domains and custom mappers remain outside this scalar/string profile.
 
-Target support is narrower than the accepted source schema: I3S attributes support `int32`,
-`float64`, `utf8`, and explicitly authorized 64-bit decimal strings. Other numeric widths
-are not automatically widened.
+I3S stores `int8`, `uint8`, `int16`, `uint16`, and `int32` as Int32. It stores
+`uint32`, `float32`, and `float64` as Float64. These mappings preserve all input values.
+I3S also supports `utf8` and explicitly authorized 64-bit decimal strings.
 
 GLB output preserves exact 64-bit integers. SLPK output requires explicit
 `"integer64Encoding": "decimal-string"` to authorize their string representation; no
