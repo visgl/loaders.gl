@@ -206,6 +206,8 @@ I3S stores `int8`, `uint8`, `int16`, `uint16`, and `int32` as Int32. It stores `
 
 GLB output preserves exact 64-bit integers. SLPK output requires explicit `"integer64Encoding": "decimal-string"` to authorize their string representation; no numeric coercion is inferred. This mapping does not add support for multiple property classes or texture/implicit feature IDs. The JSON configuration has its own 64 KiB read limit and does not count as dataset bytes. See the [feature profiles](https://loaders.gl/next/docs/modules/tile-converter/api-reference/v5-conversion.md#declared-gltf-feature-schemas) for the source/destination semantic checks.
 
+SLPK output includes layer statistics for each encoded attribute. Numeric fields include counts, range and mean. Category counts are exact while the distinct values fit the statistics retention limits. Nulls are excluded and shared object IDs are counted once.
+
 SLPK collections share byte-identical encoded texture sets with compatible texture profiles across mesh nodes. Geometry, UVs and material definitions remain per mesh. Both node pages and legacy node indices reference the shared texture owner.
 
 For legacy B3DM inputs, SLPK uses one OBJECTID per original batch-table row within each selected content placement, including across material nodes. Use `--omit-feature-id` to hide the feature identifier attribute while keeping OBJECTID available for picking and queries.
