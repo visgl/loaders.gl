@@ -484,7 +484,7 @@ function createStructuralTextReader(
     );
   }
   /** Converts a decoded scalar or full row using the declared glTF component type. */
-  const encode = (value: unknown): string => {
+  const encode = (value: unknown, roundFloat32 = false): string => {
     if (!property.array && components === 1) {
       if (property.type === 'BOOLEAN' && typeof value === 'boolean') return String(value);
       if (property.type === 'ENUM' && typeof value === 'string' && enumNames?.has(value))
@@ -498,9 +498,9 @@ function createStructuralTextReader(
           entry.length === components
         )
           return Array.from(entry, component =>
-            encodeStructuralComponent(component, property, name, enumNames)
+            encodeStructuralComponent(component, property, name, enumNames, roundFloat32)
           );
-        return [encodeStructuralComponent(entry, property, name, enumNames)];
+        return [encodeStructuralComponent(entry, property, name, enumNames, roundFloat32)];
       });
       if (property.array) {
         if (
@@ -528,7 +528,11 @@ function createStructuralTextReader(
     );
   };
   const defaultValue = property.default === undefined ? null : encode(property.default);
-  const noData = property.noData === undefined ? undefined : encode(property.noData);
+  // noData is matched against the stored component values. A schema default is a logical value.
+  const noData =
+    property.noData === undefined
+      ? undefined
+      : encode(property.noData, property.componentType === 'FLOAT32');
   return {
     read(row) {
       if (!isStructuralSequence(data)) return defaultValue;
@@ -553,7 +557,8 @@ function encodeStructuralComponent(
   value: unknown,
   property: GLTF_EXT_structural_metadata_ClassProperty,
   name: string,
-  enumNames?: ReadonlySet<string>
+  enumNames: ReadonlySet<string> | undefined,
+  roundFloat32: boolean
 ): string | number | boolean {
   if (property.type === 'BOOLEAN' && typeof value === 'boolean') return value;
   if (property.type === 'STRING' && typeof value === 'string') return value;
@@ -565,8 +570,10 @@ function encodeStructuralComponent(
     typeof value === 'number' &&
     Number.isFinite(value) &&
     (property.type === 'SCALAR' || /^(?:VEC|MAT)[234]$/.test(property.type))
-  )
-    return value;
+  ) {
+    const component = roundFloat32 ? Math.fround(value) : value;
+    if (Number.isFinite(component)) return component;
+  }
   throw new TileConversionError(
     'MESH_FEATURE_PROPERTY_UNAVAILABLE',
     `Property ${name} has an invalid composite component`
