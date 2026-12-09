@@ -28,9 +28,11 @@ const archive = await SLPKWriter.encode(layer.files, {
 
 Also exported from `@loaders.gl/tiles-3d/i3s`. The input uses `MeshGeometry` with triangle-list mode 4, packed Float32 or Float64 absolute EPSG:4978 positions, optional unit Float32 ECEF normals, and optional packed unsigned indices. Input arrays remain unchanged. Indices are expanded; triangles retain their winding. The output includes an empty root and a mesh leaf, paged and legacy node indices, geometry, scalar attributes, layer metadata, and archive metadata. Geometry, attributes and JSON resources are individually GZIP compressed with a deterministic timestamp. Encoded PNG/JPEG images retain their original bytes.
 
-Output positions use WGS84 longitude/latitude and ellipsoidal height relative to the leaf center. The writer measures reconstruction error in ECEF meters and rejects positions above `maxPositionError`. Bounds include the reconstructed vertices and numerical center error. Antimeridian wrapping, undefined geographic coordinates, vertex colors, and unknown layouts/attributes are outside this initial profile.
+Output positions use WGS84 longitude/latitude and ellipsoidal height relative to the leaf center. The writer measures reconstruction error in ECEF meters and rejects positions above `maxPositionError`. Bounds include the reconstructed vertices and numerical center error. Antimeridian wrapping, undefined geographic coordinates, and unknown layouts/attributes are outside this initial profile.
 
 ## Appearance[​](#appearance "Direct link to Appearance")
+
+Raw and Draco geometry store vertex colors as four UInt8 channels. Supply linear RGB or RGBA through `COLOR_0` as Float32 values in \[0, 1] or normalized Uint8/Uint16 values. RGB channels use sRGB encoding. Alpha is linear and defaults to 255 for RGB input.
 
 `material` supports one metallic/roughness material and optional `baseColorTexture`: `baseColorFactor`, `metallicFactor`, `roughnessFactor`, `alphaMode`, `alphaCutoff`, and `doubleSided`. MASK uses an explicit cutoff of 0.5 when omitted, preserving the glTF default rather than substituting the I3S default. Input RGB factors are linear, as in glTF; the writer applies the sRGB transfer curve required by the I3S material profile. Alpha is unchanged. The I3S reader converts material RGB back to linear values for rendering. Other material semantics fail explicitly.
 
