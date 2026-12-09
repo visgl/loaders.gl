@@ -4,6 +4,8 @@
 
 import {prepareI3SMeshTexture, type I3SMeshTexture} from './i3s-mesh-texture';
 export type {I3SMeshTexture} from './i3s-mesh-texture';
+import {Matrix4, Quaternion} from '@math.gl/core/matrix';
+import {eastNorthUpToFixedFrame} from '@math.gl/geospatial/coordinates';
 import {Ellipsoid} from '@math.gl/geospatial/ellipsoid';
 import {GZipCompressor} from '@loaders.gl/compression/gzip-compressor';
 import type {MeshGeometry} from '@loaders.gl/core/schema';
@@ -403,6 +405,12 @@ function prepareMeshLayer(
   view.setUint32(0, outputVertexCount, true);
   view.setUint32(4, featureCount, true);
   const halfSize = [0, 0, 0];
+  /** Largest vertex offsets along local east, north and up axes in meters. */
+  const localHalfSize = [0, 0, 0];
+  /** ECEF center reconstructed from the geographic coordinates stored in the output. */
+  const reconstructedCenter = Ellipsoid.WGS84.cartographicToCartesian(geographicCenter);
+  /** Local east-north-up frame centered at the reconstructed geographic position. */
+  const localFrame = eastNorthUpToFixedFrame(Ellipsoid.WGS84, reconstructedCenter, new Matrix4());
   const extent = [Infinity, Infinity, -Infinity, -Infinity];
   let maximumPositionError = 0;
   let outputIndex = 0;
@@ -455,7 +463,18 @@ function prepareMeshLayer(
             geographicPosition[axis] - geographicCenter[axis],
             true
           );
-          halfSize[axis] = Math.max(halfSize[axis], Math.abs(reconstructed[axis] - center[axis]));
+          /** Column offset of the local axis in the ECEF rotation. */
+          const offset = axis * 4;
+          /** Signed distance from the reconstructed center along the local axis. */
+          const localDistance =
+            (reconstructed[0] - reconstructedCenter[0]) * localFrame[offset] +
+            (reconstructed[1] - reconstructedCenter[1]) * localFrame[offset + 1] +
+            (reconstructed[2] - reconstructedCenter[2]) * localFrame[offset + 2];
+          localHalfSize[axis] = Math.max(localHalfSize[axis], Math.abs(localDistance));
+          halfSize[axis] = Math.max(
+            halfSize[axis],
+            Math.abs(reconstructed[axis] - reconstructedCenter[axis])
+          );
           if (normals)
             view.setFloat32(
               8 + outputVertexCount * 12 + outputIndex * 12 + axis * 4,
@@ -505,14 +524,36 @@ function prepareMeshLayer(
       true
     );
   }
-  // Include geographic center round-trip error in the conservative ECEF bound.
-  const reconstructedCenter = Ellipsoid.WGS84.cartographicToCartesian(geographicCenter);
+  /** Safety margin for vertex reconstruction and quaternion round-off in meters. */
+  const padding = Math.max(1e-7, Math.hypot(...halfSize) * Number.EPSILON * 16);
+  /** Conservative half extents of the candidate aligned with ECEF axes. */
+  const axisAlignedHalfSize = halfSize.map(value => value + padding);
+  /** Conservative half extents of the candidate aligned with local ENU axes. */
+  const orientedHalfSize = localHalfSize.map(value => value + padding);
+  /** Selects the ENU candidate when its padded volume is smaller. */
+  const useLocalFrame =
+    orientedHalfSize.reduce((volume, value) => volume * value, 1) <
+    axisAlignedHalfSize.reduce((volume, value) => volume * value, 1);
   const obb = {
     center: geographicCenter,
-    halfSize: halfSize.map(
-      (value, axis) => value + Math.abs(reconstructedCenter[axis] - center[axis]) + 1e-7
-    ),
-    quaternion: [0, 0, 0, 1]
+    halfSize: useLocalFrame ? orientedHalfSize : axisAlignedHalfSize,
+    quaternion: useLocalFrame
+      ? Array.from(
+          new Quaternion()
+            .fromMatrix3([
+              localFrame[0],
+              localFrame[1],
+              localFrame[2],
+              localFrame[4],
+              localFrame[5],
+              localFrame[6],
+              localFrame[8],
+              localFrame[9],
+              localFrame[10]
+            ])
+            .normalize()
+        )
+      : [0, 0, 0, 1]
   };
   const mbs = [...geographicCenter, Math.hypot(...obb.halfSize)];
   const geometryBuffer = {
