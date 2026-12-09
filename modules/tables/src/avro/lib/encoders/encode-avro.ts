@@ -239,10 +239,12 @@ function createDataReader(
   if (
     schema.type === 'array' &&
     schema.items &&
-    (arrow.DataType.isList(data.type) || arrow.DataType.isFixedSizeList(data.type))
+    (arrow.DataType.isList(data.type) ||
+      arrow.DataType.isLargeList(data.type) ||
+      arrow.DataType.isFixedSizeList(data.type))
   ) {
     return createListReader(
-      data as arrow.Data<arrow.List | arrow.FixedSizeList>,
+      data as arrow.Data<arrow.List | arrow.LargeList | arrow.FixedSizeList>,
       schema.items,
       namedTypes,
       path
@@ -342,7 +344,11 @@ function getUnionBranchRank(
         : TIMESTAMP_UNITS.length + arrowType.unit - branchUnit;
     return kindRank * 2 * TIMESTAMP_UNITS.length + unitRank;
   }
-  if (arrow.DataType.isList(arrowType) || arrow.DataType.isFixedSizeList(arrowType)) {
+  if (
+    arrow.DataType.isList(arrowType) ||
+    arrow.DataType.isLargeList(arrowType) ||
+    arrow.DataType.isFixedSizeList(arrowType)
+  ) {
     return branchSchema.type === 'array' ? 0 : Infinity;
   }
   if (arrow.DataType.isMap(arrowType)) return branchSchema.type === 'map' ? 0 : Infinity;
@@ -379,11 +385,12 @@ function createTimestampReader(
 }
 
 /**
- * Reads the rows of one Arrow list Data as arrays. List rows follow the value offsets; fixed-size
- * list rows are `listSize` items of the child, which Arrow slices together with its parent.
+ * Reads the rows of one Arrow list Data as arrays. List and large list rows follow the value
+ * offsets; fixed-size list rows are `listSize` items of the child, which Arrow slices together
+ * with its parent.
  */
 function createListReader(
-  data: arrow.Data<arrow.List | arrow.FixedSizeList>,
+  data: arrow.Data<arrow.List | arrow.LargeList | arrow.FixedSizeList>,
   itemSchema: AvroSchema,
   namedTypes: Map<string, AvroSchema>,
   path: string
@@ -396,8 +403,9 @@ function createListReader(
   return rowIndex => {
     if (!data.getValid(rowIndex)) return null;
     const values: unknown[] = [];
-    const start = listSize ? rowIndex * listSize : valueOffsets[rowIndex];
-    const end = listSize ? start + listSize : valueOffsets[rowIndex + 1];
+    // Large list offsets are 64-bit; an Arrow child cannot exceed the safe integer range.
+    const start = listSize ? rowIndex * listSize : Number(valueOffsets[rowIndex]);
+    const end = listSize ? start + listSize : Number(valueOffsets[rowIndex + 1]);
     for (let itemIndex = start; itemIndex < end; itemIndex++) {
       values.push(itemReader(itemIndex));
     }

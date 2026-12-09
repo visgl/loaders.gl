@@ -286,8 +286,70 @@ test('AvroWriter writes fixed-size timestamp lists as Avro arrays', async () => 
   expect(getListCounts(table.getChild('pairs')!)).toEqual([[-1n, null], null]);
 });
 
-test('AvroWriter writes list values read with Vector.get() in multi-branch unions', async () => {
-  // A union with several non-null branches is written from Vector.get(), which returns vectors.
+test('AvroWriter writes large timestamp lists from their 64-bit offsets', async () => {
+  const instant = new arrow.TimestampMicrosecond('UTC');
+  const items = makeTimestampVector([9_007_199_254_740_993n, -1n, 1_001n], instant).data[0];
+  const lists = arrow.makeVector(
+    arrow.makeData({
+      type: new arrow.LargeList(new arrow.Field('item', instant, true)),
+      length: 3,
+      nullCount: 1,
+      nullBitmap: Uint8Array.of(0b101),
+      valueOffsets: BigInt64Array.of(0n, 2n, 2n, 3n),
+      child: items
+    })
+  );
+  const timestampMicros = {type: 'long', logicalType: 'timestamp-micros'};
+  const table = await parseAvro(
+    await AvroWriter.encode(new arrow.Table({lists}), {
+      avro: {
+        schema: {
+          type: 'record',
+          name: 'Lists',
+          fields: [{name: 'lists', type: ['null', {type: 'array', items: timestampMicros}]}]
+        }
+      }
+    })
+  );
+  expect(getListCounts(table.getChild('lists')!)).toEqual([
+    [9_007_199_254_740_993n, -1n],
+    null,
+    [1_001n]
+  ]);
+});
+
+test('AvroWriter writes list values of an Arrow union column read with Vector.get()', async () => {
+  // An Arrow union column has no exact reader, so its rows come from Vector.get(), which returns
+  // a vector for a list row.
+  const list = new arrow.List(new arrow.Field('item', new arrow.Int32(), true));
+  const type = new arrow.DenseUnion(
+    [0, 1],
+    [new arrow.Field('text', new arrow.Utf8(), true), new arrow.Field('ids', list, true)]
+  );
+  const schema = {
+    type: 'record',
+    name: 'Ids',
+    fields: [{name: 'ids', type: ['null', 'string', {type: 'array', items: 'int'}]}]
+  };
+  const encodeRow = async (value: string | number[]): Promise<number[]> => {
+    const builder = arrow.makeBuilder({
+      type,
+      valueToChildTypeId: (_builder: unknown, item: unknown) => (typeof item === 'string' ? 0 : 1)
+    });
+    builder.append(value as never);
+    const ids = builder.finish().toVector();
+    const output = await AvroWriter.encode(new arrow.Table({ids}), {
+      avro: {encoding: 'raw', schema}
+    });
+    return Array.from(new Uint8Array(output));
+  };
+  // Zigzag varints: branch 1 with the string "a", and branch 2 with one block of the items 1, 2.
+  expect(await encodeRow('a')).toEqual([2, 2, 0x61]);
+  expect(await encodeRow([1, 2])).toEqual([4, 4, 2, 4, 0]);
+});
+
+test('AvroWriter writes list values in multi-branch unions', async () => {
+  // A union with several non-null branches picks the array branch from the Arrow list type.
   const table = await parseAvro(
     await AvroWriter.encode(arrow.tableFromJSON([{ids: [1, 2]}, {ids: [3]}]), {
       avro: {

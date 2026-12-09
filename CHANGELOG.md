@@ -15,7 +15,7 @@
 - Read Parquet `TIMESTAMP` columns with `isAdjustedToUTC` as Arrow timestamps with timezone `UTC`, and keep exact counts inside lists, maps and structs and in `ParquetSource` batches. Before, nested values and every `ParquetSource` value were rounded to milliseconds.
 - `ParquetWriter` writes an Arrow timestamp without a timezone as a local Parquet `TIMESTAMP` (`isAdjustedToUTC=false`), as Arrow C++ does. Before, every timestamp was written as UTC-adjusted.
 - Compare Iceberg equality-delete timestamps by their exact counts, so a delete removes only its own microsecond. Instants (`timestamptz`) never match local timestamps (`timestamp`).
-- `AvroWriter` writes every timestamp in Arrow columns, structs, maps and lists in the unit of the schema's Avro timestamp type. It rejects conversions that lose precision or overflow, naming the field and units, and rejects writing a timestamp with a timezone to an Avro local timestamp type. In unions it picks a timestamp branch by instant or local kind, then by unit. Before, it rounded down and wrote Arrow list columns as empty arrays.
+- `AvroWriter` writes every timestamp in Arrow columns, structs, maps, lists and large lists in the unit of the schema's Avro timestamp type. It rejects conversions that lose precision or overflow, naming the field and units, and rejects writing a timestamp with a timezone to an Avro local timestamp type. In unions it picks a timestamp branch by instant or local kind, then by unit. Before, it rounded down and wrote Arrow list columns as empty arrays.
 - Keep Arrow timestamp timezones in loaders.gl schemas, so they survive schema conversion and worker transport. The tile-converter accepts dates for these timestamp fields.
 
 ### v5.0.0
