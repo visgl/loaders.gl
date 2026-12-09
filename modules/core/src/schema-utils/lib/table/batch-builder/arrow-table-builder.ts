@@ -36,14 +36,7 @@ export class ArrowTableBuilder {
   addObjectRow(row: {[key: string]: any}) {
     for (let i = 0; i < this.arrowBuilders.length; i++) {
       const columnName = this.schema.fields[i].name;
-      // A row without its own "__proto__" property would read Object.prototype.
-      const value =
-        columnName === '__proto__' && !Object.prototype.hasOwnProperty.call(row, columnName)
-          ? undefined
-          : row[columnName];
-      // if (this.schema.fields[i].type.toString() === 'bool') {
-      //   debugger;
-      // }
+      const value = Object.hasOwn(row, columnName) ? row[columnName] : undefined;
       this.arrowBuilders[i].append(value);
     }
     this.length++;

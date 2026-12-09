@@ -175,6 +175,25 @@ describe('TopoJSONLoader', () => {
     expect(featureCollection.features).toEqual([geojsonTable.features[10]]);
   });
 
+  test('arrow shape leaves omitted mixed-type prototype-named properties null', () => {
+    const topology = JSON.stringify({
+      type: 'Topology',
+      objects: {
+        places: {
+          type: 'GeometryCollection',
+          geometries: [1, 'a', undefined].map((constructor, index) => ({
+            type: 'Point',
+            properties: constructor === undefined ? {} : {constructor},
+            coordinates: [index, index]
+          }))
+        }
+      },
+      arcs: []
+    });
+    const table = TopoJSONLoaderWithParser.parseTextSync(topology) as ArrowTable;
+    expect(table.getChild('constructor')?.toArray()).toEqual(['1', 'a', null]);
+  });
+
   test('arrow shape keeps property values that have mixed types', () => {
     const mixedText = JSON.stringify({
       type: 'Topology',
