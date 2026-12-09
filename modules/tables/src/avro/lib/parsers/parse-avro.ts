@@ -921,11 +921,9 @@ class AvroReader {
         value = this.readMap(() => this.readValue(schema.values as AvroSchema));
         break;
       default:
-        // Microsecond timestamps keep all 64 bits regardless of `longType`.
+        // Timestamps keep all 64 bits of their stored count regardless of `longType`.
         value =
-          schema.type === 'long' &&
-          (schema.logicalType === 'timestamp-micros' ||
-            schema.logicalType === 'local-timestamp-micros')
+          schema.type === 'long' && isAvroTimestampLogicalType(schema.logicalType)
             ? this.readBigIntLong()
             : this.readPrimitive(schema.type);
         break;
@@ -1064,29 +1062,24 @@ function applyLogicalType(
       milliseconds: view.getUint32(8, true)
     };
   }
-  if (typeof value === 'bigint') {
-    if (logicalType === 'timestamp-millis') return new Date(Number(value));
-    if (logicalType === 'time-millis' || logicalType === 'time-micros') return value;
-    if (logicalType === 'timestamp-nanos' || logicalType === 'local-timestamp-nanos') return value;
-    return value;
-  }
+  // Timestamps keep their stored count; the Arrow type carries the unit and timezone.
   if (typeof value !== 'number') return value;
-  switch (logicalType) {
-    case 'date':
-      return new Date(value * 86_400_000);
-    case 'timestamp-millis':
-      return new Date(value);
-    case 'time-millis':
-    case 'time-micros':
-    case 'timestamp-micros':
-    case 'local-timestamp-millis':
-    case 'local-timestamp-micros':
-    case 'timestamp-nanos':
-    case 'local-timestamp-nanos':
-      return value;
-    default:
-      return value;
-  }
+  return logicalType === 'date' ? new Date(value * 86_400_000) : value;
+}
+
+/** Avro timestamp logical types, which read as exact counts in an Arrow timestamp. */
+const AVRO_TIMESTAMP_LOGICAL_TYPES = new Set([
+  'timestamp-millis',
+  'timestamp-micros',
+  'timestamp-nanos',
+  'local-timestamp-millis',
+  'local-timestamp-micros',
+  'local-timestamp-nanos'
+]);
+
+/** Returns whether an Avro logical type is a timestamp. */
+function isAvroTimestampLogicalType(logicalType: string | undefined): boolean {
+  return logicalType !== undefined && AVRO_TIMESTAMP_LOGICAL_TYPES.has(logicalType);
 }
 
 /** Decodes Avro's nested big-decimal bytes and returns its value and scale. */

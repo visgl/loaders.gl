@@ -434,3 +434,25 @@ test('AvroWriter keeps instants and local timestamps apart', async () => {
   );
   expect(getTimestampCounts(dates.getChild('time'))).toEqual([1_234_000n]);
 });
+
+test.each(
+  [
+    {type: new arrow.TimestampSecond(), unit: 'MILLISECOND', scale: 1_000n},
+    {type: new arrow.TimestampSecond('UTC'), unit: 'MILLISECOND', scale: 1_000n},
+    {type: new arrow.TimestampMillisecond(), unit: 'MILLISECOND', scale: 1n},
+    {type: new arrow.TimestampMillisecond('UTC'), unit: 'MILLISECOND', scale: 1n},
+    {type: new arrow.TimestampNanosecond(), unit: 'NANOSECOND', scale: 1n},
+    {type: new arrow.TimestampNanosecond('UTC'), unit: 'NANOSECOND', scale: 1n}
+  ].map(testCase => ({...testCase, name: describeTimestampType(testCase.type)}))
+)('AvroWriter derived schemas read back $name timestamps exactly', async ({type, unit, scale}) => {
+  // Avro has no seconds, so second counts are written as exact milliseconds. Derived fields
+  // are not nullable, so the column holds no nulls.
+  const counts = [-1n, 9_007_199_254_740_993n];
+  const table = await parseAvro(
+    await AvroWriter.encode(new arrow.Table({time: makeTimestampVector(counts, type)}))
+  );
+  expect(describeTimestampType(table.getChild('time')?.type)).toBe(
+    `${unit} ${type.timezone ?? 'no timezone'}`
+  );
+  expect(getTimestampCounts(table.getChild('time'))).toEqual(counts.map(count => count * scale));
+});

@@ -6,6 +6,11 @@ import * as arrow from 'apache-arrow';
 import {expect, test} from 'vitest';
 import {AvroWriter} from '../../src/avro/avro-writer';
 import {parseAvro, parseAvroInBatches} from '../../src/avro/lib/parsers/parse-avro';
+import {
+  describeTimestampType,
+  getTimestampCounts,
+  makeTimestampVector
+} from '../timestamp-fixtures';
 
 /** Microsecond counts with sub-millisecond remainders, pre-epoch values, a null and 64-bit limits. */
 const MICROSECONDS = [
@@ -26,35 +31,6 @@ const SCHEMA = {
   fields: [{name: 'time', type: ['null', TIMESTAMP_MICROS]}]
 };
 
-/** Builds an Arrow timestamp vector from exact stored counts. */
-function makeTimestampVector(
-  values: (bigint | null)[],
-  type: arrow.Timestamp = new arrow.TimestampMicrosecond()
-): arrow.Vector {
-  const nullBitmap = new Uint8Array(Math.ceil(values.length / 8));
-  values.forEach((value, index) => {
-    if (value !== null) nullBitmap[index >> 3] |= 1 << (index & 7);
-  });
-  return arrow.makeVector(
-    arrow.makeData({
-      type,
-      length: values.length,
-      nullCount: values.filter(value => value === null).length,
-      nullBitmap,
-      data: BigInt64Array.from(values, value => value ?? 0n)
-    })
-  );
-}
-
-/** Reads stored timestamp counts without converting through JavaScript numbers. */
-function getTimestampStorage(column: arrow.Vector): (bigint | null)[] {
-  return column.data.flatMap(data =>
-    Array.from({length: data.length}, (_, index) =>
-      data.getValid(index) ? (data.values[index] as bigint) : null
-    )
-  );
-}
-
 /** Encodes the shared fixture as an OCF file with one row per block. */
 async function encodeFixture(): Promise<ArrayBuffer> {
   return AvroWriter.encode(new arrow.Table({time: makeTimestampVector(MICROSECONDS)}), {
@@ -74,7 +50,7 @@ function expectMicroseconds(
   expect(column?.type).toBeInstanceOf(arrow.Timestamp);
   expect((column?.type as arrow.Timestamp).unit).toBe(arrow.TimeUnit.MICROSECOND);
   expect((column?.type as arrow.Timestamp).timezone ?? null).toBe(timezone);
-  expect(getTimestampStorage(column!)).toEqual(values);
+  expect(getTimestampCounts(column!)).toEqual(values);
 }
 
 test.each([
@@ -157,6 +133,71 @@ test('AvroWriter selects the union branch of a timestamp from its Arrow type', a
   }
 });
 
+/** Encodes a long as the zigzag varint bytes Avro writes. */
+function encodeAvroLong(value: bigint): number[] {
+  let zigzag = value >= 0n ? value << 1n : (-value << 1n) - 1n;
+  const bytes: number[] = [];
+  while (zigzag > 0x7fn) {
+    bytes.push(Number(zigzag & 0x7fn) | 0x80);
+    zigzag >>= 7n;
+  }
+  bytes.push(Number(zigzag));
+  return bytes;
+}
+
+const LOCAL_TIMESTAMP_MICROS = {type: 'long', logicalType: 'local-timestamp-micros'};
+const TIMESTAMP_MILLIS = {type: 'long', logicalType: 'timestamp-millis'};
+const TIMESTAMP_NANOS = {type: 'long', logicalType: 'timestamp-nanos'};
+
+test.each([
+  {
+    name: 'an instant skips a local branch',
+    union: ['null', LOCAL_TIMESTAMP_MICROS, TIMESTAMP_MICROS],
+    type: new arrow.TimestampMicrosecond('UTC'),
+    branch: 2,
+    count: 1_001n
+  },
+  {
+    name: 'a local value skips an instant branch',
+    union: ['null', TIMESTAMP_MICROS, LOCAL_TIMESTAMP_MICROS],
+    type: new arrow.TimestampMicrosecond(),
+    branch: 2,
+    count: 1_001n
+  },
+  {
+    name: 'a local value falls back to an instant branch',
+    union: ['null', TIMESTAMP_MICROS, 'string'],
+    type: new arrow.TimestampMicrosecond(),
+    branch: 1,
+    count: 1_001n
+  },
+  {
+    name: 'the same unit comes before a coarser unit',
+    union: ['null', TIMESTAMP_MILLIS, TIMESTAMP_MICROS],
+    type: new arrow.TimestampMicrosecond('UTC'),
+    branch: 2,
+    count: 1_001n
+  },
+  {
+    name: 'a finer unit comes before a coarser unit',
+    union: ['null', TIMESTAMP_MILLIS, TIMESTAMP_NANOS],
+    type: new arrow.TimestampMicrosecond('UTC'),
+    branch: 2,
+    count: 1_001_000n
+  }
+])('AvroWriter chooses timestamp union branches by kind and unit: $name', async testCase => {
+  const schema = {type: 'record', name: 'Union', fields: [{name: 'time', type: testCase.union}]};
+  const output = await AvroWriter.encode(
+    new arrow.Table({time: makeTimestampVector([1_001n], testCase.type)}),
+    {avro: {schema, encoding: 'raw'}}
+  );
+  // A raw record holds the union branch index followed by the stored count.
+  expect(Array.from(new Uint8Array(output))).toEqual([
+    ...encodeAvroLong(BigInt(testCase.branch)),
+    ...encodeAvroLong(testCase.count)
+  ]);
+});
+
 test('AvroWriter rejects scaled timestamps outside the Avro long range', async () => {
   const schema = {
     type: 'record',
@@ -180,7 +221,8 @@ test('AvroWriter rejects scaled timestamps outside the Avro long range', async (
     ),
     {longType: 'bigint'}
   );
-  expect(Array.from(table.getChild('time')!)).toEqual([9_223_372_036_854_775_000n]);
+  expect(describeTimestampType(table.getChild('time')?.type)).toBe('NANOSECOND UTC');
+  expect(getTimestampCounts(table.getChild('time'))).toEqual([9_223_372_036_854_775_000n]);
 });
 
 test('AvroWriter narrows timestamp units only when the conversion is exact', async () => {
@@ -204,7 +246,7 @@ test('AvroWriter narrows timestamp units only when the conversion is exact', asy
       avro: {schema}
     })
   );
-  expect(getTimestampStorage(table.getChild('time')!)).toEqual([-2n, 1n]);
+  expect(getTimestampCounts(table.getChild('time')!)).toEqual([-2n, 1n]);
 });
 
 test('AvroWriter converts Arrow timestamps inside struct columns', async () => {
@@ -297,7 +339,7 @@ function getMapMicroseconds(column: arrow.Vector): (Record<string, bigint | null
   return column.data.flatMap(data => {
     const [keyData, valueData] = data.children[0].children;
     const keys = Array.from(arrow.makeVector(keyData));
-    const values = getTimestampStorage(arrow.makeVector(valueData));
+    const values = getTimestampCounts(arrow.makeVector(valueData));
     return Array.from({length: data.length}, (_, index) => {
       if (!data.getValid(index)) return null;
       const begin = data.valueOffsets[index];
@@ -488,17 +530,12 @@ test('AvroWriter converts Arrow timestamps to the units of Avro timestamp types'
   expect(table.getChild('millis')!.type).toBeInstanceOf(arrow.TimestampMillisecond);
   expect(Array.from(table.getChild('millis')!)).toEqual([1_700_000_000_123, -2, null]);
   expectMicroseconds(table.getChild('micros'), values);
-  expect(Array.from(table.getChild('nanos')!)).toEqual([
-    1_700_000_000_123_000_000n,
-    -2_000_000n,
-    null
-  ]);
+  const nanoseconds = [1_700_000_000_123_000_000n, -2_000_000n, null];
+  expect(describeTimestampType(table.getChild('nanos')?.type)).toBe('NANOSECOND UTC');
+  expect(getTimestampCounts(table.getChild('nanos'))).toEqual(nanoseconds);
   expectMicroseconds(table.getChild('localMicros'), values, null);
-  expect(Array.from(table.getChild('localNanos')!)).toEqual([
-    1_700_000_000_123_000_000n,
-    -2_000_000n,
-    null
-  ]);
+  expect(describeTimestampType(table.getChild('localNanos')?.type)).toBe('NANOSECOND no timezone');
+  expect(getTimestampCounts(table.getChild('localNanos'))).toEqual(nanoseconds);
   expectMicroseconds(table.getChild('fromMillis'), [1_700_000_000_123_000n, -2_000n, null]);
 });
 

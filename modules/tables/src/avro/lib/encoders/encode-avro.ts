@@ -304,19 +304,49 @@ function selectUnionBranch(
   }
   const branches = schema.filter(branch => !isNullSchema(resolveSchema(branch, namedTypes)));
   if (branches.length < 2) return undefined;
-  const index = schema.findIndex(branch => {
+  let selectedIndex = -1;
+  let selectedRank = Infinity;
+  schema.forEach((branch, index) => {
     const branchSchema = resolveNonNullSchema(branch, namedTypes);
-    if (typeof branchSchema !== 'object' || Array.isArray(branchSchema)) return false;
-    if (arrow.DataType.isTimestamp(arrowType)) {
-      return Boolean(branchSchema.logicalType && branchSchema.logicalType in AVRO_TIMESTAMP_UNITS);
+    if (typeof branchSchema !== 'object' || Array.isArray(branchSchema)) return;
+    const rank = getUnionBranchRank(branchSchema, arrowType);
+    if (rank < selectedRank) {
+      selectedIndex = index;
+      selectedRank = rank;
     }
-    if (arrow.DataType.isList(arrowType) || arrow.DataType.isFixedSizeList(arrowType)) {
-      return branchSchema.type === 'array';
-    }
-    if (arrow.DataType.isMap(arrowType)) return branchSchema.type === 'map';
-    return arrow.DataType.isStruct(arrowType) && branchSchema.type === 'record';
   });
-  return index < 0 ? undefined : {index, schema: schema[index]};
+  return selectedIndex < 0 ? undefined : {index: selectedIndex, schema: schema[selectedIndex]};
+}
+
+/**
+ * Ranks how well one union branch fits an Arrow type, lower is better, or returns Infinity when
+ * the branch cannot hold the type. For timestamps, a branch of the same kind comes first: an
+ * Avro `timestamp-*` type for an Arrow timestamp with a timezone and `local-timestamp-*` for
+ * one without. A timezone-free value may still fall back to `timestamp-*`. Within a kind, the
+ * same unit comes first, then finer units, then coarser units, which fail for values that would
+ * lose precision.
+ */
+function getUnionBranchRank(
+  branchSchema: Exclude<AvroSchema, string | AvroSchema[]>,
+  arrowType: arrow.DataType
+): number {
+  if (arrow.DataType.isTimestamp(arrowType)) {
+    const logicalType = branchSchema.logicalType;
+    if (!logicalType || !(logicalType in AVRO_TIMESTAMP_UNITS)) return Infinity;
+    const isLocalBranch = logicalType.startsWith('local-');
+    const kindRank = arrowType.timezone ? (isLocalBranch ? 2 : 0) : isLocalBranch ? 0 : 1;
+    const branchUnit = AVRO_TIMESTAMP_UNITS[logicalType];
+    const unitRank =
+      branchUnit >= arrowType.unit
+        ? branchUnit - arrowType.unit
+        : TIMESTAMP_UNITS.length + arrowType.unit - branchUnit;
+    return kindRank * 2 * TIMESTAMP_UNITS.length + unitRank;
+  }
+  if (arrow.DataType.isList(arrowType) || arrow.DataType.isFixedSizeList(arrowType)) {
+    return branchSchema.type === 'array' ? 0 : Infinity;
+  }
+  if (arrow.DataType.isMap(arrowType)) return branchSchema.type === 'map' ? 0 : Infinity;
+  return arrow.DataType.isStruct(arrowType) && branchSchema.type === 'record' ? 0 : Infinity;
 }
 
 /** Reads values with `Vector.get()`, or undefined for a missing child. */

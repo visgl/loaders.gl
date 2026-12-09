@@ -123,8 +123,14 @@ function createArrowType(
       return new arrow.TimestampMillisecond('UTC');
     case 'timestamp-micros':
       return new arrow.TimestampMicrosecond('UTC');
+    case 'timestamp-nanos':
+      return new arrow.TimestampNanosecond('UTC');
+    case 'local-timestamp-millis':
+      return new arrow.TimestampMillisecond();
     case 'local-timestamp-micros':
       return new arrow.TimestampMicrosecond();
+    case 'local-timestamp-nanos':
+      return new arrow.TimestampNanosecond();
   }
   if (ancestors.has(schema)) return arrow.vectorFromArray(values).type;
   const descendants = new Set(ancestors).add(schema);
@@ -201,7 +207,7 @@ function normalizeArrowValue(value: unknown, type: arrow.DataType): unknown {
   if (arrow.DataType.isInt(type) && type.bitWidth === 64 && typeof value === 'number') {
     return BigInt(value);
   }
-  // Millisecond timestamps decode as dates and are stored as Int64 counts.
+  // Avro dates decode as JavaScript dates and are stored as Int64 millisecond counts.
   if (arrow.DataType.isInt(type) && type.bitWidth === 64 && value instanceof Date) {
     return BigInt(value.getTime());
   }
