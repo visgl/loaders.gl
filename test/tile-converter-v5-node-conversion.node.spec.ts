@@ -714,6 +714,39 @@ test('CLI feature schema preserves exact identifiers and nullable strings throug
   expect(JSON.parse(stderr.pop()!).code).toBe('CLI_USAGE_ERROR');
 });
 
+test('CLI schema drafting reports an external glTF schema explicitly', async () => {
+  const input = join(directory, 'input', 'external-feature-schema.json');
+  const mesh = GLTFWriter.encodeSync!({
+    json: {
+      asset: {version: '2.0'},
+      extensionsUsed: ['EXT_structural_metadata'],
+      extensions: {
+        EXT_structural_metadata: {
+          schemaUri: 'unloaded-schema.json',
+          propertyTables: [{class: 'building', count: 1}]
+        }
+      }
+    },
+    buffers: []
+  });
+  await writeFile(join(directory, 'input', 'external-feature.glb'), new Uint8Array(mesh));
+  await writeFile(
+    input,
+    JSON.stringify({...root, root: {...root.root, content: {uri: 'external-feature.glb'}}})
+  );
+  const stderr: string[] = [];
+  expect(
+    await runTileConverterCLI(['inspect', input, '--draft-feature-schema'], {
+      stdout: () => {},
+      stderr: message => stderr.push(message)
+    })
+  ).toBe(1);
+  expect(JSON.parse(stderr[0])).toMatchObject({
+    code: 'SCHEMA_DRAFT_EXTERNAL',
+    message: 'Schema drafting uses only inline GLB metadata'
+  });
+});
+
 test('CLI converts ordered multi-content and multi-primitive tiles into indexed 3TZ without flattening', async () => {
   const triangle = await parse(
     Uint8Array.from(await readFile(join(directory, 'input', 'nested', 'triangle.glb'))).buffer,

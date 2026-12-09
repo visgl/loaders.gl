@@ -180,6 +180,11 @@ async function draftInlineFeatureSchema(data: Uint8Array, signal?: AbortSignal) 
     | GLTF_EXT_structural_metadata_GLTF
     | undefined;
   if (!metadata) return undefined;
+  if (metadata.schemaUri !== undefined)
+    throw new TileConversionError(
+      'SCHEMA_DRAFT_EXTERNAL',
+      'Schema drafting uses only inline GLB metadata'
+    );
   const metadataClass = metadata.propertyTables?.[0]?.class;
   if (!metadataClass)
     throw new TileConversionError(
