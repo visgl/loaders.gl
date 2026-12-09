@@ -66,13 +66,14 @@ A conversion normally produces a flat mesh collection. Use [`--preserve-hierarch
 
 ### Input and selection[​](#input-and-selection "Direct link to Input and selection")
 
-| Option                   | Default    | Purpose                                                                                 |
-| ------------------------ | ---------- | --------------------------------------------------------------------------------------- |
-| `--input-format`         | `3d-tiles` | Input profile: `3d-tiles`, `3tz`, `i3s` or `slpk`.                                      |
-| `--resource ID`          |            | Select a content placement for convert or validate. Repeat to select more than one.     |
-| `--all-contents`         | Off        | Select every inspected 3D Tiles or 3TZ content placement. Use in place of `--resource`. |
-| `--draft-feature-schema` | Off        | Draft a feature mapping from B3DM batch tables during 3D Tiles or 3TZ inspection.       |
-| `--feature-schema PATH`  |            | Local UTF-8 JSON feature mapping, at most 64 KiB, for convert or validate.              |
+| Option                   | Default    | Purpose                                                                                  |
+| ------------------------ | ---------- | ---------------------------------------------------------------------------------------- |
+| `--input-format`         | `3d-tiles` | Input profile: `3d-tiles`, `3tz`, `i3s` or `slpk`.                                       |
+| `--resource ID`          |            | Select a content placement for convert or validate. Repeat to select more than one.      |
+| `--all-contents`         | Off        | Select every inspected 3D Tiles or 3TZ content placement. Use in place of `--resource`.  |
+| `--draft-feature-schema` | Off        | Draft a feature mapping from B3DM batch tables during 3D Tiles or 3TZ inspection.        |
+| `--source-crs EPSG:4978` |            | Declare native ECEF for 3D Tiles/3TZ without a source CRS when converting or validating. |
+| `--feature-schema PATH`  |            | Local UTF-8 JSON feature mapping, at most 64 KiB, for convert or validate.               |
 
 ### Output and conversion[​](#output-and-conversion "Direct link to Output and conversion")
 
@@ -164,6 +165,8 @@ This retains source topology, parent content, inherited ADD/REPLACE and conserva
 For replacement LOD, use `--preserve-hierarchy --slpk-lod-threshold N` with a positive I3S `maxScreenThresholdSQ` value. This profile requires a complete explicit REPLACE hierarchy with at most one content per tile and one primitive per content. It uses the existing hierarchy limits of 32 document placements, 256 tiles, and 64 meshes. Contentless ancestors collapse to their nearest geometry-bearing ancestor or the synthetic root. Internal meshes retain their geometry and use the supplied threshold. Legacy node documents also carry the equivalent screen-diameter threshold.
 
 Source geometric errors are preserved for 3D Tiles/3TZ output. SLPK uses the explicit screen threshold and the source’s existing meshes.
+
+For a 3D Tiles or 3TZ input with root box or sphere bounds and no CRS declaration, use `--source-crs EPSG:4978` if the effective positions already use ECEF meters with ellipsoidal heights. The option supplies the frame for an absent declaration. Existing CRS and vertical metadata retain their validation, and tile transforms still place the mesh.
 
 ### Feature-schema controls[​](#feature-schema-controls "Direct link to Feature-schema controls")
 
