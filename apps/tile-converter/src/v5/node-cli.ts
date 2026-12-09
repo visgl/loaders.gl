@@ -13,6 +13,7 @@ const CONVERTER_IDENTITY = {
   implementation: 'v5'
 };
 import {readFeatureSchema} from './node-feature-schema.js';
+import {draftFeatureSchema} from './node-schema-draft.js';
 import {TileConversionError} from '@loaders.gl/tile-converter/v5/core';
 import {createNodeTilesetConversionSource, NODE_TILESET_LIMITS} from './node-source.js';
 import type {NodeTileConversionOutputFormat} from './node-conversion.js';
@@ -221,7 +222,6 @@ export async function runTileConverterCLI(
         'Inspect does not accept conversion/output options'
       );
     if (values['draft-feature-schema'] && (format === '3d-tiles' || format === '3tz')) {
-      const {draftFeatureSchema} = await import('./node-schema-draft.js');
       const source = await createNodeTilesetConversionSource({...sourceOptions, format});
       try {
         const inspection = await source.inspect(signal);
