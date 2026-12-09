@@ -1190,6 +1190,95 @@ test('SLPK replacement hierarchy retains parent geometry, child links and explic
   }
 });
 
+test('CLI declares native ECEF for a root box without source CRS metadata', async () => {
+  const input = join(directory, 'input', 'root-box-crs.json');
+  const output = join(directory, 'root-box-crs.slpk');
+  await writeFile(
+    input,
+    JSON.stringify({
+      ...root,
+      root: {
+        ...root.root,
+        boundingVolume: {box: [0, 0, 0, 10, 0, 0, 0, 10, 0, 0, 0, 10]},
+        content: {uri: 'nested/triangle.glb'}
+      }
+    })
+  );
+  const argumentsList = [input, '--all-contents', '--output-format', 'slpk'];
+  const errors: string[] = [];
+  const streams = {
+    stdout: () => {},
+    stderr: (message: string) => errors.push(message)
+  };
+  expect(await runTileConverterCLI(['validate', ...argumentsList], streams)).toBe(1);
+  expect(JSON.parse(errors.pop()!)).toMatchObject({
+    code: 'MESH_SOURCE_FRAME_UNSUPPORTED',
+    message: expect.stringContaining('TILESET_CRS_GEOCENTRIC')
+  });
+  expect(
+    await runTileConverterCLI(['validate', ...argumentsList, '--source-crs', 'EPSG:4326'], streams)
+  ).toBe(1);
+  expect(JSON.parse(errors.pop()!)).toMatchObject({
+    code: 'INVALID_NODE_CONVERSION_OPTIONS'
+  });
+  expect(
+    await runTileConverterCLI(
+      ['convert', ...argumentsList, '--source-crs', 'EPSG:4978', '--output', output, '--no-draco'],
+      streams
+    ),
+    errors.join('\n')
+  ).toBe(0);
+  const archive = await parseSLPKArchive(
+    new BlobFile(new Blob([new Uint8Array(await readFile(output))]))
+  );
+  try {
+    const page = JSON.parse(new TextDecoder().decode(await archive.getFile('nodepages/0.json')));
+    expect(page.nodes[1].obb.center[0]).toBeCloseTo(0, 3);
+    expect(page.nodes[1].obb.center[1]).toBeCloseTo(0, 3);
+    expect(page.nodes[1].obb.center[2]).toBeCloseTo(0.5, 4);
+  } finally {
+    await archive.close();
+  }
+});
+
+test.each([
+  {format: 'slpk', options: ['--slpk-lod-threshold', '64', '--no-draco']},
+  {format: '3d-tiles', options: []}
+])('CLI applies the declared ECEF fallback when preserving $format hierarchy', async ({
+  format,
+  options
+}) => {
+  const input = join(directory, 'input', 'hierarchy-without-crs.json');
+  const hierarchy = JSON.parse(await readFile(join(directory, 'input', 'hierarchy.json'), 'utf8'));
+  delete hierarchy.extensions;
+  await writeFile(input, JSON.stringify(hierarchy));
+
+  const stdout: string[] = [];
+  const stderr: string[] = [];
+  const streams = {
+    stdout: (message: string) => stdout.push(message),
+    stderr: (message: string) => stderr.push(message)
+  };
+  expect(
+    await runTileConverterCLI(
+      [
+        'validate',
+        input,
+        '--all-contents',
+        '--preserve-hierarchy',
+        '--source-crs',
+        'EPSG:4978',
+        '--output-format',
+        format,
+        ...options
+      ],
+      streams
+    ),
+    stderr.join('\n')
+  ).toBe(0);
+  expect(JSON.parse(stdout.pop()!).report.outputResources).toBeGreaterThanOrEqual(2);
+});
+
 test('CLI preserves portable RGB colors and both feature IDs from issue 4752', async () => {
   const fixture = join('test', 'data', 'i3s-portable-vertex-colors');
   const output = join(directory, 'portable-colors.slpk');
