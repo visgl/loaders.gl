@@ -286,6 +286,25 @@ test('AvroWriter writes fixed-size timestamp lists as Avro arrays', async () => 
   expect(getListCounts(table.getChild('pairs')!)).toEqual([[-1n, null], null]);
 });
 
+test('AvroWriter writes list values read with Vector.get() in multi-branch unions', async () => {
+  // A union with several non-null branches is written from Vector.get(), which returns vectors.
+  const table = await parseAvro(
+    await AvroWriter.encode(arrow.tableFromJSON([{ids: [1, 2]}, {ids: [3]}]), {
+      avro: {
+        schema: {
+          type: 'record',
+          name: 'Ids',
+          fields: [{name: 'ids', type: ['null', 'string', {type: 'array', items: 'long'}]}]
+        }
+      }
+    })
+  );
+  expect(table.toArray().map(row => Array.from(row.ids as Iterable<number>))).toEqual([
+    [1, 2],
+    [3]
+  ]);
+});
+
 test('AvroWriter writes an all-null first batch and keeps later counts exact', async () => {
   const instant = new arrow.TimestampMicrosecond('UTC');
   const table = new arrow.Table([
