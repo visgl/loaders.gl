@@ -31,6 +31,7 @@ const HELP = `Usage: tile-converter inspect|convert|validate <input path or URL>
 
   --draft-feature-schema       Draft a feature mapping from inline glTF or legacy B3DM metadata
   --input-format 3d-tiles|3tz|i3s|slpk  Explicit input format (default: 3d-tiles)
+  --source-crs EPSG:4978     Declare ECEF for 3D Tiles/3TZ with no source CRS
   --geometric-error N        Required source error in meters for I3S to 3D Tiles
   --integrated-mesh-policy as-3d-object  Authorize I3S layer-type change
   --preserve-hierarchy        Retain a complete explicit 3D Tiles tree
@@ -86,6 +87,7 @@ export async function runTileConverterCLI(
         'max-input-bytes': {type: 'string', default: String(NODE_TILESET_LIMITS.maxInputBytes)},
         'max-resources': {type: 'string', default: String(NODE_TILESET_LIMITS.maxInputResources)},
         'max-documents': {type: 'string', default: '32'},
+        'source-crs': {type: 'string'},
         'max-meshes': {type: 'string'},
         'max-output-bytes': {type: 'string', default: String(32 * 1024 * 1024)},
         'output-format': {type: 'string', default: '3tz'},
@@ -175,6 +177,7 @@ export async function runTileConverterCLI(
         resourceIds: values.resource ?? [],
         allContents: values['all-contents'],
         profile: values.profile,
+        sourceCrs: values['source-crs'],
         egm2008Grid: values['egm2008-grid'],
         declareEgm2008Heights: values['declare-egm2008-heights'],
         omitFeatureIdAttribute: values['omit-feature-id'],
@@ -204,6 +207,7 @@ export async function runTileConverterCLI(
     if (
       values['egm2008-grid'] !== undefined ||
       values['declare-egm2008-heights'] !== undefined ||
+      values['source-crs'] !== undefined ||
       values.profile !== undefined ||
       values['feature-schema'] !== undefined ||
       values['slpk-lod-threshold'] !== undefined ||

@@ -81,7 +81,7 @@ export function createMeshTilesetConversionSource(
       ) {
         throw new TileConversionError(
           'MESH_SOURCE_FRAME_UNSUPPORTED',
-          'Mesh extraction requires native EPSG:4978 xyz coordinates in meters and ellipsoidal heights'
+          'Mesh extraction requires native EPSG:4978 xyz coordinates in meters and ellipsoidal heights. For 3D Tiles, declare a root region or TILESET_CRS_GEOCENTRIC, or pass --source-crs EPSG:4978 in the Node CLI when the source has no CRS.'
         );
       }
       if (

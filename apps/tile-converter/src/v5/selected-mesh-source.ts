@@ -3,6 +3,7 @@
 // Copyright (c) vis.gl contributors
 
 import {prepareMeshHierarchy} from './mesh-hierarchy.js';
+import {inheritMeshSourceSpatialReference} from './spatial-conversion.js';
 import {coreApi, parse} from '@loaders.gl/core';
 import type {Loader, LoaderOptions} from '@loaders.gl/core/loader-utils';
 import {Tiles3DLoader} from '@loaders.gl/tiles-3d/3d-tiles';
@@ -60,6 +61,8 @@ export interface SelectedMeshSourceOptions {
   readonly allowAdditiveNonLeaves?: boolean;
   /** Maximum selected contents and decoded primitives for a custom flat source. */
   readonly maxMeshes?: number;
+  /** Supplies the native ECEF frame to an otherwise unqualified root document. */
+  readonly sourceSpatialReference?: TilesetSpatialReference;
   /** Distinct inspected content placement identifiers. */
   readonly resourceIds: readonly string[];
   /** Cancellation across qualification, raw reads and decoding. */
@@ -138,7 +141,8 @@ export async function createSelectedMeshConversionSource(
       'MESH_HIERARCHY_UNSUPPORTED',
       'preserveHierarchy must be a boolean'
     );
-  if (preserveHierarchy) prepareMeshHierarchy(inspection, resourceIds);
+  if (preserveHierarchy)
+    prepareMeshHierarchy(inspection, resourceIds, options.sourceSpatialReference);
   const descriptors = inspection.resources.filter(resource =>
     resourceIds.includes(resource.resourceId)
   );
@@ -176,7 +180,8 @@ export async function createSelectedMeshConversionSource(
     signal,
     boundedFetcher,
     inspection.rootUrl,
-    dracoLibraryOptions
+    dracoLibraryOptions,
+    options.sourceSpatialReference
   );
   let spatialContext: ReturnType<typeof createTiles3DConversionSpatialContext>;
   try {
@@ -330,16 +335,13 @@ class SelectedTiles3DSource extends Tiles3DSource {
   /** Returns source metadata with the same absent-CRS inheritance used by external tilesets. */
   override getMetadata(): TilesetSourceMetadata {
     const metadata = super.getMetadata();
-    const reference = metadata.spatialReference;
-    if (
-      this.inheritedSpatialReference &&
-      reference?.crs.state === 'absent' &&
-      reference.coordinateEpoch === undefined &&
-      !reference.verticalCrs &&
-      !reference.warnings.length
-    )
-      return {...metadata, spatialReference: this.inheritedSpatialReference};
-    return metadata;
+    const spatialReference = inheritMeshSourceSpatialReference(
+      metadata.spatialReference,
+      this.inheritedSpatialReference
+    );
+    return spatialReference === metadata.spatialReference
+      ? metadata
+      : {...metadata, spatialReference};
   }
 }
 
