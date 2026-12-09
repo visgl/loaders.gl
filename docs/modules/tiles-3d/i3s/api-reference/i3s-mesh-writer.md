@@ -65,8 +65,8 @@ The initial property mapping supports:
 | Arrow type | I3S representation | Null policy |
 | --- | --- | --- |
 | `utf8` | UTF-8 String | Zero byte count for null; a terminator byte for empty string |
-| `int32` | Int32 | Null values rejected |
-| `float64` | Float64 | Nonfinite and null values rejected |
+| `int8`, `uint8`, `int16`, `uint16`, `int32` | Int32 | Null values rejected |
+| `uint32`, `float32`, `float64` | Float64 | Nonfinite and null values rejected |
 | `int64`, `uint64` | Exact decimal String | Requires `integer64Encoding: 'decimal-string'`; nullable properties retain null |
 
 The explicit 64-bit policy preserves every digit, including identifiers above 2^53, while

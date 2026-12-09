@@ -386,12 +386,11 @@ test.each([
   ).toThrow();
 });
 
-test('I3S scalar schema validation rejects reserved names, unsupported widths, and missing Arrow columns', () => {
+test('I3S scalar schema validation rejects reserved names, unsupported types, and missing Arrow columns', () => {
   for (const field of [
     {name: 'objectid', type: 'utf8'},
     {name: 'bad name', type: 'utf8'},
-    {name: 'flag', type: 'bool'},
-    {name: 'unsigned', type: 'uint32'}
+    {name: 'flag', type: 'bool'}
   ]) {
     const features = createFeatures(
       {
@@ -861,4 +860,66 @@ test('replaces nullable I3S numeric values only with explicit field configuratio
   expect(() =>
     encodeI3SMeshAttributes({...features, i3sNumericNullValues: {height: Infinity}}, 65536)
   ).toThrow(/height/);
+});
+
+test('I3S widens narrow scalar properties and uint32 feature IDs without losing values', () => {
+  const columns = [
+    {
+      name: 'feature_id',
+      type: 'uint32',
+      values: [0, 4294967295],
+      storage: 'Float64'
+    },
+    {
+      name: 'signed_byte',
+      type: 'int8',
+      values: [-128, 127],
+      storage: 'Int32'
+    },
+    {
+      name: 'unsigned_byte',
+      type: 'uint8',
+      values: [0, 255],
+      storage: 'Int32'
+    },
+    {
+      name: 'signed_short',
+      type: 'int16',
+      values: [-32768, 32767],
+      storage: 'Int32'
+    },
+    {
+      name: 'unsigned_short',
+      type: 'uint16',
+      values: [0, 65535],
+      storage: 'Int32'
+    },
+    {
+      name: 'fraction',
+      type: 'float32',
+      values: [Math.fround(-0.1), Math.fround(0.3)],
+      storage: 'Float64'
+    }
+  ];
+  const features = createFeatures(
+    {
+      fields: columns.map(({name, type}) => ({
+        name,
+        type,
+        nullable: false
+      }))
+    },
+    [0, 1].map(row => Object.fromEntries(columns.map(column => [column.name, column.values[row]])))
+  );
+  const attributes = encodeI3SMeshAttributes(features, 8192);
+  for (const [index, column] of columns.entries()) {
+    expect(attributes.storage[index + 1]).toMatchObject({
+      name: column.name,
+      attributeValues: {valueType: column.storage}
+    });
+    const bytes = attributes.buffers[index + 1];
+    const values =
+      column.storage === 'Int32' ? new Int32Array(bytes, 4) : new Float64Array(bytes, 8);
+    expect(Array.from(values)).toEqual(column.values);
+  }
 });
