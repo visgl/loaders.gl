@@ -4,6 +4,7 @@
 
 ### Unreleased
 
+- Read native Parquet `GEOMETRY` and `GEOGRAPHY` columns as GeoArrow WKB even when the `geo` footer entry is absent. Use the logical type's CRS and edge interpretation.
 - Preserve the encoded PNG pixel orientation in `COLMAPSource.loadImage` so decoded photographs align with registered camera observations.
 - Upgrade to math.gl 5.0.4 and share streaming Arrow schema inference, CSV UTF-8 reads, Arrow projection, predicate evaluation, row selection, and schema metadata.
 - Delegate WKT parsing, WKB ring traversal, and TWKB encoding and decoding to math.gl.

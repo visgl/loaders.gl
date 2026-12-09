@@ -88,7 +88,7 @@ A GeoParquet file additionally follows these conventions:
 | --- | --- | --- |
 | GeoParquet `geo` metadata | ✅ | ✅ |
 | WKB geometry columns | ✅ | ✅ |
-| Parquet `GEOMETRY` and `GEOGRAPHY` logical types | ✅ | ✅ GeoParquet 2.x metadata selects the annotation |
+| Parquet `GEOMETRY` and `GEOGRAPHY` logical types | ✅ with or without `geo` metadata | ✅ GeoParquet 2.x metadata selects the annotation |
 | `SPHERICAL`, `VINCENTY`, `THOMAS`, `ANDOYER`, and `KARNEY` edges | ✅ | ✅ |
 | XY, XYZ, XYM, and XYZM geometry type codes | ✅ | ✅ |
 | Native row-group bbox and geometry-type statistics | ✅ | ✅ bbox for planar and point-only geography groups |
@@ -102,14 +102,22 @@ A GeoParquet file additionally follows these conventions:
 
 When a GeoParquet file is loaded as Arrow:
 
-- the original GeoParquet `geo` JSON is preserved in `schema.metadata.geo`
+- the original GeoParquet `geo` JSON, when present, is preserved in `schema.metadata.geo`
 - geometry fields receive GeoArrow field metadata when the encoding can be mapped safely
 - geometry column buffers/layouts are passed through unchanged
 
-GeoParquet-only metadata such as `primary_column`, `geometry_types`, `bbox`, and `covering`
-remains in the schema-level `geo` metadata rather than being mirrored into field metadata.
-An omitted GeoParquet CRS is mapped to GeoArrow's explicit `OGC:CRS84` authority identifier;
-GeoParquet `crs: null` remains unknown by omitting GeoArrow CRS metadata.
+The schema-level `geo` entry retains the original `primary_column`, `geometry_types`, `bbox`,
+and `covering` metadata.
+For GeoParquet 2.0 and files with only native Parquet geospatial annotations, `ParquetLoader`
+and `GeoParquetLoader` expose `GEOMETRY` and `GEOGRAPHY` fields as `geoarrow.wkb`. The logical
+type supplies the CRS and edge interpretation. The loaders accept inline PROJJSON and authority
+codes such as `EPSG:3857`, resolve `projjson:<key>` from the Parquet file metadata, and preserve
+nonzero `srid:<identifier>` values as opaque identifiers. An omitted CRS maps to `OGC:CRS84`.
+`srid:0` and missing or malformed PROJJSON references leave the GeoArrow CRS unset. `GEOMETRY`
+uses planar edges, and `GEOGRAPHY` defaults to spherical edges.
+
+For GeoParquet 1.x columns without a native annotation, the `geo` column metadata supplies
+the CRS. An omitted CRS maps to `OGC:CRS84`, and `crs: null` leaves the GeoArrow CRS unset.
 
 ## Spatial queries
 
