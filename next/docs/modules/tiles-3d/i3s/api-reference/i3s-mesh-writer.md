@@ -44,12 +44,12 @@ Raw and Draco geometry store vertex colors as four UInt8 channels. Supply linear
 
 The initial property mapping supports:
 
-| Arrow type        | I3S representation   | Null policy                                                                     |
-| ----------------- | -------------------- | ------------------------------------------------------------------------------- |
-| `utf8`            | UTF-8 String         | Zero byte count for null; a terminator byte for empty string                    |
-| `int32`           | Int32                | Null values rejected                                                            |
-| `float64`         | Float64              | Nonfinite and null values rejected                                              |
-| `int64`, `uint64` | Exact decimal String | Requires `integer64Encoding: 'decimal-string'`; nullable properties retain null |
+| Arrow type                                  | I3S representation   | Null policy                                                                     |
+| ------------------------------------------- | -------------------- | ------------------------------------------------------------------------------- |
+| `utf8`                                      | UTF-8 String         | Zero byte count for null; a terminator byte for empty string                    |
+| `int8`, `uint8`, `int16`, `uint16`, `int32` | Int32                | Null values rejected                                                            |
+| `uint32`, `float32`, `float64`              | Float64              | Nonfinite and null values rejected                                              |
+| `int64`, `uint64`                           | Exact decimal String | Requires `integer64Encoding: 'decimal-string'`; nullable properties retain null |
 
 The explicit 64-bit policy preserves every digit, including identifiers above 2^53, while changing the target field type to String. `decimalStringFields` lists these mappings so the application can report them. Other numeric widths, booleans, enums, arrays, multiple classes, and raw metadata need separately qualified mappings. No automatic string coercion or lossy numeric conversion is performed. Read string attributes with `i3s.attributeValues: 'exact'` to preserve null versus empty strings and strip only the terminator. Strings reject embedded nulls and malformed Unicode.
 

@@ -199,7 +199,7 @@ Use `--feature-schema ./features.json` with either `convert` or `validate`. The 
 
 For I3S/SLPK input, also provide `objectIdProperty` (the exact geometry-ID column) and `maxAttributeBytes` (positive, at most 16 MiB per node). This is a separate attribute gate; the shared transport and decoded-data budgets still apply. For example, select `OBJECTID` as both `objectIdProperty` and `sourceFeatureIdProperty` and map it to `feature_id`. Dates, domains and custom mappers remain outside this scalar/string profile.
 
-Target support is narrower than the accepted source schema: I3S attributes support `int32`, `float64`, `utf8`, and explicitly authorized 64-bit decimal strings. Other numeric widths are not automatically widened.
+I3S stores `int8`, `uint8`, `int16`, `uint16`, and `int32` as Int32. It stores `uint32`, `float32`, and `float64` as Float64. These mappings preserve all input values. I3S also supports `utf8` and explicitly authorized 64-bit decimal strings.
 
 GLB output preserves exact 64-bit integers. SLPK output requires explicit `"integer64Encoding": "decimal-string"` to authorize their string representation; no numeric coercion is inferred. This mapping does not add support for multiple property classes or texture/implicit feature IDs. The JSON configuration has its own 64 KiB read limit and does not count as dataset bytes. See the [feature profiles](https://loaders.gl/next/docs/modules/tile-converter/api-reference/v5-conversion.md#declared-gltf-feature-schemas) for the source/destination semantic checks.
 
