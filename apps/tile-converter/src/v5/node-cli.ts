@@ -59,7 +59,7 @@ Validate decodes, converts and packages the selected target profile without publ
 Output defaults to a partial flat mesh collection. --preserve-hierarchy requires every declared content.
 Remote archives require HTTP 206 ranges and a stable ETag or Last-Modified validator.
 I3S inspect lists leaf nodes; feature-bearing conversion requires --feature-schema.
-Hierarchy mode supports at most 32 document placements, 256 tiles and 64 total mesh primitive placements, including ordered 1.1 contents arrays.
+3D Tiles/3TZ hierarchy output supports 32 documents, 256 tiles and 64 meshes. SLPK hierarchy output uses the Node mesh/document budgets.
 `;
 
 /** Runs a bounded v5 operation, returning an exit code after source/output cleanup. */
