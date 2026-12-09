@@ -7,6 +7,7 @@ Geospatial vector formats and geometry loader/writer descriptors share one packa
 | [![](/images/format-logos/ogc-mark.svg)OGCKML](https://loaders.gl/docs/modules/geospatial/kml/formats/kml.md)                      | [`/kml`](https://loaders.gl/docs/modules/geospatial/kml.md)               | KML             |
 | —                                                                                                                                  | [`/gpx`](https://loaders.gl/docs/modules/geospatial/kml/formats/gpx.md)   | GPX             |
 | —                                                                                                                                  | [`/tcx`](https://loaders.gl/docs/modules/geospatial/kml/formats/tcx.md)   | TCX             |
+| —                                                                                                                                  | [`/topojson`](https://loaders.gl/docs/modules/geospatial/topojson.md)     | TopoJSON        |
 | [![](/images/format-logos/ogc-mark.svg)OGCKML](https://loaders.gl/docs/modules/geospatial/kml/formats/kml.md)                      | [`/kmz`](https://loaders.gl/docs/modules/geospatial/kml.md)               | KMZ             |
 | —                                                                                                                                  | [`/shapefile`](https://loaders.gl/docs/modules/geospatial/shapefile.md)   | Shapefile       |
 | —                                                                                                                                  | [`/shp`](https://loaders.gl/docs/modules/geospatial/shapefile.md)         | SHP geometry    |
@@ -28,6 +29,7 @@ Focused parser subpaths load individual implementations. For example, import the
 * [GPX](https://loaders.gl/docs/modules/geospatial/kml/formats/gpx.md)
 * [KML](https://loaders.gl/docs/modules/geospatial/kml/formats/kml.md)
 * [TCX](https://loaders.gl/docs/modules/geospatial/kml/formats/tcx.md)
+* [TopoJSON](https://loaders.gl/docs/modules/geospatial/topojson.md)
 * [Shapefile](https://loaders.gl/docs/modules/geospatial/shapefile/formats/shapefile.md)
 * [TWKB - Tiny Well-Known Binary](https://loaders.gl/docs/modules/geospatial/wkt/formats/twkb.md)
 * [WKB - Well-Known Binary](https://loaders.gl/docs/modules/geospatial/wkt/formats/wkb.md)
@@ -36,7 +38,7 @@ Focused parser subpaths load individual implementations. For example, import the
 
 ## Package exports[​](#package-exports "Direct link to Package exports")
 
-All exported subpaths (<!-- -->47<!-- -->)
+All exported subpaths (<!-- -->50<!-- -->)
 
 These are the package's public exports, including format entry points, parsers, writers, sources, and worker assets.
 
@@ -78,6 +80,9 @@ These are the package's public exports, including format entry points, parsers, 
 |                                                                                                                                    | `@loaders.gl/geospatial/tcx/api`             |
 |                                                                                                                                    | `@loaders.gl/geospatial/tcx/bundled`         |
 |                                                                                                                                    | `@loaders.gl/geospatial/tcx/parser`          |
+|                                                                                                                                    | `@loaders.gl/geospatial/topojson`            |
+|                                                                                                                                    | `@loaders.gl/geospatial/topojson/bundled`    |
+|                                                                                                                                    | `@loaders.gl/geospatial/topojson/parser`     |
 | [![](/images/format-logos/ogc-mark.svg)OGCWKB](https://loaders.gl/docs/modules/geospatial/wkt/formats/wkb.md)                      | `@loaders.gl/geospatial/wkb`                 |
 | [![](/images/format-logos/ogc-mark.svg)OGCWKB](https://loaders.gl/docs/modules/geospatial/wkt/formats/wkb.md)                      | `@loaders.gl/geospatial/wkb/api`             |
 | [![](/images/format-logos/ogc-mark.svg)OGCWKB](https://loaders.gl/docs/modules/geospatial/wkt/formats/wkb.md)                      | `@loaders.gl/geospatial/wkb/bundled`         |

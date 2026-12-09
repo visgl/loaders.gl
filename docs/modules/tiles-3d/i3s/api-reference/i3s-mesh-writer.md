@@ -28,9 +28,11 @@ const archive = await SLPKWriter.encode(layer.files, {
 
 Also exported from `@loaders.gl/tiles-3d/i3s`. The input uses `MeshGeometry` with triangle-list mode 4, packed Float32 or Float64 absolute EPSG:4978 positions, optional unit Float32 ECEF normals, and optional packed unsigned indices. Input arrays remain unchanged. Indices are expanded; triangles retain their winding. The output includes an empty root and a mesh leaf, paged and legacy node indices, geometry, scalar attributes, layer metadata, and archive metadata. Geometry, attributes and JSON resources are individually GZIP compressed with a deterministic timestamp. Encoded PNG/JPEG images retain their original bytes.
 
-Output positions use WGS84 longitude/latitude and ellipsoidal height relative to the leaf center. The writer measures reconstruction error in ECEF meters and rejects positions above `maxPositionError`. Bounds include the reconstructed vertices and numerical center error. Antimeridian wrapping, undefined geographic coordinates, vertex colors, and unknown layouts/attributes are outside this initial profile.
+Output positions use WGS84 longitude/latitude and ellipsoidal height relative to the leaf center. The writer measures reconstruction error in ECEF meters and rejects positions above `maxPositionError`. Bounds enclose the reconstructed vertices. The writer chooses the smaller box volume between ECEF axes and a local east-north-up orientation. Antimeridian wrapping, undefined geographic coordinates, and unknown layouts/attributes are outside this initial profile.
 
 ## Appearance[​](#appearance "Direct link to Appearance")
+
+Raw and Draco geometry store vertex colors as four UInt8 channels. Supply linear RGB or RGBA through `COLOR_0` as Float32 values in \[0, 1] or normalized Uint8/Uint16 values. RGB channels use sRGB encoding. Alpha is linear and defaults to 255 for RGB input.
 
 `material` supports one metallic/roughness material and optional `baseColorTexture`: `baseColorFactor`, `metallicFactor`, `roughnessFactor`, `alphaMode`, `alphaCutoff`, and `doubleSided`. MASK uses an explicit cutoff of 0.5 when omitted, preserving the glTF default rather than substituting the I3S default. Input RGB factors are linear, as in glTF; the writer applies the sRGB transfer curve required by the I3S material profile. Alpha is unchanged. The I3S reader converts material RGB back to linear values for rendering. Other material semantics fail explicitly.
 
@@ -42,12 +44,12 @@ Output positions use WGS84 longitude/latitude and ellipsoidal height relative to
 
 The initial property mapping supports:
 
-| Arrow type        | I3S representation   | Null policy                                                                     |
-| ----------------- | -------------------- | ------------------------------------------------------------------------------- |
-| `utf8`            | UTF-8 String         | Zero byte count for null; a terminator byte for empty string                    |
-| `int32`           | Int32                | Null values rejected                                                            |
-| `float64`         | Float64              | Nonfinite and null values rejected                                              |
-| `int64`, `uint64` | Exact decimal String | Requires `integer64Encoding: 'decimal-string'`; nullable properties retain null |
+| Arrow type                                  | I3S representation   | Null policy                                                                     |
+| ------------------------------------------- | -------------------- | ------------------------------------------------------------------------------- |
+| `utf8`                                      | UTF-8 String         | Zero byte count for null; a terminator byte for empty string                    |
+| `int8`, `uint8`, `int16`, `uint16`, `int32` | Int32                | Null values rejected                                                            |
+| `uint32`, `float32`, `float64`              | Float64              | Nonfinite and null values rejected                                              |
+| `int64`, `uint64`                           | Exact decimal String | Requires `integer64Encoding: 'decimal-string'`; nullable properties retain null |
 
 The explicit 64-bit policy preserves every digit, including identifiers above 2^53, while changing the target field type to String. `decimalStringFields` lists these mappings so the application can report them. Other numeric widths, booleans, enums, arrays, multiple classes, and raw metadata need separately qualified mappings. No automatic string coercion or lossy numeric conversion is performed. Read string attributes with `i3s.attributeValues: 'exact'` to preserve null versus empty strings and strip only the terminator. Strings reject embedded nulls and malformed Unicode.
 
