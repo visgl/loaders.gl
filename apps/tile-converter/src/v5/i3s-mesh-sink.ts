@@ -391,6 +391,7 @@ export function createI3SMeshSink(options: I3SMeshSinkOptions): I3SMeshSink {
       const maximum = [-Infinity, -Infinity, -Infinity];
       for (const {node} of leaves) {
         const center = Ellipsoid.WGS84.cartographicToCartesian(node.obb.center);
+        /** Enclosing half extents along the collection root’s ECEF axes. */
         const extents = projectBoundsExtents(node.obb, new Matrix4());
         for (let axis = 0; axis < 3; axis++) {
           minimum[axis] = Math.min(minimum[axis], center[axis] - extents[axis]);
@@ -538,12 +539,16 @@ function linkMeshHierarchy(
     parent.lodThreshold = hierarchy.lodThreshold;
     const parentCenter = Ellipsoid.WGS84.cartographicToCartesian(parent.obb.center);
     const childCenter = Ellipsoid.WGS84.cartographicToCartesian(node.obb.center);
+    /** Rotation from ECEF into the parent box frame. */
     const ecefToParent = new Matrix4().fromQuaternion(parent.obb.quaternion).transpose();
+    /** Center displacement in the parent box frame. */
     const childOffset = ecefToParent.transformAsVector(
       childCenter.map((value, axis) => value - parentCenter[axis])
     );
+    /** Enclosing half extents of the child projected into the parent box frame. */
     const childExtents = projectBoundsExtents(node.obb, ecefToParent);
     for (let axis = 0; axis < 3; axis++) {
+      /** Extent needed around the fixed parent center to enclose this child. */
       const halfSize = Math.abs(childOffset[axis]) + childExtents[axis] + 1e-7;
       parent.obb.halfSize[axis] = Math.max(parent.obb.halfSize[axis], halfSize);
     }
@@ -552,6 +557,7 @@ function linkMeshHierarchy(
 
 /** Returns the enclosing half extents after projecting all box axes into the target frame. */
 function projectBoundsExtents(bounds: MeshBounds, ecefToTarget: Matrix4): number[] {
+  /** Columns of the box rotation expressed in the target frame. */
   const axes = new Matrix4(ecefToTarget).multiplyRight(
     new Matrix4().fromQuaternion(bounds.quaternion)
   );
