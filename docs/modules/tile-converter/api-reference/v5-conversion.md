@@ -435,6 +435,13 @@ texture/image/sampler extensions and other texture maps are
 rejected. I3S preserves PNG/JPEG bytes and UVs, bakes the selected UV transform, and maps wrapping. I3S output stores vertex colors as sRGB UInt8 RGBA and rejects explicit texture filtering. GLB feature output supports one inline structural metadata table and one attribute-backed feature set. Scalar integer and float32/float64 columns and UTF-8 strings are supported; exact int64/uint64 values remain binary integers. Nullable scalar/string columns use an unused `noData` sentinel, failing if no collision-free sentinel exists. Nested/boolean/enum columns remain unsupported. Stable IDs must be unique; shared vertices are expanded to preserve triangle ownership through Draco. See [I3S mesh authoring](/docs/modules/tiles-3d/i3s/api-reference/i3s-mesh-writer) for the
 precise target property/null profile.
 
+For static glTF meshes declaring `KHR_mesh_quantization`, integer POSITION components
+are read in Float64 through the glTF CPU accessor before the source node transform is applied.
+Normalized byte and short positions use the glTF component ranges. Unnormalized integers retain their numeric
+values. Signed normalized byte and short normals are decoded to unit vectors. Quantized
+UVs that require float storage are decoded while retaining the authored texture transform for
+the target codec. The same rules apply after meshopt decoding.
+
 ### Browser example
 
 The [tile archive example](/examples/i3s-slpk) can inspect an explicit 3D Tiles URL,

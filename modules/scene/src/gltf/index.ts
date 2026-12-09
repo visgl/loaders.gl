@@ -323,6 +323,7 @@ export type {GLTFMaterialVariantData, GLTFMeshInstanceData} from './lib/api/gltf
 export {
   getGLTFAccessor,
   getGLTFAccessorValue,
+  getGLTFAccessorFloatValue,
   setGLTFAccessorValue
 } from './lib/api/gltf-accessors';
 
