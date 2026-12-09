@@ -9,7 +9,10 @@ import {Tiles3DLoader} from '@loaders.gl/tiles-3d/3d-tiles';
 import {Tiles3DSource} from '@loaders.gl/tiles-3d/3d-tiles/bundled';
 import {Tileset3D} from '@loaders.gl/tiles-3d/tileset';
 import type {TilesetSourceInput, TilesetSourceMetadata} from '@loaders.gl/tiles-3d/tileset';
-import type {TilesetSpatialReference} from '@loaders.gl/tiles-3d/spatial';
+import {
+  createTilesetSpatialReference,
+  type TilesetSpatialReference
+} from '@loaders.gl/tiles-3d/spatial';
 import type {DracoLibraryOptions} from '@loaders.gl/scene/draco';
 import {
   createBrowserTilesetConversionSource,
@@ -59,6 +62,8 @@ export interface SelectedMeshSourceOptions {
   readonly allowAdditiveNonLeaves?: boolean;
   /** Maximum selected contents and decoded primitives for a custom flat source. */
   readonly maxMeshes?: number;
+  /** Supplies the native ECEF frame to an otherwise unqualified root document. */
+  readonly declareEcefSource?: boolean;
   /** Distinct inspected content placement identifiers. */
   readonly resourceIds: readonly string[];
   /** Cancellation across qualification, raw reads and decoding. */
@@ -175,7 +180,16 @@ export async function createSelectedMeshConversionSource(
     signal,
     boundedFetcher,
     inspection.rootUrl,
-    dracoLibraryOptions
+    dracoLibraryOptions,
+    options.declareEcefSource
+      ? createTilesetSpatialReference({
+          sourceCrs: 'EPSG:4978',
+          provenance: 'caller-override',
+          coordinateFrame: 'geocentric',
+          axisOrder: 'xyz',
+          heightReference: 'ellipsoidal'
+        })
+      : undefined
   );
   let spatialContext: ReturnType<typeof createTiles3DConversionSpatialContext>;
   try {

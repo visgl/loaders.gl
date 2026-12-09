@@ -1188,3 +1188,54 @@ test('SLPK replacement hierarchy retains parent geometry, child links and explic
     await archive.close();
   }
 });
+
+test('CLI declares native ECEF for a root box without source CRS metadata', async () => {
+  const input = join(directory, 'input', 'root-box-crs.json');
+  const output = join(directory, 'root-box-crs.slpk');
+  await writeFile(
+    input,
+    JSON.stringify({
+      ...root,
+      root: {
+        ...root.root,
+        boundingVolume: {box: [0, 0, 0, 10, 0, 0, 0, 10, 0, 0, 0, 10]},
+        content: {uri: 'nested/triangle.glb'}
+      }
+    })
+  );
+  const argumentsList = [input, '--all-contents', '--output-format', 'slpk'];
+  const errors: string[] = [];
+  const streams = {
+    stdout: () => {},
+    stderr: (message: string) => errors.push(message)
+  };
+  expect(await runTileConverterCLI(['validate', ...argumentsList], streams)).toBe(1);
+  expect(JSON.parse(errors.pop()!)).toMatchObject({
+    code: 'MESH_SOURCE_FRAME_UNSUPPORTED',
+    message: expect.stringContaining('TILESET_CRS_GEOCENTRIC')
+  });
+  expect(
+    await runTileConverterCLI(['validate', ...argumentsList, '--source-crs', 'EPSG:4326'], streams)
+  ).toBe(1);
+  expect(JSON.parse(errors.pop()!)).toMatchObject({
+    code: 'INVALID_NODE_CONVERSION_OPTIONS'
+  });
+  expect(
+    await runTileConverterCLI(
+      ['convert', ...argumentsList, '--source-crs', 'EPSG:4978', '--output', output, '--no-draco'],
+      streams
+    ),
+    errors.join('\n')
+  ).toBe(0);
+  const archive = await parseSLPKArchive(
+    new BlobFile(new Blob([new Uint8Array(await readFile(output))]))
+  );
+  try {
+    const page = JSON.parse(new TextDecoder().decode(await archive.getFile('nodepages/0.json')));
+    expect(page.nodes[1].obb.center[0]).toBeCloseTo(0, 3);
+    expect(page.nodes[1].obb.center[1]).toBeCloseTo(0, 3);
+    expect(page.nodes[1].obb.center[2]).toBeCloseTo(0.5, 4);
+  } finally {
+    await archive.close();
+  }
+});
