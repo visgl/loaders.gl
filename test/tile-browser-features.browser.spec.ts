@@ -221,7 +221,7 @@ test('browser SLPK mapping preserves exact IDs, Unicode, material factors and tr
   }
 });
 
-test('browser 3TZ preserves normalized colors and one selected material, while I3S rejects colors', async () => {
+test('browser 3TZ and SLPK preserve normalized vertex colors with a selected material', async () => {
   const {fetcher, controller, inspection} = await inspectMesh(createMesh(false, true));
   const result = await convertSelectedContents(
     inspection,
@@ -247,16 +247,23 @@ test('browser 3TZ preserves normalized colors and one selected material, while I
   } finally {
     await reader.file.close();
   }
-  await expect(
-    convertSelectedContents(
-      inspection,
-      [inspection.resources[1].resourceId],
-      'slpk',
-      controller.signal,
-      () => {},
-      fetcher
-    )
-  ).rejects.toMatchObject({code: 'I3S_MESH_PROFILE_UNSUPPORTED'});
+  const slpk = await convertSelectedContents(
+    inspection,
+    [inspection.resources[1].resourceId],
+    'slpk',
+    controller.signal,
+    () => {},
+    fetcher
+  );
+  const archive = await parseSLPKArchive(new ArrayBufferFile(await slpk.file.arrayBuffer()));
+  try {
+    const geometry = await archive.getFile('nodes/1/geometries/0', 'http');
+    expect(new Uint8Array(geometry, 8 + 6 * 12, 6 * 4)).toEqual(
+      new Uint8Array(Array(6).fill([255, 188, 0, 255]).flat())
+    );
+  } finally {
+    await archive.file.close();
+  }
 });
 
 test('features require a complete schema and explicit target representation; 3TZ preserves native 64-bit identifiers', async () => {
