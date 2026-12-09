@@ -436,8 +436,8 @@ rejected. I3S preserves PNG/JPEG bytes and UVs, bakes the selected UV transform,
 precise target property/null profile.
 
 For static glTF meshes declaring `KHR_mesh_quantization`, integer POSITION components
-are decoded in Float64 before the source node transform is applied. Normalized byte and
-short positions use the glTF component ranges. Unnormalized integers retain their numeric
+are read in Float64 through the glTF CPU accessor before the source node transform is applied.
+Normalized byte and short positions use the glTF component ranges. Unnormalized integers retain their numeric
 values. The same rule applies after meshopt decoding.
 
 ### Browser example

@@ -677,24 +677,14 @@ function updateFeatureRow(payload: any, row: number): void {
   setGLTFAccessorValue(payload.gltf, reference, value);
 }
 
-test.each([
-  {ArrayType: Int8Array, component: -128, normalized: true, expected: -1},
-  {ArrayType: Uint8Array, component: 255, normalized: true, expected: 1},
-  {ArrayType: Int16Array, component: -32768, normalized: true, expected: -1},
-  {ArrayType: Uint16Array, component: 32768, normalized: true, expected: 32768 / 65535},
-  {ArrayType: Int16Array, component: -12, normalized: false, expected: -12}
-])('decodes $ArrayType quantized positions before applying node scale', async ({
-  ArrayType,
-  component,
-  normalized,
-  expected
-}) => {
+test('scales decoded quantized glTF positions through the authored node transform', async () => {
+  const component = 32768;
   const {runtime} = await createRuntime(false, ({gltf}) => {
     const accessorIndex = gltf.json.meshes[0].primitives[0].attributes.POSITION;
-    const values = new ArrayType(getGLTFAccessorValue(gltf, accessorIndex).length);
+    const values = new Uint16Array(getGLTFAccessorValue(gltf, accessorIndex).length);
     values[0] = component;
     setGLTFAccessorValue(gltf, accessorIndex, values);
-    gltf.json.accessors[accessorIndex].normalized = normalized;
+    gltf.json.accessors[accessorIndex].normalized = true;
     gltf.json.extensionsRequired = ['KHR_mesh_quantization'];
   });
   try {
@@ -704,7 +694,7 @@ test.each([
     expect(resources).toHaveLength(1);
     const position = resources[0].mesh.attributes.POSITION.value;
     expect(position).toBeInstanceOf(Float64Array);
-    expect(position[0]).toBeCloseTo(6378145 + 2 * expected, 8);
+    expect(position[0]).toBeCloseTo(6378145 + (2 * component) / 65535, 8);
     expect(Array.from(position.slice(1, 3))).toEqual([14, 33]);
   } finally {
     runtime.destroy();

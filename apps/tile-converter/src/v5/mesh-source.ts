@@ -5,7 +5,11 @@
 import {Matrix4} from '@math.gl/core/matrix';
 import type {MeshAttribute} from '@loaders.gl/core/schema';
 import type {GLTFWithBuffers, GLTFMeshPrimitive, GLTFMaterial} from '@loaders.gl/scene/gltf';
-import {getGLTFAccessor, getGLTFAccessorValue} from '@loaders.gl/scene/api';
+import {
+  getGLTFAccessor,
+  getGLTFAccessorFloatValue,
+  getGLTFAccessorValue
+} from '@loaders.gl/scene/api';
 import type {Tileset3D, TilesetSourceMetadata} from '@loaders.gl/tiles-3d/tileset';
 import {TileConversionError} from '@loaders.gl/tile-converter/v5/core';
 import type {TileConversionSource} from '@loaders.gl/tile-converter/v5/core';
@@ -311,15 +315,17 @@ async function extractPrimitive(
         'MESH_SOURCE_ATTRIBUTE_UNSUPPORTED',
         `Unsupported mesh attribute ${name}`
       );
-    const value = getGLTFAccessorValue(gltf, reference) as MeshAttribute['value'];
+    const quantizedPosition =
+      name === 'POSITION' &&
+      gltf.json.extensionsRequired?.includes('KHR_mesh_quantization') &&
+      [5120, 5121, 5122, 5123].includes(accessor.componentType);
     attributes[name] = {
-      value,
+      value: quantizedPosition
+        ? getGLTFAccessorFloatValue(gltf, reference)
+        : (getGLTFAccessorValue(gltf, reference) as MeshAttribute['value']),
       size: accessor.type === 'SCALAR' ? 1 : Number(accessor.type.slice(3)),
-      ...(accessor.normalized ? {normalized: true} : {})
+      ...(accessor.normalized && !quantizedPosition ? {normalized: true} : {})
     };
-  }
-  if (attributes.POSITION && gltf.json.extensionsRequired?.includes('KHR_mesh_quantization')) {
-    attributes.POSITION = decodeQuantizedPositions(attributes.POSITION);
   }
   const mesh = validateMeshGeometry(
     {
@@ -369,29 +375,6 @@ async function extractPrimitive(
       contentUri,
       signal,
       gltf
-    )
-  };
-}
-
-/** Decodes integer position components before the existing glTF node transform places them. */
-function decodeQuantizedPositions(attribute: MeshAttribute): MeshAttribute {
-  const values = attribute.value;
-  const maximum =
-    values instanceof Int8Array
-      ? 127
-      : values instanceof Uint8Array
-        ? 255
-        : values instanceof Int16Array
-          ? 32767
-          : values instanceof Uint16Array
-            ? 65535
-            : undefined;
-  if (maximum === undefined) return attribute;
-  const divisor = attribute.normalized ? maximum : 1;
-  return {
-    size: attribute.size,
-    value: Float64Array.from(values, component =>
-      attribute.normalized ? Math.max(component / divisor, -1) : component
     )
   };
 }
