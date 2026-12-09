@@ -172,6 +172,8 @@ For a 3D Tiles or 3TZ input with root box or sphere bounds and no CRS declaratio
 
 Use `tile-converter inspect ./tileset.json --draft-feature-schema` to scan bounded legacy B3DM batch tables without decoding mesh geometry. Save the report’s `featureSchema` object as a schema file, review inferred types and field aliases, and pass it to `convert --feature-schema`. The report lists skipped contents, omitted properties, and nullable numeric fields that need an explicit I3S null replacement policy. The draft’s `omitSourceProperties` list explicitly excludes unsupported legacy source columns.
 
+For inline GLBs, the draft uses the declared field types of one shared property-table class. Draft legacy and inline metadata separately. Review the returned mapping before using it, including the identifier field and any explicit I3S 64-bit or nullable field policies.
+
 Use `--feature-schema ./features.json` with either `convert` or `validate`. The local file contains the existing source mapping directly (no `features` or `i3sFeatures` wrapper):
 
 ```
@@ -198,7 +200,7 @@ Use `--feature-schema ./features.json` with either `convert` or `validate`. The 
 }
 ```
 
-`metadataClass` and `schema.fields` are required. For 3D Tiles, select the exact inline structural-metadata class, or label a legacy batch table. `sourceFeatureIdProperty` selects stable source identifiers; omit it to use integer table-row IDs. `featureIdField` defaults to `feature_id`. Include every remaining source property in the schema; unmapped properties fail instead of being dropped. Fields accept explicit `int8/16/32/64`, `uint8/16/32/64`, `float32`, `float64` or `utf8` types, optional boolean `nullable`, and string-valued `metadata`. The identifier must be nonnullable and use an integer or string type. Optional `batchSize` is 1–65,536. The schema may also contain string-valued `metadata`. Unknown keys, nested/boolean/enum fields and raw metadata controls are rejected by this CLI.
+`metadataClass` is required. For an inline glTF structural-metadata table, omit `schema` to derive fields from the selected class. You can still set `sourceFeatureIdProperty`, `featureIdField`, `batchSize`, and `integer64Encoding`. Legacy B3DM and I3S inputs require an explicit `schema.fields` array. For 3D Tiles, select the exact inline structural-metadata class, or label a legacy batch table. `sourceFeatureIdProperty` selects stable source identifiers; omit it to use integer table-row IDs. `featureIdField` defaults to `feature_id`. Include every remaining source property in the schema; unmapped properties fail instead of being dropped. Fields accept explicit `int8/16/32/64`, `uint8/16/32/64`, `float32`, `float64` or `utf8` types, optional boolean `nullable`, and string-valued `metadata`. The identifier must be nonnullable and use an integer or string type. Optional `batchSize` is 1–65,536. The schema may also contain string-valued `metadata`. Unknown keys, nested/boolean/enum fields and raw metadata controls are rejected by this CLI.
 
 For I3S/SLPK input, also provide `objectIdProperty` (the exact geometry-ID column) and `maxAttributeBytes` (positive, at most 16 MiB per node). This is a separate attribute gate; the shared transport and decoded-data budgets still apply. For example, select `OBJECTID` as both `objectIdProperty` and `sourceFeatureIdProperty` and map it to `feature_id`. Dates, domains and custom mappers remain outside this scalar/string profile.
 
