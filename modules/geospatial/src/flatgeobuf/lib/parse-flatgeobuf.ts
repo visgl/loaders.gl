@@ -306,9 +306,9 @@ function getArrowType(type: FlatGeobufColumnType): Field['type'] {
       return 'float64';
     case FlatGeobufColumnType.String:
     case FlatGeobufColumnType.Json:
-      return 'utf8';
+    // FlatGeobuf stores DateTime as ISO 8601 text, which the reader returns unchanged
     case FlatGeobufColumnType.DateTime:
-      return 'date-millisecond';
+      return 'utf8';
     case FlatGeobufColumnType.Binary:
       return 'binary';
     default:

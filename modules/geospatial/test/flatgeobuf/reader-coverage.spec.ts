@@ -34,7 +34,7 @@ const COLUMN_TYPES = [
   ['double', FlatGeobufColumnType.Double, 'float64'],
   ['string', FlatGeobufColumnType.String, 'utf8'],
   ['json', FlatGeobufColumnType.Json, 'utf8'],
-  ['datetime', FlatGeobufColumnType.DateTime, 'date-millisecond'],
+  ['datetime', FlatGeobufColumnType.DateTime, 'utf8'],
   ['binary', FlatGeobufColumnType.Binary, 'binary']
 ] as const;
 

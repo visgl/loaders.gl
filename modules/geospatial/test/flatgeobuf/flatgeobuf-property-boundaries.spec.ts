@@ -12,6 +12,10 @@ import {
   readFlatGeobufFeatures,
   readFlatGeobufHeader
 } from '../../src/flatgeobuf/lib/flatgeobuf-reader';
+import {
+  parseFlatGeobuf,
+  parseFlatGeobufToArrowTable
+} from '../../src/flatgeobuf/lib/parse-flatgeobuf';
 
 /** Builds a byte vector for a FlatGeobuf properties table. */
 function createByteVector(builder: Builder, bytes: Uint8Array): number {
@@ -227,4 +231,64 @@ test('FlatGeobuf reads column constraints, CRS strings and explicit header flags
     codeString: 'EPSG:4326',
     wkt: 'GEOGCRS["fixture"]'
   });
+});
+
+/** Builds a FlatGeobuf file with one Point feature and one DateTime column. */
+function createDateTimeFile(value: string): ArrayBuffer {
+  const headerBuilder = new Builder(256);
+  const name = headerBuilder.createString('observed');
+  headerBuilder.startObject(10);
+  headerBuilder.addFieldOffset(0, name, 0);
+  headerBuilder.addFieldInt8(1, FlatGeobufColumnType.DateTime, 0);
+  const column = headerBuilder.endObject();
+  headerBuilder.startVector(4, 1, 4);
+  headerBuilder.addOffset(column);
+  const columns = headerBuilder.endVector();
+  headerBuilder.startObject(14);
+  headerBuilder.addFieldInt8(2, FlatGeobufGeometryType.Point, 0);
+  headerBuilder.addFieldOffset(7, columns, 0);
+  headerBuilder.addFieldInt64(8, 1n, 0n);
+  headerBuilder.addFieldInt16(9, 0, 16);
+  headerBuilder.finishSizePrefixed(headerBuilder.endObject());
+  const header = headerBuilder.asUint8Array();
+
+  const text = new TextEncoder().encode(value);
+  const properties = new Uint8Array(6 + text.length);
+  const propertiesView = new DataView(properties.buffer);
+  propertiesView.setUint16(0, 0, true);
+  propertiesView.setUint32(2, text.length, true);
+  properties.set(text, 6);
+
+  const featureBuilder = new Builder(256);
+  const propertiesVector = createByteVector(featureBuilder, properties);
+  featureBuilder.startVector(8, 2, 8);
+  featureBuilder.addFloat64(2);
+  featureBuilder.addFloat64(1);
+  const xy = featureBuilder.endVector();
+  featureBuilder.startObject(8);
+  featureBuilder.addFieldOffset(1, xy, 0);
+  featureBuilder.addFieldInt8(6, FlatGeobufGeometryType.Point, 0);
+  const geometry = featureBuilder.endObject();
+  featureBuilder.startObject(2);
+  featureBuilder.addFieldOffset(0, geometry, 0);
+  featureBuilder.addFieldOffset(1, propertiesVector, 0);
+  featureBuilder.finishSizePrefixed(featureBuilder.endObject());
+  const feature = featureBuilder.asUint8Array();
+
+  const bytes = new Uint8Array(8 + header.length + feature.length);
+  bytes.set([0x66, 0x67, 0x62, 3, 0x66, 0x67, 0x62, 0]);
+  bytes.set(header, 8);
+  bytes.set(feature, 8 + header.length);
+  return bytes.buffer;
+}
+
+test('FlatGeobuf reads a DateTime column as its ISO 8601 text', () => {
+  const arrayBuffer = createDateTimeFile('2024-02-29T13:45:30');
+
+  const table = parseFlatGeobufToArrowTable(arrayBuffer);
+  expect(table.getChild('observed')?.get(0)).toBe('2024-02-29T13:45:30');
+
+  const geojsonTable = parseFlatGeobuf(arrayBuffer, {shape: 'geojson-table'});
+  expect(geojsonTable.features[0].properties).toEqual({observed: '2024-02-29T13:45:30'});
+  expect(geojsonTable.features[0].geometry).toEqual({type: 'Point', coordinates: [1, 2]});
 });
