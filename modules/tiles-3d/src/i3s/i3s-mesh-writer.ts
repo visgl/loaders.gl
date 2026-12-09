@@ -80,7 +80,7 @@ export interface EncodedI3SMeshLayer {
  * Indices are expanded and triangles are stably grouped by feature row without changing winding.
  * WGS84 longitude/latitude/ellipsoidal height offsets are measured against an explicit meter
  * error budget. An empty root and one leaf are emitted in both legacy and paged indices.
- * The profile rejects vertex colors, unknown attributes, unused feature rows, invalid
+ * The profile rejects unknown attributes, unused feature rows, invalid
  * associations, and unsupported property types instead of discarding them. Resource caps bound
  * individual buffers, not peak memory. Independent viewer qualification remains application-owned.
  * Call `await preloadI3SMeshCompression()` before the first synchronous encode.
@@ -124,7 +124,11 @@ export async function encodeI3SMeshLayerWithDraco(
   const textureCoordinates = mesh.attributes.TEXCOORD_0
     ? new Float32Array(geometry, 8 + vertexCount * (normals ? 24 : 12), vertexCount * 2)
     : undefined;
-  const featureOffset = 8 + vertexCount * (12 + (normals ? 12 : 0) + (textureCoordinates ? 8 : 0));
+  const colorOffset = 8 + vertexCount * (12 + (normals ? 12 : 0) + (textureCoordinates ? 8 : 0));
+  const colors = mesh.attributes.COLOR_0
+    ? new Uint8Array(geometry, colorOffset, vertexCount * 4)
+    : undefined;
+  const featureOffset = colorOffset + (colors?.byteLength ?? 0);
   const featureIndices = new Uint32Array(vertexCount);
   const featureIdentifiers = new Int32Array(featureCount);
   for (let index = 0; index < featureCount; index++) {
@@ -141,6 +145,7 @@ export async function encodeI3SMeshLayerWithDraco(
     POSITION: {value: positions, size: 3},
     ...(normals ? {NORMAL: {value: normals, size: 3}} : {}),
     ...(textureCoordinates ? {TEXCOORD_0: {value: textureCoordinates, size: 2}} : {}),
+    ...(colors ? {COLOR_0: {value: colors, size: 4}} : {}),
     'feature-index': {value: featureIndices, size: 1}
   };
   const {modules, useLocalLibraries, CDN: contentDeliveryNetwork} = libraryOptions;
@@ -185,6 +190,7 @@ export async function encodeI3SMeshLayerWithDraco(
       'POSITION',
       'NORMAL',
       'TEXCOORD_0',
+      'COLOR_0',
       'feature-index'
     ]) ||
     decodedFeatureIds?.length !== featureIdentifiers.length ||
@@ -201,6 +207,7 @@ export async function encodeI3SMeshLayerWithDraco(
         'position',
         ...(normals ? ['normal'] : []),
         ...(textureCoordinates ? ['uv0'] : []),
+        ...(colors ? ['color'] : []),
         'feature-index'
       ]
     }
@@ -247,10 +254,10 @@ function prepareMeshLayer(
   }
   for (const [name, attribute] of Object.entries(mesh.attributes)) {
     if (
-      !['POSITION', 'NORMAL', 'TEXCOORD_0'].includes(name) ||
+      !['POSITION', 'NORMAL', 'TEXCOORD_0', 'COLOR_0'].includes(name) ||
       attribute.byteOffset ||
       attribute.byteStride ||
-      (attribute.normalized && name !== 'TEXCOORD_0') ||
+      (attribute.normalized && name !== 'TEXCOORD_0' && name !== 'COLOR_0') ||
       attribute.transform ||
       attribute.componentType
     ) {
@@ -279,6 +286,23 @@ function prepareMeshLayer(
     }
   }
   const vertexCount = positions.value.length / 3;
+  const colors = mesh.attributes.COLOR_0;
+  if (
+    colors &&
+    ((colors.size !== 3 && colors.size !== 4) ||
+      colors.value.length !== vertexCount * colors.size ||
+      (colors.value instanceof Float32Array
+        ? colors.normalized ||
+          colors.value.some(value => !Number.isFinite(value) || value < 0 || value > 1)
+        : !colors.normalized ||
+          !(colors.value instanceof Uint8Array || colors.value instanceof Uint16Array)))
+  ) {
+    throw new Error(
+      'I3S colors require packed Float32 RGB/RGBA in [0, 1] or normalized Uint8/Uint16'
+    );
+  }
+  const colorMaximum =
+    colors?.value instanceof Uint16Array ? 65535 : colors?.value instanceof Uint8Array ? 255 : 1;
   const textureCoordinates = prepareI3SMeshTexture(
     mesh.attributes.TEXCOORD_0,
     vertexCount,
@@ -349,10 +373,10 @@ function prepareMeshLayer(
     triangles[associations?.[triangle] ?? 0].push(triangle);
   if (triangles.some(group => !group.length))
     throw new Error('I3S feature rows must each own at least one complete triangle');
-  const byteLength =
-    8 +
-    outputVertexCount * (12 + (normals ? 12 : 0) + (textureCoordinates ? 8 : 0)) +
-    featureCount * 16;
+  const colorOffset =
+    8 + outputVertexCount * (12 + (normals ? 12 : 0) + (textureCoordinates ? 8 : 0));
+  const featureOffset = colorOffset + (colors ? outputVertexCount * 4 : 0);
+  const byteLength = featureOffset + featureCount * 16;
   if (byteLength > options.maxResourceBytes)
     throw new Error('I3S geometry exceeds maxResourceBytes');
   const minimum = [Infinity, Infinity, Infinity];
@@ -439,6 +463,23 @@ function prepareMeshLayer(
           view.setFloat32(textureOffset, textureCoordinates[sourceIndex * 2], true);
           view.setFloat32(textureOffset + 4, textureCoordinates[sourceIndex * 2 + 1], true);
         }
+        if (colors) {
+          const sourceColorOffset = sourceIndex * colors.size;
+          const targetColorOffset = colorOffset + outputIndex * 4;
+          for (let channel = 0; channel < 3; channel++) {
+            const linear = colors.value[sourceColorOffset + channel] / colorMaximum;
+            view.setUint8(
+              targetColorOffset + channel,
+              Math.round(convertLinearColorToSrgb(linear) * 255)
+            );
+          }
+          view.setUint8(
+            targetColorOffset + 3,
+            colors.size === 4
+              ? Math.round((colors.value[sourceColorOffset + 3] / colorMaximum) * 255)
+              : 255
+          );
+        }
         extent[0] = Math.min(extent[0], reconstructedGeographic[0]);
         extent[1] = Math.min(extent[1], reconstructedGeographic[1]);
         extent[2] = Math.max(extent[2], reconstructedGeographic[0]);
@@ -447,8 +488,6 @@ function prepareMeshLayer(
       }
     }
   }
-  const featureOffset =
-    8 + outputVertexCount * (12 + (normals ? 12 : 0) + (textureCoordinates ? 8 : 0));
   for (let index = 0; index < featureCount; index++) {
     view.setBigUint64(featureOffset + index * 8, BigInt(featureObjectIds[index]), true);
     view.setUint32(featureOffset + featureCount * 8 + index * 8, faceRanges[index * 2], true);
@@ -473,6 +512,7 @@ function prepareMeshLayer(
     position: {type: 'Float32', component: 3},
     ...(normals ? {normal: {type: 'Float32', component: 3}} : {}),
     ...(textureCoordinates ? {uv0: {type: 'Float32', component: 2}} : {}),
+    ...(colors ? {color: {type: 'UInt8', component: 4}} : {}),
     featureId: {type: 'UInt64', component: 1, binding: 'per-feature'},
     faceRange: {type: 'UInt32', component: 2, binding: 'per-feature'}
   };
@@ -483,11 +523,17 @@ function prepareMeshLayer(
       {property: 'vertexCount', type: 'UInt32'},
       {property: 'featureCount', type: 'UInt32'}
     ],
-    ordering: ['position', ...(normals ? ['normal'] : []), ...(textureCoordinates ? ['uv0'] : [])],
+    ordering: [
+      'position',
+      ...(normals ? ['normal'] : []),
+      ...(textureCoordinates ? ['uv0'] : []),
+      ...(colors ? ['color'] : [])
+    ],
     vertexAttributes: {
       position: {valueType: 'Float32', valuesPerElement: 3},
       ...(normals ? {normal: {valueType: 'Float32', valuesPerElement: 3}} : {}),
-      ...(textureCoordinates ? {uv0: {valueType: 'Float32', valuesPerElement: 2}} : {})
+      ...(textureCoordinates ? {uv0: {valueType: 'Float32', valuesPerElement: 2}} : {}),
+      ...(colors ? {color: {valueType: 'UInt8', valuesPerElement: 4}} : {})
     },
     featureAttributeOrder: ['id', 'faceRange'],
     featureAttributes: {

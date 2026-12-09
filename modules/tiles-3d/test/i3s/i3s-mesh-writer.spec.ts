@@ -862,3 +862,26 @@ test('replaces nullable I3S numeric values only with explicit field configuratio
     encodeI3SMeshAttributes({...features, i3sNumericNullValues: {height: Infinity}}, 65536)
   ).toThrow(/height/);
 });
+
+test.each([
+  Uint8Array,
+  Uint16Array
+])('I3S groups normalized RGBA with its triangles (%s)', ArrayType => {
+  const mesh = createMesh();
+  const maximum = 2 ** (ArrayType.BYTES_PER_ELEMENT * 8) - 1;
+  const first = [maximum, 0, 0, 0];
+  const second = [0, maximum, 0, maximum];
+  mesh.attributes.COLOR_0 = {
+    size: 4,
+    normalized: true,
+    value: new ArrayType([...first, ...first, ...first, ...second, ...second, ...second])
+  };
+  const layer = encodeI3SMeshLayer(mesh, {...OPTIONS, features: createFeatures()});
+  const geometry = new GZipDecompressor({useNative: false}).decompressSync(
+    layer.files['nodes/1/geometries/0.bin.gz']
+  );
+  const rgba = new Uint8Array(geometry, 8 + 6 * 24, 6 * 4);
+  expect(Array.from(rgba)).toEqual([
+    0, 255, 0, 255, 0, 255, 0, 255, 0, 255, 0, 255, 255, 0, 0, 0, 255, 0, 0, 0, 255, 0, 0, 0
+  ]);
+});
