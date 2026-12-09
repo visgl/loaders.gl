@@ -50,6 +50,13 @@ export const PARQUET_TYPE_MAPPING: {[type in ParquetType]: DataType} = {
   DECIMAL_FIXED_LEN_BYTE_ARRAY: {type: 'decimal', bitWidth: 128, precision: 38, scale: 0}
 };
 
+/** Arrow unit names for Parquet TIME and TIMESTAMP units. */
+const PARQUET_TIME_UNITS = {
+  MILLIS: 'millisecond',
+  MICROS: 'microsecond',
+  NANOS: 'nanosecond'
+} as const;
+
 export function convertParquetSchema(
   parquetSchema: ParquetSchema,
   parquetMetadata: FileMetaData | null,
@@ -206,6 +213,10 @@ function getFieldType(field: FieldDefinition, options?: {int96AsTimestamp?: bool
   }
   if (field.logicalType?.type === 'UUID') {
     return {type: 'fixed-size-binary', byteWidth: field.typeLength || 16};
+  }
+  if (field.logicalType?.type === 'TIMESTAMP' && field.logicalType.isAdjustedToUTC) {
+    // UTC-adjusted timestamps are instants; local timestamps keep no timezone.
+    return {type: 'timestamp', unit: PARQUET_TIME_UNITS[field.logicalType.unit!], timezone: 'UTC'};
   }
   return PARQUET_TYPE_MAPPING[field.type!];
 }

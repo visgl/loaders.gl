@@ -252,8 +252,12 @@ test('IcebergTableSource loads and validates position and equality delete record
       {file_path: 'data.parquet', pos: 2},
       {file_path: 'data.parquet', pos: 4},
       {file_path: null, pos: 5}
-    ])
-    .mockResolvedValueOnce([{id: 7}, {'1': 8}]);
+    ]);
+  // Equality delete files name their columns, or use field IDs when written without names.
+  source.readAvroTable = vi
+    .fn()
+    .mockResolvedValueOnce(arrow.tableFromArrays({id: Int32Array.of(7)}))
+    .mockResolvedValueOnce(arrow.tableFromArrays({'1': Int32Array.of(8)}));
 
   const positions = await source.loadPositionDeletes(
     [
@@ -270,20 +274,18 @@ test('IcebergTableSource loads and validates position and equality delete record
     'current-schema-id': 1,
     schemas: [{'schema-id': 1, fields: [{id: 1, name: 'id'}]}]
   };
+  const equalityFile = {
+    data: 'equality',
+    format: 'AVRO',
+    content: 2,
+    equalityFieldIds: [1],
+    schemaId: 1
+  };
   const equality = await source.loadEqualityDeletes(
-    [
-      {data: 'ignored', format: 'AVRO', content: 'position'},
-      {
-        data: 'equality',
-        format: 'AVRO',
-        content: 2,
-        equalityFieldIds: [1],
-        schemaId: 1
-      }
-    ],
+    [{data: 'ignored', format: 'AVRO', content: 'position'}, equalityFile, equalityFile],
     metadata
   );
-  expect(equality[0].rows).toEqual([[7], [8]]);
+  expect(equality.map(deleteFile => deleteFile.rows)).toEqual([[[7]], [[8]]]);
 
   await expect(
     source.loadEqualityDeletes(

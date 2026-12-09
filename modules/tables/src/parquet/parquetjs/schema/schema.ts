@@ -19,6 +19,7 @@ import {
 } from './declare';
 import type {ArrayType} from '@loaders.gl/core/schema';
 import {materializeColumns, materializeRows, shredBuffer, shredRecord} from './shred';
+import type {ParquetMaterializeOptions} from './shred';
 import {PARQUET_LOGICAL_TYPES} from './types';
 
 /**
@@ -91,13 +92,16 @@ export class ParquetSchema {
     shredRecord(this, row, rowGroup);
   }
 
-  materializeRows(rowGroup: ParquetRowGroup): ParquetRow[] {
-    return materializeRows(this, rowGroup);
+  materializeRows(rowGroup: ParquetRowGroup, options?: ParquetMaterializeOptions): ParquetRow[] {
+    return materializeRows(this, rowGroup, options);
   }
 
   /** Materializes one decoded row group as top-level column arrays. */
-  materializeColumns(rowGroup: ParquetRowGroup): Record<string, ArrayType> {
-    return materializeColumns(this, rowGroup);
+  materializeColumns(
+    rowGroup: ParquetRowGroup,
+    options?: ParquetMaterializeOptions
+  ): Record<string, ArrayType> {
+    return materializeColumns(this, rowGroup, options);
   }
 
   compress(type: ParquetCompression): this {

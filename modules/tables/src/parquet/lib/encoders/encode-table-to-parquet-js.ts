@@ -368,6 +368,17 @@ function convertFieldToParquetFieldDefinition(
       return {type: 'TIME_NANOS', optional: nullable};
 
     default:
+      if (typeof dataType === 'object' && dataType.type === 'timestamp') {
+        // A timezone marks an instant, which these UTC-adjusted Parquet types store.
+        return convertFieldToParquetFieldDefinition(
+          {...field, type: `timestamp-${dataType.unit}`},
+          rows,
+          geoParquetVersion,
+          geoColumnMetadata,
+          values,
+          int96AsTimestamp
+        );
+      }
       if (typeof dataType === 'object' && dataType.type === 'decimal') {
         const physicalType =
           dataType.precision <= 9

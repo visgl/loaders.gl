@@ -188,7 +188,7 @@ The exact physical constraints and sort orders are defined by Apache's
 | `DECIMAL` | `INT32`, `INT64`, or byte array | Decimal128/256 | ✅ | ✅ | Precision, scale, sign, and big-endian byte representation are preserved |
 | `DATE` | `INT32` days since Unix epoch | DateDay | ✅ | ✅ | Supports dates before the epoch |
 | `TIME` | `INT32` millis or `INT64` micros/nanos | Matching Arrow Time unit | ✅ | ✅ | Retains `isAdjustedToUTC` metadata |
-| `TIMESTAMP` | `INT64` millis/micros/nanos | Matching Arrow Timestamp unit | ✅ | ✅ | Local versus instant semantics are retained in metadata |
+| `TIMESTAMP` | `INT64` millis/micros/nanos | Matching Arrow Timestamp unit | ✅ | ✅ | `isAdjustedToUTC` instants read with timezone `UTC`; local timestamps have no timezone. Counts stay exact, including nested values |
 | `UUID` | 16-byte `FIXED_LEN_BYTE_ARRAY` | FixedSizeBinary(16) | ✅ | ✅ | Stored in network byte order |
 | `FLOAT16` | 2-byte `FIXED_LEN_BYTE_ARRAY` | Float16 | ✅ | ✅ | IEEE-754 binary16 |
 | `JSON` | `BYTE_ARRAY` | Binary/object fallback | ✅ | ✅ | Object-row reads parse JSON; raw bytes remain available |

@@ -4,12 +4,13 @@
 
 import {convertParquetRowGroupToArrow} from './parsers/parse-parquet-to-arrow-js';
 import {
+  convertParquetColumnsToArrow,
+  convertTimestampColumnsToDates,
   hasNativeGeoArrowList,
   materializeParquetArrowColumns
 } from './arrow/materialize-parquet-arrow-columns';
 import {dehydrateArrowTable} from '@math.gl/core/arrow';
 import type {ArrayType} from '@loaders.gl/core/schema';
-import {convertTable} from '@loaders.gl/core/schema-utils';
 
 import {preloadCompressions} from '../parquetjs/compression';
 import {filterParquetRowIndices, gatherParquetColumns} from './parquet-predicate';
@@ -89,7 +90,11 @@ export async function decodeParquetSourceWorkerInput(
     : undefined;
   const sourceRowCount = sourceRowIndices?.length ?? input.rowCount;
   const localRowIndices = input.predicate
-    ? filterParquetRowIndices(input.predicate, columns, sourceRowCount)
+    ? filterParquetRowIndices(
+        input.predicate,
+        convertTimestampColumnsToDates(schema, columns),
+        sourceRowCount
+      )
     : undefined;
   const rowIndices = localRowIndices
     ? localRowIndices.map(rowIndex => sourceRowIndices?.[rowIndex] ?? rowIndex)
@@ -117,15 +122,11 @@ export async function decodeParquetSourceWorkerInput(
     const rowGroupRowOffset = batchRowIndices?.[0] ?? outputRowOffset;
     const arrowTable = directTable
       ? directTable.slice(outputRowOffset, outputRowOffset + rowCount)
-      : convertTable(
-          {
-            shape: 'columnar-table',
-            schema: input.projectedSchema,
-            data: batchLocalRowIndices
-              ? gatherParquetColumns(columns, batchLocalRowIndices, outputColumns)
-              : sliceColumns(columns, outputRowOffset, outputRowOffset + rowCount)
-          },
-          'arrow'
+      : convertParquetColumnsToArrow(
+          input.projectedSchema,
+          batchLocalRowIndices
+            ? gatherParquetColumns(columns, batchLocalRowIndices, outputColumns)
+            : sliceColumns(columns, outputRowOffset, outputRowOffset + rowCount)
         );
     batches.push({
       rowGroupRowOffset,

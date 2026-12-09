@@ -46,17 +46,28 @@ const MAGIC = new Uint8Array([0x4f, 0x62, 0x6a, 0x01]);
 const DEFAULT_SYNC_MARKER = new Uint8Array([
   0x6c, 0x6f, 0x61, 0x64, 0x65, 0x72, 0x73, 0x2e, 0x67, 0x6c, 0x2d, 0x61, 0x76, 0x72, 0x6f, 0x31
 ]);
-/** Arrow timestamp units per second, indexed by `TimeUnit`. */
-const ARROW_TIMESTAMP_UNITS_PER_SECOND = [1n, 1_000n, 1_000_000n, 1_000_000_000n];
-/** Units per second of the Avro timestamp logical types. */
-const AVRO_TIMESTAMP_UNITS_PER_SECOND: Record<string, bigint> = {
-  'timestamp-millis': 1_000n,
-  'timestamp-micros': 1_000_000n,
-  'timestamp-nanos': 1_000_000_000n,
-  'local-timestamp-millis': 1_000n,
-  'local-timestamp-micros': 1_000_000n,
-  'local-timestamp-nanos': 1_000_000_000n
+/** Timestamp units with their ticks per second, indexed by Arrow `TimeUnit`. */
+const TIMESTAMP_UNITS = [
+  {name: 'seconds', perSecond: 1n},
+  {name: 'milliseconds', perSecond: 1_000n},
+  {name: 'microseconds', perSecond: 1_000_000n},
+  {name: 'nanoseconds', perSecond: 1_000_000_000n}
+] as const;
+/** Arrow `TimeUnit` of each Avro timestamp logical type. */
+const AVRO_TIMESTAMP_UNITS: Record<string, arrow.TimeUnit> = {
+  'timestamp-millis': arrow.TimeUnit.MILLISECOND,
+  'timestamp-micros': arrow.TimeUnit.MICROSECOND,
+  'timestamp-nanos': arrow.TimeUnit.NANOSECOND,
+  'local-timestamp-millis': arrow.TimeUnit.MILLISECOND,
+  'local-timestamp-micros': arrow.TimeUnit.MICROSECOND,
+  'local-timestamp-nanos': arrow.TimeUnit.NANOSECOND
 };
+/** Avro logical type suffixes for derived timestamp schemas, indexed by Arrow `TimeUnit`. */
+const AVRO_TIMESTAMP_SUFFIXES = ['millis', 'millis', 'micros', 'nanos'];
+/** Smallest Avro long. */
+const MINIMUM_LONG = -(2n ** 63n);
+/** Largest Avro long. */
+const MAXIMUM_LONG = 2n ** 63n - 1n;
 
 /** Encodes an Arrow table as a null-codec Avro Object Container File. */
 export async function encodeAvro(
@@ -89,7 +100,7 @@ export async function* encodeAvroInChunks(
   yield createAvroHeader(schema, codec, syncMarker, options?.avro?.metadata);
   const fields = schema.fields || [];
   const columnReaders = fields.map(field =>
-    createColumnReader(table.getChild(field.name), field.type, namedTypes)
+    createColumnReader(table.getChild(field.name), field.type, namedTypes, field.name)
   );
   let block = new ByteWriter();
   let blockRowCount = 0;
@@ -122,7 +133,12 @@ function encodeAvroRaw(table: arrow.Table, options: AvroWriterOptions): ArrayBuf
   const fields = schema.fields || [];
   const record: Record<string, unknown> = {};
   for (const field of fields) {
-    record[field.name] = createColumnReader(table.getChild(field.name), field.type, namedTypes)(0);
+    record[field.name] = createColumnReader(
+      table.getChild(field.name),
+      field.type,
+      namedTypes,
+      field.name
+    )(0);
   }
   writeValue(output, schema, record, namedTypes);
   return output.finish().buffer as ArrayBuffer;
@@ -137,7 +153,12 @@ function encodeAvroSingleObject(table: arrow.Table, options: AvroWriterOptions):
   const namedTypes = collectNamedTypes(schema);
   const record: Record<string, unknown> = {};
   for (const field of schema.fields || []) {
-    record[field.name] = createColumnReader(table.getChild(field.name), field.type, namedTypes)(0);
+    record[field.name] = createColumnReader(
+      table.getChild(field.name),
+      field.type,
+      namedTypes,
+      field.name
+    )(0);
   }
   const writer = new ByteWriter();
   writeValue(writer, schema, record, namedTypes);
@@ -155,11 +176,12 @@ type ColumnReader = (rowIndex: number) => unknown;
 function createColumnReader(
   column: arrow.Vector | null,
   schema: AvroSchema,
-  namedTypes: Map<string, AvroSchema>
+  namedTypes: Map<string, AvroSchema>,
+  path: string
 ): ColumnReader {
   // Like Vector.get(), find the row's chunk first and read that one Data with a local index.
   const chunkReaders = (column?.data || []).map(data =>
-    createExactDataReader(data, schema, namedTypes)
+    createDataReader(data, schema, namedTypes, path)
   );
   if (!column || !chunkReaders.length || chunkReaders.some(reader => !reader)) {
     return rowIndex => column?.get(rowIndex);
@@ -177,34 +199,43 @@ function createColumnReader(
 }
 
 /**
- * Walks one Arrow Data and its Avro schema together. Where timestamp data meets an Avro
- * timestamp type, directly or inside records and maps, returns a reader of exact values in Avro
- * units. Returns undefined when no such pair exists, so the column is read with `Vector.get()`.
- * Child data may be longer than its parent, so readers only ever index one Data.
+ * Walks one Arrow Data and its Avro schema together, following struct children, list offsets
+ * and map entries. Where timestamp data meets an Avro timestamp type, reads exact counts in Avro
+ * units. Returns undefined when neither a timestamp pair nor a list is reached, so the column is
+ * read with `Vector.get()`. Child data may be longer than its parent, so readers only ever index
+ * one Data.
  */
-function createExactDataReader(
+function createDataReader(
   data: arrow.Data,
   inputSchema: AvroSchema,
-  namedTypes: Map<string, AvroSchema>
+  namedTypes: Map<string, AvroSchema>,
+  path: string
 ): ColumnReader | undefined {
   const schema = resolveNonNullSchema(inputSchema, namedTypes);
   if (typeof schema !== 'object' || Array.isArray(schema)) return undefined;
-  const avroUnitsPerSecond = schema.logicalType
-    ? AVRO_TIMESTAMP_UNITS_PER_SECOND[schema.logicalType]
-    : undefined;
-  if (avroUnitsPerSecond && arrow.DataType.isTimestamp(data.type)) {
-    // Arrow returns timestamps as epoch milliseconds; Int64 views return the stored counts.
-    const arrowUnitsPerSecond = ARROW_TIMESTAMP_UNITS_PER_SECOND[data.type.unit];
-    const storage = arrow.makeVector(data.clone(new arrow.Int64()));
-    return rowIndex => {
-      const value = storage.get(rowIndex);
-      return value === null
-        ? null
-        : convertTimestampUnit(value, arrowUnitsPerSecond, avroUnitsPerSecond);
-    };
+  const avroUnit = schema.logicalType ? AVRO_TIMESTAMP_UNITS[schema.logicalType] : undefined;
+  if (avroUnit !== undefined && arrow.DataType.isTimestamp(data.type)) {
+    return createTimestampReader(
+      data as arrow.Data<arrow.Timestamp>,
+      schema.logicalType!,
+      avroUnit,
+      path
+    );
+  }
+  if (
+    schema.type === 'array' &&
+    schema.items &&
+    (arrow.DataType.isList(data.type) || arrow.DataType.isFixedSizeList(data.type))
+  ) {
+    return createListReader(
+      data as arrow.Data<arrow.List | arrow.FixedSizeList>,
+      schema.items,
+      namedTypes,
+      path
+    );
   }
   if (schema.type === 'map' && schema.values && arrow.DataType.isMap(data.type)) {
-    return createExactMapReader(data, schema.values, namedTypes);
+    return createMapReader(data as arrow.Data<arrow.Map_>, schema.values, namedTypes, path);
   }
   if (schema.type !== 'record' || !arrow.DataType.isStruct(data.type)) return undefined;
   const fields = schema.fields || [];
@@ -212,34 +243,95 @@ function createExactDataReader(
     const childIndex = data.type.children.findIndex(child => child.name === field.name);
     return childIndex < 0 ? undefined : data.children[childIndex];
   });
-  const exactReaders = fields.map((field, index) => {
+  const childReaders = fields.map((field, index) => {
     const child = children[index];
-    return child ? createExactDataReader(child, field.type, namedTypes) : undefined;
+    return child
+      ? createDataReader(child, field.type, namedTypes, `${path}.${field.name}`)
+      : undefined;
   });
-  if (exactReaders.every(reader => !reader)) return undefined;
-  const readers = exactReaders.map((reader, index): ColumnReader => {
-    const child = children[index];
-    if (reader) return reader;
-    const vector = child && arrow.makeVector(child);
-    return rowIndex => vector?.get(rowIndex);
-  });
+  if (childReaders.every(reader => !reader)) return undefined;
+  const readers = childReaders.map(
+    (reader, index): ColumnReader => reader || createValueReader(children[index])
+  );
   return rowIndex =>
     data.getValid(rowIndex)
       ? Object.fromEntries(fields.map((field, index) => [field.name, readers[index](rowIndex)]))
       : null;
 }
 
+/** Reads values with `Vector.get()`, or undefined for a missing child. */
+function createValueReader(data: arrow.Data | undefined): ColumnReader {
+  const vector = data && arrow.makeVector(data);
+  return rowIndex => vector?.get(rowIndex);
+}
+
+/**
+ * Reads exact timestamp counts in the unit of an Avro timestamp type. An Arrow timestamp with a
+ * timezone is an instant, so it cannot be written to an Avro local timestamp type.
+ */
+function createTimestampReader(
+  data: arrow.Data<arrow.Timestamp>,
+  logicalType: string,
+  avroUnit: arrow.TimeUnit,
+  path: string
+): ColumnReader {
+  if (data.type.timezone && logicalType.startsWith('local-')) {
+    throw new Error(
+      `AvroWriter cannot write instant field "${path}" (timezone ${data.type.timezone}) as Avro ${logicalType}`
+    );
+  }
+  const arrowUnit = data.type.unit;
+  // Arrow reads timestamps as epoch milliseconds; the value buffer holds the stored counts.
+  return rowIndex =>
+    data.getValid(rowIndex)
+      ? convertTimestampCount(data.values[rowIndex] as bigint, arrowUnit, avroUnit, path)
+      : null;
+}
+
+/**
+ * Reads the rows of one Arrow list Data as arrays. List rows follow the value offsets; fixed-size
+ * list rows are `listSize` items of the child, which Arrow slices together with its parent.
+ */
+function createListReader(
+  data: arrow.Data<arrow.List | arrow.FixedSizeList>,
+  itemSchema: AvroSchema,
+  namedTypes: Map<string, AvroSchema>,
+  path: string
+): ColumnReader {
+  const [items] = data.children;
+  const itemReader =
+    createDataReader(items, itemSchema, namedTypes, `${path}.items`) || createValueReader(items);
+  const {valueOffsets} = data;
+  const listSize = arrow.DataType.isFixedSizeList(data.type) ? data.type.listSize : 0;
+  return rowIndex => {
+    if (!data.getValid(rowIndex)) return null;
+    const values: unknown[] = [];
+    const start = listSize ? rowIndex * listSize : valueOffsets[rowIndex];
+    const end = listSize ? start + listSize : valueOffsets[rowIndex + 1];
+    for (let itemIndex = start; itemIndex < end; itemIndex++) {
+      values.push(itemReader(itemIndex));
+    }
+    return values;
+  };
+}
+
 /**
  * Reads the rows of one Arrow map Data as JavaScript maps whose values come from an exact value
  * reader. Like Arrow's own map reader, the value offsets index the Data's entries child.
  */
-function createExactMapReader(
-  data: arrow.Data,
+function createMapReader(
+  data: arrow.Data<arrow.Map_>,
   valueSchema: AvroSchema,
-  namedTypes: Map<string, AvroSchema>
+  namedTypes: Map<string, AvroSchema>,
+  path: string
 ): ColumnReader | undefined {
   const [entries] = data.children;
-  const valueReader = createExactDataReader(entries.children[1], valueSchema, namedTypes);
+  const valueReader = createDataReader(
+    entries.children[1],
+    valueSchema,
+    namedTypes,
+    `${path}.values`
+  );
   if (!valueReader) return undefined;
   const keys = arrow.makeVector(entries.children[0]);
   const {valueOffsets} = data;
@@ -288,18 +380,34 @@ function isNullSchema(schema: AvroSchema): boolean {
   return !Array.isArray(schema) && isNullSchema(schema.type);
 }
 
-/** Converts an epoch count between units, rounding toward negative infinity. */
-function convertTimestampUnit(
+/**
+ * Converts an epoch count between units: multiplies for a finer unit and divides for a coarser
+ * one. Rejects a result outside the Avro long range and a division that leaves a remainder.
+ */
+function convertTimestampCount(
   value: bigint,
-  fromUnitsPerSecond: bigint,
-  toUnitsPerSecond: bigint
+  fromUnit: arrow.TimeUnit,
+  toUnit: arrow.TimeUnit,
+  path: string
 ): bigint {
-  if (toUnitsPerSecond >= fromUnitsPerSecond) {
-    return value * (toUnitsPerSecond / fromUnitsPerSecond);
+  const from = TIMESTAMP_UNITS[fromUnit];
+  const to = TIMESTAMP_UNITS[toUnit];
+  if (to.perSecond >= from.perSecond) {
+    const result = value * (to.perSecond / from.perSecond);
+    if (result < MINIMUM_LONG || result > MAXIMUM_LONG) {
+      throw new Error(
+        `AvroWriter cannot convert field "${path}" from ${from.name} to ${to.name}: ${value} overflows an Avro long`
+      );
+    }
+    return result;
   }
-  const divisor = fromUnitsPerSecond / toUnitsPerSecond;
-  const quotient = value / divisor;
-  return value % divisor < 0n ? quotient - 1n : quotient;
+  const divisor = from.perSecond / to.perSecond;
+  if (value % divisor !== 0n) {
+    throw new Error(
+      `AvroWriter cannot convert field "${path}" from ${from.name} to ${to.name} without losing precision: ${value}`
+    );
+  }
+  return value / divisor;
 }
 
 /** Encodes the OCF header and metadata map. */
@@ -364,20 +472,24 @@ function deriveRecordSchema(table: arrow.Table): AvroSchema {
     name: 'ArrowRecord',
     fields: table.schema.fields.map(field => ({
       name: field.name,
-      type: deriveFieldSchema(field.type.toString())
+      type: deriveFieldSchema(field.type)
     }))
   };
 }
 
-/** Maps common Arrow type names to Avro primitive types. */
-function deriveFieldSchema(typeName: string): AvroSchema {
+/** Maps common Arrow types to Avro primitive types. */
+function deriveFieldSchema(arrowType: arrow.DataType): AvroSchema {
+  if (arrow.DataType.isTimestamp(arrowType)) {
+    // A timezone marks an instant; Avro has no second unit, so seconds widen exactly to millis.
+    const prefix = arrowType.timezone ? 'timestamp' : 'local-timestamp';
+    return {type: 'long', logicalType: `${prefix}-${AVRO_TIMESTAMP_SUFFIXES[arrowType.unit]}`};
+  }
+  const typeName = arrowType.toString();
   const type = typeName.toLowerCase();
   if (type.includes('utf8') || type.includes('string')) return 'string';
   if (type.includes('binary')) return 'bytes';
   if (type.includes('bool')) return 'boolean';
   if (type.includes('dateday')) return {type: 'int', logicalType: 'date'};
-  if (type.includes('timestampmillisecond')) return {type: 'long', logicalType: 'timestamp-millis'};
-  if (type.includes('timestampmicrosecond')) return {type: 'long', logicalType: 'timestamp-micros'};
   if (type.includes('int8') || type.includes('int16') || type.includes('int32')) return 'int';
   if (type.includes('int64') || type.includes('uint64')) return 'long';
   if (type.includes('float32')) return 'float';
@@ -446,7 +558,8 @@ function writeValue(
       writer.writeFixed(toBytes(value), schema.size || 0);
       break;
     case 'array': {
-      const values = Array.isArray(value) ? value : [];
+      // Arrow list values read with `Vector.get()` are vectors, not arrays.
+      const values = isListValue(value) ? Array.from(value) : [];
       if (values.length) {
         writer.writeLong(values.length);
         for (const item of values) writeValue(writer, schema.items as AvroSchema, item, namedTypes);
@@ -496,9 +609,14 @@ function canEncode(
   if (typeof schema.type !== 'string') return canEncode(schema.type, value, namedTypes);
   if (schema.type === 'record')
     return isRecordSchema(schema) && value != null && typeof value === 'object';
-  if (schema.type === 'array') return Array.isArray(value);
+  if (schema.type === 'array') return isListValue(value);
   if (schema.type === 'map') return value != null && typeof value === 'object';
   return value != null;
+}
+
+/** Checks whether a value holds the items of an Avro array: a JavaScript array or Arrow vector. */
+function isListValue(value: unknown): value is Iterable<unknown> {
+  return Array.isArray(value) || value instanceof arrow.Vector;
 }
 
 /** Resolves a named schema reference. */

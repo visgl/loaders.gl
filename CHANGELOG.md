@@ -11,7 +11,11 @@
 - Read the GDAL `_CRS` attribute in GeoZarr: `wkt`, an OGC EPSG `url`, or `projjson` only.
 - Bake `KHR_texture_transform` rotations in the direction the extension defines. Before, `GLTFLoader` turned the UVs the opposite way.
 - Bake I3S mesh writer texture rotations in the same direction as `GLTFLoader`. Before, `encodeI3SMeshLayer` and SLPK conversion turned the UVs the opposite way.
-- Read Avro `timestamp-micros` values into Arrow `TimestampMicrosecond` columns with every microsecond, whatever the `longType`. Before, `AvroLoader` rounded them to `TimestampMillisecond`. `AvroWriter` writes Arrow timestamp columns, and timestamp fields and values of struct and map columns, in the unit of the schema's Avro timestamp type.
+- Read Avro `timestamp-micros` values into Arrow `Timestamp<MICROSECOND, UTC>` columns with every microsecond, whatever the `longType`, and `local-timestamp-micros` values into `Timestamp<MICROSECOND>` columns without a timezone. Before, `AvroLoader` rounded `timestamp-micros` to `TimestampMillisecond` and returned `local-timestamp-micros` as numbers. `timestamp-millis` columns now carry timezone `UTC`.
+- Read Parquet `TIMESTAMP` columns with `isAdjustedToUTC` as Arrow timestamps with timezone `UTC`, and keep exact counts inside lists, maps and structs and in `ParquetSource` batches. Before, nested values and every `ParquetSource` value were rounded to milliseconds.
+- Compare Iceberg equality-delete timestamps by their exact counts, so a delete removes only its own microsecond. Instants (`timestamptz`) never match local timestamps (`timestamp`).
+- `AvroWriter` writes every timestamp in Arrow columns, structs, maps and lists in the unit of the schema's Avro timestamp type. It rejects conversions that lose precision or overflow, naming the field and units, and rejects writing a timestamp with a timezone to an Avro local timestamp type. Before, it rounded down and wrote Arrow list columns as empty arrays.
+- Keep Arrow timestamp timezones in loaders.gl schemas, so they survive schema conversion and worker transport.
 
 ### v5.0.0
 

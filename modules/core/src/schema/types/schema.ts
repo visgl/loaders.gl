@@ -41,6 +41,12 @@ export type DataType =
   | 'interval-yearmonth'
   // Composite types
   | {type: 'decimal'; bitWidth: number; precision: number; scale: number}
+  /** Timestamp with a timezone. Timestamps without a timezone use the `timestamp-*` names. */
+  | {
+      type: 'timestamp';
+      unit: 'second' | 'millisecond' | 'microsecond' | 'nanosecond';
+      timezone: string;
+    }
   | {type: 'list'; children: Field[]} // one child only
   | {type: 'large-list'; children: Field[]} // one child only, with 64-bit offsets
   | {type: 'struct'; children: Field[]}

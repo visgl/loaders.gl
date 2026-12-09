@@ -30,11 +30,19 @@ Avro binary fields without a recognized logical type use Arrow `Binary` for
 including empty byte arrays and nullable values. These types also apply inside
 records, arrays, and maps.
 
-Avro `date` and `timestamp-millis` values use Arrow `TimestampMillisecond`. `timestamp-micros`
-values use Arrow `TimestampMicrosecond` and keep every microsecond, whatever the `longType`.
-Other long-based time logical types return their stored counts as numbers, or as `bigint` with
-`longType: 'bigint'`. `AvroWriter` converts Arrow timestamp columns, and timestamp fields and
-values of struct and map columns, to the unit of the Avro timestamp type in the schema.
+Avro `timestamp-millis` and `timestamp-micros` values are instants. They use Arrow
+`Timestamp<MILLISECOND, UTC>` and `Timestamp<MICROSECOND, UTC>`. `local-timestamp-micros` values
+use `Timestamp<MICROSECOND>` without a timezone. The schema picks the type, so empty and all-null
+columns have it too. Microsecond columns keep every microsecond, whatever the `longType`. Avro
+`date` values use `Timestamp<MILLISECOND>`. `timestamp-nanos`, `local-timestamp-millis` and
+`local-timestamp-nanos` return their stored counts as numbers, or as `bigint` with
+`longType: 'bigint'`.
+
+`AvroWriter` converts every Arrow timestamp, including those in struct, map and list columns, to
+the unit of the Avro timestamp type in the schema. It throws when a conversion would lose
+precision or overflow an Avro long, naming the field path and both units. It also throws when a
+timestamp with a timezone is written to a `local-timestamp-*` type. Without a schema, a timestamp
+with a timezone is written as `timestamp-*` and one without as `local-timestamp-*`.
 
 ## Loader options
 

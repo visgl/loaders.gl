@@ -923,7 +923,9 @@ class AvroReader {
       default:
         // Microsecond timestamps keep all 64 bits regardless of `longType`.
         value =
-          schema.type === 'long' && schema.logicalType === 'timestamp-micros'
+          schema.type === 'long' &&
+          (schema.logicalType === 'timestamp-micros' ||
+            schema.logicalType === 'local-timestamp-micros')
             ? this.readBigIntLong()
             : this.readPrimitive(schema.type);
         break;

@@ -24,6 +24,10 @@ import {
 } from '../arrow/normalize-parquet-collections';
 import {createNestedArrowVector} from '../arrow/create-nested-arrow-vector';
 import {getSchemaFromParquetReader} from './get-parquet-schema';
+import {makeTimestampCountVector} from '../../../lib/arrow-timestamp-storage';
+
+/** Materializes timestamps as stored counts, which `makeTimestampCountVector` keeps exact. */
+const EXACT_TIMESTAMP_MATERIALIZATION = {preserveTimestampCounts: true};
 
 /** Largest byte value copied inline to avoid TypedArray#set call overhead. */
 const MAXIMUM_INLINE_BYTE_COPY_LENGTH = 7;
@@ -357,29 +361,42 @@ function convertRowGroupSliceToArrow(
       continue;
     }
 
-    let fullColumn = materializeColumn(parquetSchema, rowGroup, field.name);
+    let fullColumn = materializeColumn(
+      parquetSchema,
+      rowGroup,
+      field.name,
+      EXACT_TIMESTAMP_MATERIALIZATION
+    );
     if (parquetField.fields && hasStandardNestedCollection(parquetField, field.type)) {
-      materializedRows ||= materializeRows(parquetSchema, rowGroup);
+      materializedRows ||= materializeRows(
+        parquetSchema,
+        rowGroup,
+        EXACT_TIMESTAMP_MATERIALIZATION
+      );
       const normalizedValues = materializedRows
         .slice(start, end)
         .map(row => normalizeNestedParquetValue(row[field.name], parquetField, field.type));
-      vectors[field.name] = arrow.vectorFromArray(
+      vectors[field.name] = makeTimestampCountVector(
         normalizedValues.map(value => normalizeLegacyArrowValue(value, field)),
         field.type
       );
       continue;
     }
     if (!fullColumn && parquetField.fields) {
-      materializedRows ||= materializeRows(parquetSchema, rowGroup);
+      materializedRows ||= materializeRows(
+        parquetSchema,
+        rowGroup,
+        EXACT_TIMESTAMP_MATERIALIZATION
+      );
       const values = materializedRows
         .slice(start, end)
         .map(row => normalizeLegacyArrowValue(row[field.name], field));
-      vectors[field.name] = arrow.vectorFromArray(values, field.type);
+      vectors[field.name] = makeTimestampCountVector(values, field.type);
       continue;
     }
     fullColumn ||= new Array(rowGroup.rowCount).fill(null);
     const column = sliceColumn(fullColumn, start, end);
-    vectors[field.name] = arrow.vectorFromArray(
+    vectors[field.name] = makeTimestampCountVector(
       normalizeArrowColumn(column, field.type),
       field.type
     );

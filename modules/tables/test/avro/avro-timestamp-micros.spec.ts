@@ -62,10 +62,18 @@ async function encodeFixture(): Promise<ArrayBuffer> {
   });
 }
 
-/** Checks the Arrow type and the exact microsecond counts of a column. */
-function expectMicroseconds(column: arrow.Vector | null, values: (bigint | null)[]): void {
+/**
+ * Checks the Arrow type, timezone and exact microsecond counts of a column. Avro
+ * `timestamp-micros` is an instant, so it reads with timezone UTC.
+ */
+function expectMicroseconds(
+  column: arrow.Vector | null,
+  values: (bigint | null)[],
+  timezone: string | null = 'UTC'
+): void {
   expect(column?.type).toBeInstanceOf(arrow.Timestamp);
   expect((column?.type as arrow.Timestamp).unit).toBe(arrow.TimeUnit.MICROSECOND);
+  expect((column?.type as arrow.Timestamp).timezone ?? null).toBe(timezone);
   expect(getTimestampStorage(column!)).toEqual(values);
 }
 
@@ -359,7 +367,8 @@ test('Avro resolves timestamp-micros reader defaults and plain long projections'
 });
 
 test('AvroWriter converts Arrow timestamps to the units of Avro timestamp types', async () => {
-  const values = [1_700_000_000_123_456n, -1_500n, null];
+  // Every value is a whole number of milliseconds, so each conversion is exact.
+  const values = [1_700_000_000_123_000n, -2_000n, null];
   const schema = {
     type: 'record',
     name: 'Times',
@@ -394,20 +403,20 @@ test('AvroWriter converts Arrow timestamps to the units of Avro timestamp types'
   expect(Array.from(table.getChild('millis')!)).toEqual([1_700_000_000_123, -2, null]);
   expectMicroseconds(table.getChild('micros'), values);
   expect(Array.from(table.getChild('nanos')!)).toEqual([
-    1_700_000_000_123_456_000n,
-    -1_500_000n,
+    1_700_000_000_123_000_000n,
+    -2_000_000n,
     null
   ]);
-  expect(Array.from(table.getChild('localMicros')!)).toEqual(values);
+  expectMicroseconds(table.getChild('localMicros'), values, null);
   expect(Array.from(table.getChild('localNanos')!)).toEqual([
-    1_700_000_000_123_456_000n,
-    -1_500_000n,
+    1_700_000_000_123_000_000n,
+    -2_000_000n,
     null
   ]);
   expectMicroseconds(table.getChild('fromMillis'), [1_700_000_000_123_000n, -2_000n, null]);
 });
 
-test('Avro keeps timestamp-millis, time-micros and local-timestamp-micros decoding', async () => {
+test('Avro decodes timestamp-millis, time-micros and local-timestamp-micros', async () => {
   const schema = {
     type: 'record',
     name: 'Times',
@@ -426,6 +435,5 @@ test('Avro keeps timestamp-millis, time-micros and local-timestamp-micros decodi
   expect(table.getChild('millis')!.get(0)).toBe(1_234);
   expect(table.getChild('time')!.type).toBeInstanceOf(arrow.Float64);
   expect(table.getChild('time')!.get(0)).toBe(42_000);
-  expect(table.getChild('local')!.type).toBeInstanceOf(arrow.Float64);
-  expect(table.getChild('local')!.get(0)).toBe(1_234_567);
+  expectMicroseconds(table.getChild('local'), [1_234_567n], null);
 });
