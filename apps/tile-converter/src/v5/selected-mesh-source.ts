@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) vis.gl contributors
 
-import {prepareMeshHierarchy} from './mesh-hierarchy.js';
+import {prepareMeshHierarchy, type MeshHierarchyLimits} from './mesh-hierarchy.js';
 import {coreApi, parse} from '@loaders.gl/core';
 import type {Loader, LoaderOptions} from '@loaders.gl/core/loader-utils';
 import {Tiles3DLoader} from '@loaders.gl/tiles-3d/3d-tiles';
@@ -57,6 +57,8 @@ export interface SelectedMeshSourceOptions {
   readonly preserveHierarchy?: boolean;
   /** Permit known additive parent contents in flat output; never keep source LOD. */
   readonly allowAdditiveNonLeaves?: boolean;
+  /** Node SLPK hierarchy qualification limits. */
+  readonly slpkHierarchyLimits?: MeshHierarchyLimits;
   /** Maximum selected contents and decoded primitives for a custom flat source. */
   readonly maxMeshes?: number;
   /** Distinct inspected content placement identifiers. */
@@ -116,7 +118,8 @@ export async function createSelectedMeshConversionSource(
   if (
     !Number.isSafeInteger(maxMeshes) ||
     maxMeshes < 1 ||
-    ((!options.source || preserveHierarchy) && maxMeshes > SELECTED_MESH_LIMITS.maxMeshResources)
+    ((!options.source || (preserveHierarchy && !options.slpkHierarchyLimits)) &&
+      maxMeshes > SELECTED_MESH_LIMITS.maxMeshResources)
   )
     throw new TileConversionError(
       'INVALID_SELECTED_MESH_OPTIONS',
@@ -137,7 +140,7 @@ export async function createSelectedMeshConversionSource(
       'MESH_HIERARCHY_UNSUPPORTED',
       'preserveHierarchy must be a boolean'
     );
-  if (preserveHierarchy) prepareMeshHierarchy(inspection, resourceIds);
+  if (preserveHierarchy) prepareMeshHierarchy(inspection, resourceIds, options.slpkHierarchyLimits);
   const descriptors = inspection.resources.filter(resource =>
     resourceIds.includes(resource.resourceId)
   );

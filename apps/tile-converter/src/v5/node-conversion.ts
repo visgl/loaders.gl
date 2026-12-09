@@ -29,7 +29,7 @@ import type {
   MeshSourceFeatureOptions
 } from '@loaders.gl/tile-converter/v5/adapters';
 import {createNodeTilesetConversionSource} from './node-source.js';
-import {prepareMeshHierarchy} from './mesh-hierarchy.js';
+import {prepareMeshHierarchy, type MeshHierarchyLimits} from './mesh-hierarchy.js';
 import {createNodeI3SConversionSource} from './node-i3s-source.js';
 import type {NodeTilesetConversionSourceOptions} from './node-source.js';
 
@@ -216,13 +216,22 @@ async function convertNodeTilesetWithStorage(
           resource => resource.resourceId
         )
       : options.resourceIds;
-    const slpkHierarchy =
+    const slpkHierarchyLimits =
       options.slpkLodThreshold === undefined
+        ? undefined
+        : {
+            maxMeshes,
+            maxTiles: Math.max(256, maxMeshes * 4),
+            maxDocuments: sourceOptions.maxTilesetDocuments
+          };
+    const slpkHierarchy =
+      options.slpkLodThreshold === undefined || !slpkHierarchyLimits
         ? undefined
         : {
             parents: prepareSlpkHierarchy(
               inspection as BrowserTilesetConversionInspection,
-              resourceIds
+              resourceIds,
+              slpkHierarchyLimits
             ),
             lodThreshold: options.slpkLodThreshold
           };
@@ -249,6 +258,7 @@ async function convertNodeTilesetWithStorage(
               resourceIds,
               preserveHierarchy: options.preserveHierarchy,
               maxMeshes: options.maxMeshes,
+              slpkHierarchyLimits,
               allowAdditiveNonLeaves: options.outputFormat === 'slpk',
               features: options.features,
               signal,
@@ -547,9 +557,10 @@ function createNodeArchiveResourceSink(
 /** Qualifies replacement-only tiles and links each mesh to its nearest mesh ancestor. */
 function prepareSlpkHierarchy(
   inspection: BrowserTilesetConversionInspection,
-  resourceIds: readonly string[]
+  resourceIds: readonly string[],
+  limits: MeshHierarchyLimits
 ): ReadonlyMap<string, string | null> {
-  const hierarchy = prepareMeshHierarchy(inspection, resourceIds);
+  const hierarchy = prepareMeshHierarchy(inspection, resourceIds, limits);
   if (
     hierarchy.coordinateEpoch !== undefined ||
     hierarchy.nodes.some(node => node.refine !== 'REPLACE' || node.resourceIds.length > 1)

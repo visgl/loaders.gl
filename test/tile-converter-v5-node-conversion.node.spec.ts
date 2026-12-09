@@ -1016,9 +1016,12 @@ test('Node CLI can raise the inspection budget above 32 document placements', as
   expect(JSON.parse(output[0]).resources).toHaveLength(32);
 });
 
-test('Node CLI raises the SLPK content and primitive budget above 64', async () => {
-  const input = join(directory, 'input', 'mesh-budget.json');
-  const output = join(directory, 'mesh-budget.slpk');
+test.each([
+  false,
+  true
+])('Node CLI raises the SLPK mesh budget above 64 (preserve hierarchy %s)', async preserveHierarchy => {
+  const input = join(directory, 'input', `mesh-budget-${preserveHierarchy}.json`);
+  const output = join(directory, `mesh-budget-${preserveHierarchy}.slpk`);
   await writeFile(
     input,
     JSON.stringify({
@@ -1026,6 +1029,7 @@ test('Node CLI raises the SLPK content and primitive budget above 64', async () 
       root: {
         ...root.root,
         content: undefined,
+        refine: 'REPLACE',
         children: Array.from({length: 65}, () => ({
           ...nested.root,
           boundingVolume: root.root.boundingVolume,
@@ -1042,12 +1046,13 @@ test('Node CLI raises the SLPK content and primitive budget above 64', async () 
     'slpk',
     '--output',
     output,
-    '--no-draco'
+    '--no-draco',
+    ...(preserveHierarchy ? ['--preserve-hierarchy', '--slpk-lod-threshold', '64'] : [])
   ];
   const errors: string[] = [];
   const callbacks = {stdout: () => {}, stderr: (line: string) => errors.push(line)};
   expect(await runTileConverterCLI(argumentsList, callbacks)).toBe(1);
-  expect(errors.pop()).toContain('1 and 64');
+  expect(errors.pop()).toContain(preserveHierarchy ? 'at most 64' : '1 and 64');
   expect(await runTileConverterCLI([...argumentsList, '--max-meshes', '65'], callbacks)).toBe(0);
   const archive = await parseSLPKArchive(
     new BlobFile(new Blob([new Uint8Array(await readFile(output))]))

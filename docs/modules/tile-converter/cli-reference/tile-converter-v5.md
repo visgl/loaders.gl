@@ -242,7 +242,9 @@ the complete external-reference chain, such as `tile-root-content-0/tile-root-co
 For replacement LOD, use `--preserve-hierarchy --slpk-lod-threshold N` with a
 positive I3S `maxScreenThresholdSQ` value. This profile requires a complete explicit
 REPLACE hierarchy with at most one content per tile and one primitive per content.
-It uses the existing hierarchy limits of 32 document placements, 256 tiles, and 64 meshes.
+The default limits are 32 documents, 256 tiles and 64 meshes. For larger SLPK hierarchies,
+raise `--max-meshes` (up to 1,000) and `--max-documents` (up to 256) within the existing
+byte budgets. The tile limit is 256 or four times the selected mesh limit, whichever is larger.
 Contentless ancestors collapse to their nearest geometry-bearing ancestor or the
 synthetic root. Internal meshes retain their geometry and use the supplied threshold.
 Legacy node documents also carry the equivalent screen-diameter threshold.
