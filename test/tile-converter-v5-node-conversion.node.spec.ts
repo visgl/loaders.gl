@@ -680,10 +680,71 @@ test('CLI feature schema preserves exact identifiers and nullable strings throug
     expect.arrayContaining([expect.objectContaining({code: 'I3S_INTEGER_DECIMAL_STRING'})])
   );
 
+  await writeFile(
+    mapping,
+    JSON.stringify({
+      metadataClass: 'building',
+      sourceFeatureIdProperty: 'feature_id',
+      integer64Encoding: 'decimal-string'
+    })
+  );
+  expect(await runTileConverterCLI(slpkArguments, destinations), stderr.join('\n')).toBe(0);
+  expect(JSON.parse(stdout.pop()!).report.outputResources).toBe(1);
+  expect(
+    await runTileConverterCLI(['inspect', input, '--draft-feature-schema'], destinations)
+  ).toBe(0);
+  expect(JSON.parse(stdout.pop()!)).toMatchObject({
+    featureSchema: {
+      metadataClass: 'building',
+      featureIdField: 'feature_id_2',
+      schema: {
+        fields: [
+          {name: 'feature_id', type: 'uint64'},
+          {name: 'feature_id_2', type: 'uint32', nullable: false},
+          {name: 'label', type: 'utf8', nullable: true}
+        ]
+      }
+    },
+    schemaDraft: {sampledTables: 1, skippedContents: 0}
+  });
+
   expect(
     await runTileConverterCLI(['inspect', input, '--feature-schema', mapping], destinations)
   ).toBe(1);
   expect(JSON.parse(stderr.pop()!).code).toBe('CLI_USAGE_ERROR');
+});
+
+test('CLI schema drafting reports an external glTF schema explicitly', async () => {
+  const input = join(directory, 'input', 'external-feature-schema.json');
+  const mesh = GLTFWriter.encodeSync!({
+    json: {
+      asset: {version: '2.0'},
+      extensionsUsed: ['EXT_structural_metadata'],
+      extensions: {
+        EXT_structural_metadata: {
+          schemaUri: 'unloaded-schema.json',
+          propertyTables: [{class: 'building', count: 1}]
+        }
+      }
+    },
+    buffers: []
+  });
+  await writeFile(join(directory, 'input', 'external-feature.glb'), new Uint8Array(mesh));
+  await writeFile(
+    input,
+    JSON.stringify({...root, root: {...root.root, content: {uri: 'external-feature.glb'}}})
+  );
+  const stderr: string[] = [];
+  expect(
+    await runTileConverterCLI(['inspect', input, '--draft-feature-schema'], {
+      stdout: () => {},
+      stderr: message => stderr.push(message)
+    })
+  ).toBe(1);
+  expect(JSON.parse(stderr[0])).toMatchObject({
+    code: 'SCHEMA_DRAFT_EXTERNAL',
+    message: 'Schema drafting uses only inline GLB metadata'
+  });
 });
 
 test('CLI converts ordered multi-content and multi-primitive tiles into indexed 3TZ without flattening', async () => {

@@ -31,7 +31,8 @@ import {
 } from '@loaders.gl/tile-converter/v5/adapters';
 import type {
   MeshSourceResource,
-  MeshSourceFeatureOptions
+  MeshSourceFeatureOptions,
+  MeshSourceSchemaOptions
 } from '@loaders.gl/tile-converter/v5/adapters';
 
 /** Required transport, decoded geometry, retained output, and archive budgets for this demo. */
@@ -78,7 +79,7 @@ export interface SelectedMeshSourceOptions {
     BrowserTilesetConversionInputResource
   >;
   /** Explicit feature mapping, or the qualified inline structural metadata profile. */
-  readonly features?: MeshSourceFeatureOptions;
+  readonly features?: MeshSourceFeatureOptions | MeshSourceSchemaOptions;
   /** Transport and decoded mesh budget. An injected source can supply a larger budget. */
   readonly maxInputBytes?: number;
 }
