@@ -862,3 +862,64 @@ test('replaces nullable I3S numeric values only with explicit field configuratio
     encodeI3SMeshAttributes({...features, i3sNumericNullValues: {height: Infinity}}, 65536)
   ).toThrow(/height/);
 });
+
+test.each([
+  Uint8Array,
+  Uint16Array
+])('I3S groups normalized RGBA with its triangles (%s)', ArrayType => {
+  const mesh = createMesh();
+  const maximum = 2 ** (ArrayType.BYTES_PER_ELEMENT * 8) - 1;
+  const first = [maximum, 0, 0, 0];
+  const second = [0, maximum, 0, maximum];
+  mesh.attributes.COLOR_0 = {
+    size: 4,
+    normalized: true,
+    value: new ArrayType([...first, ...first, ...first, ...second, ...second, ...second])
+  };
+  const layer = encodeI3SMeshLayer(mesh, {...OPTIONS, features: createFeatures()});
+  const geometry = new GZipDecompressor({useNative: false}).decompressSync(
+    layer.files['nodes/1/geometries/0.bin.gz']
+  );
+  const rgba = new Uint8Array(geometry, 8 + 6 * 24, 6 * 4);
+  expect(Array.from(rgba)).toEqual([
+    0, 255, 0, 255, 0, 255, 0, 255, 0, 255, 0, 255, 255, 0, 0, 0, 255, 0, 0, 0, 255, 0, 0, 0
+  ]);
+});
+
+test.each([
+  {channels: [0.002, 0.5, 1], alpha: 255},
+  {channels: [0.002, 0.5, 1, 0.25], alpha: 64}
+])('I3S encodes linear Float32 colors with alpha $alpha', ({channels, alpha}) => {
+  const mesh = createMesh();
+  mesh.attributes.COLOR_0 = {
+    value: new Float32Array(Array(6).fill(channels).flat()),
+    size: channels.length
+  };
+  const encoded = encodeI3SMeshLayer(mesh, OPTIONS);
+  const geometry = new GZipDecompressor({useNative: false}).decompressSync(
+    encoded.files['nodes/1/geometries/0.bin.gz']
+  );
+  expect(new Uint8Array(geometry, 8 + 6 * 24, 24)).toEqual(
+    new Uint8Array(Array(6).fill([7, 188, 255, alpha]).flat())
+  );
+});
+
+test.each([
+  {value: new Float32Array(12), size: 2},
+  {value: new Float32Array(3), size: 3},
+  {value: new Float32Array(18), size: 3, normalized: true},
+  ...[NaN, -0.1, 1.1].map(channel => ({value: new Float32Array(18).fill(channel), size: 3})),
+  {value: new Int16Array(18), size: 3, normalized: true}
+])('I3S rejects invalid color size, count, storage or channel range %#', attribute => {
+  const mesh = createMesh();
+  mesh.attributes.COLOR_0 = attribute;
+  expect(() => encodeI3SMeshLayer(mesh, OPTIONS)).toThrow('I3S colors require packed');
+});
+
+test('I3S rejects duplicate geometry object IDs on colored feature meshes', () => {
+  const mesh = createMesh();
+  mesh.attributes.COLOR_0 = {value: new Float32Array(18).fill(0.5), size: 3};
+  expect(() =>
+    encodeI3SMeshLayer(mesh, {...OPTIONS, features: createFeatures(), objectIds: [1, 1]})
+  ).toThrow('I3S object IDs must be unique');
+});
