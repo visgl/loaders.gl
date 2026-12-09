@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) vis.gl contributors
 
-import {Matrix4} from '@math.gl/core/matrix';
+import {Matrix3, Matrix4} from '@math.gl/core/matrix';
 import type {MeshAttribute} from '@loaders.gl/core/schema';
 import type {GLTFWithBuffers, GLTFMeshPrimitive, GLTFMaterial} from '@loaders.gl/scene/gltf';
 import {
@@ -307,6 +307,7 @@ async function extractPrimitive(
       'Mesh placement requires a finite invertible affine transform with positive determinant'
     );
   const attributes: Record<string, MeshAttribute> = {};
+  const quantized = gltf.json.extensionsRequired?.includes('KHR_mesh_quantization');
   for (const [name, reference] of Object.entries(primitive.attributes)) {
     const accessor = getGLTFAccessor(gltf, reference);
     if (name === '_BATCHID' || /^_FEATURE_ID_\d+$/.test(name)) continue;
@@ -315,16 +316,31 @@ async function extractPrimitive(
         'MESH_SOURCE_ATTRIBUTE_UNSUPPORTED',
         `Unsupported mesh attribute ${name}`
       );
-    const quantizedPosition =
-      name === 'POSITION' &&
-      gltf.json.extensionsRequired?.includes('KHR_mesh_quantization') &&
-      [5120, 5121, 5122, 5123].includes(accessor.componentType);
+    const signedInteger = accessor.componentType === 5120 || accessor.componentType === 5122;
+    const integer =
+      signedInteger || accessor.componentType === 5121 || accessor.componentType === 5123;
+    const decodeAttribute =
+      quantized &&
+      integer &&
+      (name === 'POSITION' ||
+        (name === 'NORMAL' && signedInteger && accessor.normalized) ||
+        (name === 'TEXCOORD_0' && (signedInteger || !accessor.normalized)));
+    let value: MeshAttribute['value'];
+    if (decodeAttribute) {
+      const components = getGLTFAccessorFloatValue(gltf, reference);
+      value =
+        name === 'POSITION'
+          ? components
+          : name === 'NORMAL'
+            ? normalizeQuantizedNormals(components)
+            : Float32Array.from(components);
+    } else {
+      value = getGLTFAccessorValue(gltf, reference) as MeshAttribute['value'];
+    }
     attributes[name] = {
-      value: quantizedPosition
-        ? getGLTFAccessorFloatValue(gltf, reference)
-        : (getGLTFAccessorValue(gltf, reference) as MeshAttribute['value']),
+      value,
       size: accessor.type === 'SCALAR' ? 1 : Number(accessor.type.slice(3)),
-      ...(accessor.normalized && !quantizedPosition ? {normalized: true} : {})
+      ...(accessor.normalized && !decodeAttribute ? {normalized: true} : {})
     };
   }
   const mesh = validateMeshGeometry(
@@ -353,10 +369,10 @@ async function extractPrimitive(
   mesh.attributes.POSITION = {value: positions, size: 3};
   if (mesh.attributes.NORMAL) {
     const values = mesh.attributes.NORMAL.value;
-    const normalMatrix = new Matrix4(transform).invert().transpose();
+    const normalMatrix = new Matrix3().fromMatrix4(transform).invert().transpose();
     const normals = new Float32Array(values.length);
     for (let index = 0; index < values.length; index += 3) {
-      const normal = normalMatrix.transformAsVector(Array.from(values.subarray(index, index + 3)));
+      const normal = normalMatrix.transform(values.subarray(index, index + 3));
       const length = Math.hypot(...normal);
       normals.set(
         normal.map(value => value / length),
@@ -377,6 +393,18 @@ async function extractPrimitive(
       gltf
     )
   };
+}
+
+/** Restores unit normals after component quantization and before source geometry validation. */
+function normalizeQuantizedNormals(components: Float32Array | Float64Array): Float32Array {
+  const normals = new Float32Array(components.length);
+  for (let index = 0; index < components.length; index += 3) {
+    const length = Math.hypot(components[index], components[index + 1], components[index + 2]);
+    normals[index] = components[index] / length;
+    normals[index + 1] = components[index + 1] / length;
+    normals[index + 2] = components[index + 2] / length;
+  }
+  return normals;
 }
 
 /** Maps supported PBR controls and an embedded base-color image, rejecting unmapped semantics. */

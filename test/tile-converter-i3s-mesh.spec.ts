@@ -680,14 +680,36 @@ function updateFeatureRow(payload: any, row: number): void {
   setGLTFAccessorValue(payload.gltf, reference, value);
 }
 
-test('scales decoded quantized glTF positions through the authored node transform', async () => {
+test.each([
+  {uv: new Int8Array([-128, 64]), normalized: true, expected: [-1, 64 / 127]},
+  {uv: new Uint16Array([4, 10]), normalized: false, expected: [4, 10]}
+])('decodes quantized positions, normals, and UVs before applying node transforms', async ({
+  uv,
+  normalized,
+  expected
+}) => {
   const component = 32768;
   const {runtime} = await createRuntime(false, ({gltf}) => {
-    const accessorIndex = gltf.json.meshes[0].primitives[0].attributes.POSITION;
+    const attributes = gltf.json.meshes[0].primitives[0].attributes;
+    const accessorIndex = attributes.POSITION;
     const values = new Uint16Array(getGLTFAccessorValue(gltf, accessorIndex).length);
     values[0] = component;
     setGLTFAccessorValue(gltf, accessorIndex, values);
     gltf.json.accessors[accessorIndex].normalized = true;
+    const normalValues = new Int8Array(values.length);
+    const textureCoordinates = new (uv instanceof Int8Array ? Int8Array : Uint16Array)(
+      (values.length / 3) * 2
+    );
+    for (let vertex = 0; vertex < values.length / 3; vertex++) {
+      normalValues.set([90, 90, 0], vertex * 3);
+      textureCoordinates.set(uv, vertex * 2);
+    }
+    setGLTFAccessorValue(gltf, attributes.NORMAL, normalValues);
+    gltf.json.accessors[attributes.NORMAL].normalized = true;
+    attributes.TEXCOORD_0 =
+      gltf.json.accessors.push({type: 'VEC2', count: textureCoordinates.length / 2, normalized}) -
+      1;
+    setGLTFAccessorValue(gltf, attributes.TEXCOORD_0, textureCoordinates);
     gltf.json.extensionsRequired = ['KHR_mesh_quantization'];
   });
   try {
@@ -699,6 +721,16 @@ test('scales decoded quantized glTF positions through the authored node transfor
     expect(position).toBeInstanceOf(Float64Array);
     expect(position[0]).toBeCloseTo(6378145 + (2 * component) / 65535, 8);
     expect(Array.from(position.slice(1, 3))).toEqual([14, 33]);
+    const normal = resources[0].mesh.attributes.NORMAL.value;
+    expect(normal).toBeInstanceOf(Float32Array);
+    expect(Math.hypot(...normal.slice(0, 3))).toBeCloseTo(1, 6);
+    expect(normal[0]).toBeCloseTo(3 / Math.sqrt(13), 6);
+    expect(normal[1]).toBeCloseTo(0, 6);
+    expect(normal[2]).toBeCloseTo(2 / Math.sqrt(13), 6);
+    const texture = resources[0].mesh.attributes.TEXCOORD_0;
+    expect(texture.value).toBeInstanceOf(Float32Array);
+    expect(texture.normalized).toBeUndefined();
+    expect(Array.from(texture.value.slice(0, 2))).toEqual(Array.from(new Float32Array(expected)));
   } finally {
     runtime.destroy();
   }

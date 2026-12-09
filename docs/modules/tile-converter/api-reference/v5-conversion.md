@@ -438,7 +438,9 @@ precise target property/null profile.
 For static glTF meshes declaring `KHR_mesh_quantization`, integer POSITION components
 are read in Float64 through the glTF CPU accessor before the source node transform is applied.
 Normalized byte and short positions use the glTF component ranges. Unnormalized integers retain their numeric
-values. The same rule applies after meshopt decoding.
+values. Signed normalized byte and short normals are decoded to unit vectors. Quantized
+UVs that require float storage are decoded while retaining the authored texture transform for
+the target codec. The same rules apply after meshopt decoding.
 
 ### Browser example
 
