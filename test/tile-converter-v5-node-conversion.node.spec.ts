@@ -949,10 +949,13 @@ test('CLI inspects B3DM feature tables and drafts a separate mapping', async () 
   const scene = new GLTFScenegraph({json: {asset: {version: '2.0'}}});
   const mesh = scene.addMesh({
     attributes: {
-      POSITION: {value: new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0]), size: 3},
-      _BATCHID: {value: new Uint16Array([0, 0, 0]), size: 1}
+      POSITION: {
+        value: new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0, 2, 0, 0, 3, 0, 0, 2, 1, 0]),
+        size: 3
+      },
+      _BATCHID: {value: new Uint16Array([0, 0, 0, 1, 1, 1]), size: 1}
     },
-    indices: new Uint16Array([0, 1, 2])
+    indices: new Uint16Array([0, 1, 2, 3, 4, 5])
   });
   scene.setDefaultScene(scene.addScene({nodeIndices: [scene.addNode({meshIndex: mesh})]}));
   scene.createBinaryChunk();
@@ -1009,14 +1012,17 @@ test('CLI inspects B3DM feature tables and drafts a separate mapping', async () 
     mappingPath,
     JSON.stringify({...report.featureSchema, i3sNumericNullValues: {height: -1}})
   );
+  const slpk = join(directory, 'draft-statistics.slpk');
   expect(
     await runTileConverterCLI(
       [
-        'validate',
+        'convert',
         input,
         '--all-contents',
         '--output-format',
         'slpk',
+        '--output',
+        slpk,
         '--no-draco',
         '--feature-schema',
         mappingPath
@@ -1025,6 +1031,47 @@ test('CLI inspects B3DM feature tables and drafts a separate mapping', async () 
     ),
     stderr.join('\n')
   ).toBe(0);
+  const archive = await parseSLPKArchive(
+    new BlobFile(new Blob([new Uint8Array(await readFile(slpk))]))
+  );
+  try {
+    const layer = JSON.parse(new TextDecoder().decode(await archive.getFile('3dSceneLayer.json')));
+    const numeric = layer.statisticsInfo.find((field: {name: string}) => field.name === 'height');
+    const category = layer.statisticsInfo.find((field: {name: string}) => field.name === 'gml_id');
+    expect(
+      JSON.parse(
+        new TextDecoder().decode(
+          await archive.getFile(
+            new URL(numeric.href, 'https://example.invalid/').pathname.slice(1),
+            'http'
+          )
+        )
+      )
+    ).toMatchObject({
+      count: 2,
+      min: -1,
+      max: 10.5,
+      avg: 4.75
+    });
+    expect(
+      JSON.parse(
+        new TextDecoder().decode(
+          await archive.getFile(
+            new URL(category.href, 'https://example.invalid/').pathname.slice(1),
+            'http'
+          )
+        )
+      )
+    ).toMatchObject({
+      totalValuesCount: 2,
+      mostFrequentValues: [
+        {value: 'B0', count: 1},
+        {value: 'B1', count: 1}
+      ]
+    });
+  } finally {
+    await archive.close();
+  }
 });
 
 test('CLI validates all nested 3D Tiles content without explicit resource IDs', async () => {
