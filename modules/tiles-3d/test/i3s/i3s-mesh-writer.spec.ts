@@ -7,6 +7,8 @@ import {beforeAll as preloadBeforeAll} from 'vitest';
 import {beforeAll, expect, test, vi} from 'vitest';
 import {parse} from '@loaders.gl/core';
 import {DracoLoader} from '@loaders.gl/scene/draco';
+import {Matrix4} from '@math.gl/core/matrix';
+import {eastNorthUpToFixedFrame} from '@math.gl/geospatial/coordinates';
 import {Ellipsoid} from '@math.gl/geospatial/ellipsoid';
 import {ArrowTableBuilder} from '@loaders.gl/core/schema-utils';
 import type {MeshGeometry, Schema} from '@loaders.gl/core/schema';
@@ -186,7 +188,8 @@ test('independent binary inspection verifies reordered triangle association, UIn
   expect(content.featureIds).toEqual(new Float64Array([0, 0, 0, 1, 1, 1]));
   const expected = createMesh().attributes.POSITION.value;
   const actual = content.attributes.positions.value;
-  const center = Ellipsoid.WGS84.cartographicToCartesian(page.nodes[1].obb.center);
+  const bounds = page.nodes[1].obb;
+  const center = Ellipsoid.WGS84.cartographicToCartesian(bounds.center);
   for (let index = 0; index < 6; index++) {
     const sourceIndex = index < 3 ? index + 3 : index - 3;
     expect(
@@ -194,10 +197,12 @@ test('independent binary inspection verifies reordered triangle association, UIn
         ...[0, 1, 2].map(axis => actual[index * 3 + axis] - expected[sourceIndex * 3 + axis])
       )
     ).toBeLessThanOrEqual(OPTIONS.maxPositionError);
+    const offset = new Matrix4()
+      .fromQuaternion(bounds.quaternion)
+      .transpose()
+      .transformAsVector(center.map((value, axis) => actual[index * 3 + axis] - value));
     for (let axis = 0; axis < 3; axis++)
-      expect(Math.abs(actual[index * 3 + axis] - center[axis])).toBeLessThanOrEqual(
-        page.nodes[1].obb.halfSize[axis]
-      );
+      expect(Math.abs(offset[axis])).toBeLessThanOrEqual(page.nodes[1].obb.halfSize[axis]);
   }
   expect(Array.from(content.attributes.normals.value)).toEqual(
     Array.from(createMesh().attributes.NORMAL.value)
@@ -608,8 +613,12 @@ test.each(
           new Float32Array([1, 0, 0])
         );
       const center = Ellipsoid.WGS84.cartographicToCartesian(decoded.nodes.nodes[1].obb.center);
+      const offset = new Matrix4()
+        .fromQuaternion(decoded.nodes.nodes[1].obb.quaternion)
+        .transpose()
+        .transformAsVector(center.map((value, axis) => position[axis] - value));
       for (let axis = 0; axis < 3; axis++)
-        expect(Math.abs(position[axis] - center[axis])).toBeLessThanOrEqual(
+        expect(Math.abs(offset[axis])).toBeLessThanOrEqual(
           decoded.nodes.nodes[1].obb.halfSize[axis]
         );
     }
@@ -860,6 +869,31 @@ test('replaces nullable I3S numeric values only with explicit field configuratio
   expect(() =>
     encodeI3SMeshAttributes({...features, i3sNumericNullValues: {height: Infinity}}, 65536)
   ).toThrow(/height/);
+});
+
+test('I3S fits a compact ENU-oriented box around a 50 meter mesh off the equator', () => {
+  const center = Ellipsoid.WGS84.cartographicToCartesian([18, 59, 105]);
+  const localFrame = eastNorthUpToFixedFrame(Ellipsoid.WGS84, center, new Matrix4());
+  const corners = [-25, 25].flatMap(east =>
+    [-25, 25].flatMap(north => [-5, 5].map(up => localFrame.transformAsPoint([east, north, up])))
+  );
+  const positions = new Float64Array([...corners, corners[0]].flat());
+  const mesh: MeshGeometry = {
+    mode: 4,
+    topology: 'triangle-list',
+    attributes: {POSITION: {value: positions, size: 3}}
+  };
+  const encoded = encodeI3SMeshLayer(mesh, OPTIONS);
+  const page = JSON.parse(
+    new TextDecoder().decode(
+      new GZipDecompressor({useNative: false}).decompressSync(encoded.files['nodepages/0.json.gz'])
+    )
+  );
+  const bounds = page.nodes[1].obb;
+  expect(bounds.quaternion).not.toEqual([0, 0, 0, 1]);
+  expect(bounds.halfSize[0]).toBeCloseTo(25, 3);
+  expect(bounds.halfSize[1]).toBeCloseTo(25, 3);
+  expect(bounds.halfSize[2]).toBeCloseTo(5, 3);
 });
 
 test('I3S widens narrow scalar properties and uint32 feature IDs without losing values', () => {
