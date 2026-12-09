@@ -680,10 +680,71 @@ test('CLI feature schema preserves exact identifiers and nullable strings throug
     expect.arrayContaining([expect.objectContaining({code: 'I3S_INTEGER_DECIMAL_STRING'})])
   );
 
+  await writeFile(
+    mapping,
+    JSON.stringify({
+      metadataClass: 'building',
+      sourceFeatureIdProperty: 'feature_id',
+      integer64Encoding: 'decimal-string'
+    })
+  );
+  expect(await runTileConverterCLI(slpkArguments, destinations), stderr.join('\n')).toBe(0);
+  expect(JSON.parse(stdout.pop()!).report.outputResources).toBe(1);
+  expect(
+    await runTileConverterCLI(['inspect', input, '--draft-feature-schema'], destinations)
+  ).toBe(0);
+  expect(JSON.parse(stdout.pop()!)).toMatchObject({
+    featureSchema: {
+      metadataClass: 'building',
+      featureIdField: 'feature_id_2',
+      schema: {
+        fields: [
+          {name: 'feature_id', type: 'uint64'},
+          {name: 'feature_id_2', type: 'uint32', nullable: false},
+          {name: 'label', type: 'utf8', nullable: true}
+        ]
+      }
+    },
+    schemaDraft: {sampledTables: 1, skippedContents: 0}
+  });
+
   expect(
     await runTileConverterCLI(['inspect', input, '--feature-schema', mapping], destinations)
   ).toBe(1);
   expect(JSON.parse(stderr.pop()!).code).toBe('CLI_USAGE_ERROR');
+});
+
+test('CLI schema drafting reports an external glTF schema explicitly', async () => {
+  const input = join(directory, 'input', 'external-feature-schema.json');
+  const mesh = GLTFWriter.encodeSync!({
+    json: {
+      asset: {version: '2.0'},
+      extensionsUsed: ['EXT_structural_metadata'],
+      extensions: {
+        EXT_structural_metadata: {
+          schemaUri: 'unloaded-schema.json',
+          propertyTables: [{class: 'building', count: 1}]
+        }
+      }
+    },
+    buffers: []
+  });
+  await writeFile(join(directory, 'input', 'external-feature.glb'), new Uint8Array(mesh));
+  await writeFile(
+    input,
+    JSON.stringify({...root, root: {...root.root, content: {uri: 'external-feature.glb'}}})
+  );
+  const stderr: string[] = [];
+  expect(
+    await runTileConverterCLI(['inspect', input, '--draft-feature-schema'], {
+      stdout: () => {},
+      stderr: message => stderr.push(message)
+    })
+  ).toBe(1);
+  expect(JSON.parse(stderr[0])).toMatchObject({
+    code: 'SCHEMA_DRAFT_EXTERNAL',
+    message: 'Schema drafting uses only inline GLB metadata'
+  });
 });
 
 test('CLI converts ordered multi-content and multi-primitive tiles into indexed 3TZ without flattening', async () => {
@@ -888,10 +949,13 @@ test('CLI inspects B3DM feature tables and drafts a separate mapping', async () 
   const scene = new GLTFScenegraph({json: {asset: {version: '2.0'}}});
   const mesh = scene.addMesh({
     attributes: {
-      POSITION: {value: new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0]), size: 3},
-      _BATCHID: {value: new Uint16Array([0, 0, 0]), size: 1}
+      POSITION: {
+        value: new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0, 2, 0, 0, 3, 0, 0, 2, 1, 0]),
+        size: 3
+      },
+      _BATCHID: {value: new Uint16Array([0, 0, 0, 1, 1, 1]), size: 1}
     },
-    indices: new Uint16Array([0, 1, 2])
+    indices: new Uint16Array([0, 1, 2, 3, 4, 5])
   });
   scene.setDefaultScene(scene.addScene({nodeIndices: [scene.addNode({meshIndex: mesh})]}));
   scene.createBinaryChunk();
@@ -948,14 +1012,17 @@ test('CLI inspects B3DM feature tables and drafts a separate mapping', async () 
     mappingPath,
     JSON.stringify({...report.featureSchema, i3sNumericNullValues: {height: -1}})
   );
+  const slpk = join(directory, 'draft-statistics.slpk');
   expect(
     await runTileConverterCLI(
       [
-        'validate',
+        'convert',
         input,
         '--all-contents',
         '--output-format',
         'slpk',
+        '--output',
+        slpk,
         '--no-draco',
         '--feature-schema',
         mappingPath
@@ -964,6 +1031,47 @@ test('CLI inspects B3DM feature tables and drafts a separate mapping', async () 
     ),
     stderr.join('\n')
   ).toBe(0);
+  const archive = await parseSLPKArchive(
+    new BlobFile(new Blob([new Uint8Array(await readFile(slpk))]))
+  );
+  try {
+    const layer = JSON.parse(new TextDecoder().decode(await archive.getFile('3dSceneLayer.json')));
+    const numeric = layer.statisticsInfo.find((field: {name: string}) => field.name === 'height');
+    const category = layer.statisticsInfo.find((field: {name: string}) => field.name === 'gml_id');
+    expect(
+      JSON.parse(
+        new TextDecoder().decode(
+          await archive.getFile(
+            new URL(numeric.href, 'https://example.invalid/').pathname.slice(1),
+            'http'
+          )
+        )
+      )
+    ).toMatchObject({
+      count: 2,
+      min: -1,
+      max: 10.5,
+      avg: 4.75
+    });
+    expect(
+      JSON.parse(
+        new TextDecoder().decode(
+          await archive.getFile(
+            new URL(category.href, 'https://example.invalid/').pathname.slice(1),
+            'http'
+          )
+        )
+      )
+    ).toMatchObject({
+      totalValuesCount: 2,
+      mostFrequentValues: [
+        {value: 'B0', count: 1},
+        {value: 'B1', count: 1}
+      ]
+    });
+  } finally {
+    await archive.close();
+  }
 });
 
 test('CLI validates all nested 3D Tiles content without explicit resource IDs', async () => {
@@ -1017,9 +1125,12 @@ test('Node CLI can raise the inspection budget above 32 document placements', as
   expect(JSON.parse(output[0]).resources).toHaveLength(32);
 });
 
-test('Node CLI raises the SLPK content and primitive budget above 64', async () => {
-  const input = join(directory, 'input', 'mesh-budget.json');
-  const output = join(directory, 'mesh-budget.slpk');
+test.each([
+  false,
+  true
+])('Node CLI raises the SLPK mesh budget above 64 (preserve hierarchy %s)', async preserveHierarchy => {
+  const input = join(directory, 'input', `mesh-budget-${preserveHierarchy}.json`);
+  const output = join(directory, `mesh-budget-${preserveHierarchy}.slpk`);
   await writeFile(
     input,
     JSON.stringify({
@@ -1027,9 +1138,11 @@ test('Node CLI raises the SLPK content and primitive budget above 64', async () 
       root: {
         ...root.root,
         content: undefined,
+        refine: 'REPLACE',
+        boundingVolume: preserveHierarchy ? {sphere: [0, 0, 0, 10]} : root.root.boundingVolume,
         children: Array.from({length: 65}, () => ({
           ...nested.root,
-          boundingVolume: root.root.boundingVolume,
+
           content: {uri: 'nested/triangle.glb'}
         }))
       }
@@ -1043,12 +1156,15 @@ test('Node CLI raises the SLPK content and primitive budget above 64', async () 
     'slpk',
     '--output',
     output,
-    '--no-draco'
+    '--no-draco',
+    ...(preserveHierarchy
+      ? ['--preserve-hierarchy', '--slpk-lod-threshold', '64', '--source-crs', 'EPSG:4978']
+      : [])
   ];
   const errors: string[] = [];
   const callbacks = {stdout: () => {}, stderr: (line: string) => errors.push(line)};
   expect(await runTileConverterCLI(argumentsList, callbacks)).toBe(1);
-  expect(errors.pop()).toContain('1 and 64');
+  expect(errors.pop()).toContain(preserveHierarchy ? 'at most 64' : '1 and 64');
   expect(await runTileConverterCLI([...argumentsList, '--max-meshes', '65'], callbacks)).toBe(0);
   const archive = await parseSLPKArchive(
     new BlobFile(new Blob([new Uint8Array(await readFile(output))]))

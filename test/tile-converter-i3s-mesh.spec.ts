@@ -634,7 +634,10 @@ test.each([
   await expect(async () => {
     for await (const _resource of source.read(await source.inspect())) {
     }
-  }).rejects.toMatchObject({code: 'MESH_FEATURE_PROPERTY_UNSUPPORTED'});
+  }).rejects.toMatchObject({
+    code:
+      kind === 'array' ? 'MESH_FEATURE_PROPERTY_UNAVAILABLE' : 'MESH_FEATURE_PROPERTY_UNSUPPORTED'
+  });
 });
 
 test('the I3S codec raw opt-out retains a readable raw geometry resource', async () => {
@@ -696,6 +699,73 @@ test('scales decoded quantized glTF positions through the authored node transfor
     expect(position).toBeInstanceOf(Float64Array);
     expect(position[0]).toBeCloseTo(6378145 + (2 * component) / 65535, 8);
     expect(Array.from(position.slice(1, 3))).toEqual([14, 33]);
+  } finally {
+    runtime.destroy();
+  }
+});
+
+test('maps explicitly selected Boolean, enum and composite properties, and omits named source properties', async () => {
+  const {runtime} = await createRuntime(true, ({gltf}) => {
+    const metadata = gltf.json.extensions.EXT_structural_metadata;
+    metadata.schema.enums = {
+      status: {
+        values: [
+          {name: 'ready', value: 0},
+          {name: 'retired', value: 1}
+        ]
+      }
+    };
+    Object.assign(metadata.schema.classes.building.properties, {
+      enabled: {type: 'BOOLEAN'},
+      status: {type: 'ENUM', enumType: 'status'},
+      vector: {type: 'VEC2', componentType: 'FLOAT32', noData: [0.1, 0.2], default: [1.1, 2.2]},
+      samples: {
+        type: 'SCALAR',
+        componentType: 'FLOAT32',
+        array: true,
+        noData: [0.1, 0.2],
+        default: [5.5]
+      },
+      labels: {type: 'STRING', array: true},
+      matrices: {type: 'MAT2', componentType: 'INT64', array: true, count: 1},
+      ignored: {type: 'BOOLEAN'}
+    });
+    Object.assign(metadata.propertyTables[0].properties, {
+      enabled: {data: [true, false]},
+      status: {data: ['ready', 'retired']},
+      vector: {data: new Float32Array([0.1, 0.2, 3, 4])},
+      samples: {data: [new Float32Array([0.1, 0.2]), new Float32Array([6, 7])]},
+      labels: {data: [['a', 'b'], []]},
+      matrices: {data: [new BigInt64Array([9007199254740993n, 0n, 0n, 1n]), new BigInt64Array(4)]},
+      ignored: {data: [false, true]}
+    });
+  });
+  const fields = ['enabled', 'status', 'vector', 'samples', 'labels', 'matrices'].map(name => ({
+    name,
+    type: 'utf8' as const,
+    nullable: false
+  }));
+  const source = createMeshTilesetConversionSource(runtime, {
+    features: {
+      ...FEATURES,
+      schema: {fields: [...FEATURES.schema.fields, ...fields]},
+      omitSourceProperties: ['ignored']
+    }
+  });
+  try {
+    for await (const resource of source.read(await source.inspect())) {
+      const batch = resource.features!.batches[0];
+      expect(Array.from(batch.getChild('enabled')!)).toEqual(['true', 'false']);
+      expect(Array.from(batch.getChild('status')!)).toEqual(['ready', 'retired']);
+      expect(Array.from(batch.getChild('vector')!)).toEqual(['[1.1,2.2]', '[3,4]']);
+      expect(Array.from(batch.getChild('samples')!)).toEqual(['[5.5]', '[6,7]']);
+      expect(Array.from(batch.getChild('labels')!)).toEqual(['["a","b"]', '[]']);
+      expect(Array.from(batch.getChild('matrices')!)).toEqual([
+        '[["9007199254740993","0","0","1"]]',
+        '[["0","0","0","0"]]'
+      ]);
+      expect(batch.getChild('ignored')).toBeNull();
+    }
   } finally {
     runtime.destroy();
   }

@@ -127,29 +127,41 @@ export interface MeshHierarchyTilesetSinkOptions {
   readonly maxPositionError: number;
 }
 
+/** Explicit budgets for complete replacement hierarchy qualification. */
+export interface MeshHierarchyLimits {
+  /** Maximum binary content placements in the input hierarchy. */
+  readonly maxMeshes: number;
+  /** Maximum tiles including contentless ancestors and external references. */
+  readonly maxTiles: number;
+  /** Maximum expanded document placements. */
+  readonly maxDocuments: number;
+}
+
 /** Qualifies a complete explicit tree of inspected document placements before any geometry is read. */
 export function prepareMeshHierarchy(
   inspection: BrowserTilesetConversionInspection,
   resourceIds: readonly string[],
-  sourceSpatialReference?: TilesetSpatialReference
+  sourceSpatialReference?: TilesetSpatialReference,
+  limits: MeshHierarchyLimits = {maxMeshes: 64, maxTiles: 256, maxDocuments: 32}
 ): MeshHierarchy {
   /** Rejects hierarchy profiles whose semantics cannot be retained. */
   const rejectHierarchy: (message: string) => never = message => {
     throw new TileConversionError('MESH_HIERARCHY_UNSUPPORTED', message);
   };
-  if (!inspection.documents?.length || inspection.documents.length > 32)
+  if (!inspection.documents?.length || inspection.documents.length > limits.maxDocuments)
     rejectHierarchy(
-      'Hierarchy preservation requires expanded metadata inspection of at most 32 explicit document placements'
+      `Hierarchy preservation requires expanded metadata inspection of at most ${limits.maxDocuments} explicit document placements`
     );
+  const requested = new Set(resourceIds);
   if (
     !resourceIds.length ||
-    resourceIds.length > 64 ||
-    new Set(resourceIds).size !== resourceIds.length ||
+    resourceIds.length > limits.maxMeshes ||
+    requested.size !== resourceIds.length ||
     resourceIds.length !== inspection.resources.length ||
-    inspection.resources.some(resource => !resourceIds.includes(resource.resourceId))
+    inspection.resources.some(resource => !requested.has(resource.resourceId))
   )
     rejectHierarchy(
-      'Hierarchy preservation requires every content placement, without duplicates (at most 64)'
+      `Hierarchy preservation requires every content placement, without duplicates (at most ${limits.maxMeshes})`
     );
   const entryTransform = new Matrix4();
   if (
@@ -249,7 +261,8 @@ export function prepareMeshHierarchy(
       refine: inheritedRefine
     } = stack.pop()!;
     const document = documents[documentIndex];
-    if (nodes.length >= 256) rejectHierarchy('Hierarchy preservation supports at most 256 tiles');
+    if (nodes.length >= limits.maxTiles)
+      rejectHierarchy(`Hierarchy preservation supports at most ${limits.maxTiles} tiles`);
     if (
       !tile ||
       typeof tile !== 'object' ||
@@ -383,8 +396,8 @@ export function prepareMeshHierarchy(
         refine: undefined
       });
     }
-    if (nodes.length + stack.length + (tile.children?.length ?? 0) > 256)
-      rejectHierarchy('Hierarchy preservation supports at most 256 tiles');
+    if (nodes.length + stack.length + (tile.children?.length ?? 0) > limits.maxTiles)
+      rejectHierarchy(`Hierarchy preservation supports at most ${limits.maxTiles} tiles`);
     for (let child = (tile.children?.length ?? 0) - 1; child >= 0; child--)
       stack.push({
         tile: tile.children![child],

@@ -243,7 +243,9 @@ the complete external-reference chain, such as `tile-root-content-0/tile-root-co
 For replacement LOD, use `--preserve-hierarchy --slpk-lod-threshold N` with a
 positive I3S `maxScreenThresholdSQ` value. This profile requires a complete explicit
 REPLACE hierarchy with at most one content per tile and one primitive per content.
-It uses the existing hierarchy limits of 32 document placements, 256 tiles, and 64 meshes.
+The default limits are 32 documents, 256 tiles and 64 meshes. For larger SLPK hierarchies,
+raise `--max-meshes` (up to 1,000) and `--max-documents` (up to 256) within the existing
+byte budgets. The tile limit is 256 or four times the selected mesh limit, whichever is larger.
 Contentless ancestors collapse to their nearest geometry-bearing ancestor or the
 synthetic root. Internal meshes retain their geometry and use the supplied threshold.
 Legacy node documents also carry the equivalent screen-diameter threshold.
@@ -265,6 +267,10 @@ object as a schema file, review inferred types and field aliases, and pass it to
 nullable numeric fields that need an explicit I3S null replacement policy. The draft’s
 `omitSourceProperties` list explicitly excludes unsupported legacy source columns.
 
+For inline GLBs, the draft uses the declared field types of one shared property-table class.
+Draft legacy and inline metadata separately. Review the returned mapping before using it,
+including the identifier field and any explicit I3S 64-bit or nullable field policies.
+
 Use `--feature-schema ./features.json` with either `convert` or `validate`. The local file
 contains the existing source mapping directly (no `features` or `i3sFeatures` wrapper):
 
@@ -282,7 +288,10 @@ contains the existing source mapping directly (no `features` or `i3sFeatures` wr
 }
 ```
 
-`metadataClass` and `schema.fields` are required. For 3D Tiles, select the exact inline
+`metadataClass` is required. For an inline glTF structural-metadata table, omit `schema` to
+derive fields from the selected class. You can still set `sourceFeatureIdProperty`,
+`featureIdField`, `batchSize`, and `integer64Encoding`. Legacy B3DM and I3S inputs require
+an explicit `schema.fields` array. For 3D Tiles, select the exact inline
 structural-metadata class, or label a legacy batch table. `sourceFeatureIdProperty` selects
 stable source identifiers; omit it to use integer table-row IDs. `featureIdField` defaults
 to `feature_id`. Include every remaining source property in the schema; unmapped properties
@@ -290,7 +299,12 @@ fail instead of being dropped. Fields accept explicit `int8/16/32/64`, `uint8/16
 `float32`, `float64` or `utf8` types, optional boolean `nullable`, and string-valued
 `metadata`. The identifier must be nonnullable and use an integer or string type.
 Optional `batchSize` is 1–65,536. The schema may also contain string-valued `metadata`.
-Unknown keys, nested/boolean/enum fields and raw metadata controls are rejected by this CLI.
+Use an explicit `utf8` field to convert a structural-metadata Boolean to
+`true` or `false`, an enum to its declared name, or arrays, vectors, and matrices to
+JSON arrays. Matrix entries use glTF column-major order. Composite 64-bit integers
+use decimal strings to preserve their values. To drop a source property intentionally,
+put its source name in `omitSourceProperties` and leave it out of `schema.fields`.
+Feature identifiers must remain scalar string or integer properties.
 
 For I3S/SLPK input, also provide `objectIdProperty` (the exact geometry-ID column) and
 `maxAttributeBytes` (positive, at most 16 MiB per node). This is a separate attribute gate;
@@ -308,6 +322,10 @@ numeric coercion is inferred. This mapping does not add support for multiple pro
 classes or texture/implicit feature IDs. The JSON configuration has its own 64 KiB read
 limit and does not count as dataset bytes. See the [feature profiles](../api-reference/v5-conversion.md#declared-gltf-feature-schemas)
 for the source/destination semantic checks.
+
+SLPK output includes layer statistics for each encoded attribute. Numeric fields include
+counts, range and mean. Category counts are exact while the distinct values fit the
+statistics retention limits. Nulls are excluded and shared object IDs are counted once.
 
 SLPK collections share byte-identical encoded texture sets with compatible texture
 profiles across mesh nodes. Geometry, UVs and material definitions remain per mesh.

@@ -2,7 +2,12 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) vis.gl contributors
 
+import {isDeepStrictEqual} from 'node:util';
 import {parse} from '@loaders.gl/core';
+import {GLTFLoader} from '@loaders.gl/scene/gltf';
+import type {GLTF_EXT_structural_metadata_GLTF} from '@loaders.gl/scene/gltf';
+import {createMeshSourceFeatureOptions} from './mesh-source-schema.js';
+import type {Field} from '@loaders.gl/core/schema';
 import {Tiles3DLoader} from '@loaders.gl/tiles-3d/3d-tiles';
 import type {Tiles3DTileContent} from '@loaders.gl/tiles-3d/3d-tiles';
 import {TileConversionError} from '@loaders.gl/tile-converter/v5/core';
@@ -19,8 +24,8 @@ type Column = {
   type?: 'utf8' | 'int32' | 'float64' | 'unsupported';
 };
 
-/** Reads legacy batch tables under the source budgets and drafts a reviewable feature mapping. */
-export async function draftLegacyFeatureSchema(
+/** Drafts a feature mapping from bounded inline GLB metadata or legacy B3DM batch tables. */
+export async function draftFeatureSchema(
   source: NodeTilesetConversionSource,
   inspection: BrowserTilesetConversionInspection,
   signal?: AbortSignal
@@ -28,9 +33,30 @@ export async function draftLegacyFeatureSchema(
   const columns = new Map<string, Column>();
   let tableCount = 0;
   let skippedContents = 0;
+  let inlineTables = 0;
+  let inlineDraft:
+    | {metadataClass: string; featureIdField?: string; schema: {fields: Field[]}}
+    | undefined;
   for await (const resource of source.read(inspection, signal)) {
     signal?.throwIfAborted();
-    if (new TextDecoder().decode(resource.data.subarray(0, 4)) !== 'b3dm') {
+    const magic = new TextDecoder().decode(resource.data.subarray(0, 4));
+    if (magic === 'glTF') {
+      const draft = await draftInlineFeatureSchema(resource.data, signal);
+      if (!draft) {
+        skippedContents++;
+        continue;
+      }
+      if (inlineDraft && !isDeepStrictEqual(inlineDraft, draft)) {
+        throw new TileConversionError(
+          'SCHEMA_DRAFT_MIXED',
+          'Inline GLB property tables must share one class and field schema'
+        );
+      }
+      inlineDraft = draft;
+      inlineTables++;
+      continue;
+    }
+    if (magic !== 'b3dm') {
       skippedContents++;
       continue;
     }
@@ -63,8 +89,31 @@ export async function draftLegacyFeatureSchema(
       }
     }
   }
+  if (inlineDraft) {
+    if (tableCount)
+      throw new TileConversionError(
+        'SCHEMA_DRAFT_MIXED',
+        'Draft inline GLB and legacy B3DM feature tables separately'
+      );
+    return {
+      featureSchema: inlineDraft,
+      schemaDraft: {
+        sampledTables: inlineTables,
+        skippedContents,
+        omittedProperties: [],
+        numericNullProperties: inlineDraft.schema.fields
+          .filter(
+            field => field.nullable && !['utf8', 'int64', 'uint64'].includes(String(field.type))
+          )
+          .map(field => field.name)
+      }
+    };
+  }
   if (!tableCount)
-    throw new TileConversionError('SCHEMA_DRAFT_EMPTY', 'No legacy B3DM feature tables found');
+    throw new TileConversionError(
+      'SCHEMA_DRAFT_EMPTY',
+      'No inline GLB or legacy B3DM feature tables found'
+    );
 
   const fields: {name: string; type: 'utf8' | 'int32' | 'float64'; nullable: boolean}[] = [
     {name: 'feature_id', type: 'int32', nullable: false}
@@ -102,6 +151,62 @@ export async function draftLegacyFeatureSchema(
       omittedProperties,
       numericNullProperties
     }
+  };
+}
+
+/** Reads only embedded GLB declarations and derives an editable Arrow field list. */
+async function draftInlineFeatureSchema(data: Uint8Array, signal?: AbortSignal) {
+  const gltf = await parse(data, GLTFLoader, {
+    signal,
+    core: {
+      worker: false,
+      fetch: async () => {
+        throw new TileConversionError(
+          'SCHEMA_DRAFT_EXTERNAL',
+          'Schema drafting uses only inline GLB metadata'
+        );
+      }
+    },
+    gltf: {
+      loadBuffers: false,
+      loadImages: false,
+      loadAudio: false,
+      loadFiles: false,
+      loadExternalAssets: false,
+      decompressMeshes: false
+    }
+  });
+  const metadata = gltf.json.extensions?.EXT_structural_metadata as
+    | GLTF_EXT_structural_metadata_GLTF
+    | undefined;
+  if (!metadata) return undefined;
+  if (metadata.schemaUri !== undefined)
+    throw new TileConversionError(
+      'SCHEMA_DRAFT_EXTERNAL',
+      'Schema drafting uses only inline GLB metadata'
+    );
+  const metadataClass = metadata.propertyTables?.[0]?.class;
+  if (!metadataClass)
+    throw new TileConversionError(
+      'SCHEMA_DRAFT_EMPTY',
+      'Inline GLB metadata requires a named property table'
+    );
+  const properties = metadata.schema?.classes?.[metadataClass]?.properties ?? {};
+  let featureIdField = 'feature_id';
+  for (let suffix = 2; Object.hasOwn(properties, featureIdField); suffix++) {
+    featureIdField = `feature_id_${suffix}`;
+  }
+  const {schema} = createMeshSourceFeatureOptions(gltf.json, {metadataClass, featureIdField});
+  if (schema.fields.length > 256)
+    throw new TileConversionError(
+      'SCHEMA_DRAFT_LIMIT',
+      'Schema drafts support up to 255 source properties'
+    );
+  const fields = schema.fields.map(({name, type, nullable}) => ({name, type, nullable}));
+  return {
+    metadataClass,
+    ...(featureIdField !== 'feature_id' ? {featureIdField} : {}),
+    schema: {fields: fields.sort((first, second) => first.name.localeCompare(second.name))}
   };
 }
 

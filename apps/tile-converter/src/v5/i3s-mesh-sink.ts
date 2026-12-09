@@ -2,6 +2,9 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) vis.gl contributors
 
+import {I3SAttributeLoader} from '@loaders.gl/tiles-3d/i3s';
+import type {AttributeStorageInfo, StatisticsInfo} from '@loaders.gl/tiles-3d/i3s';
+import {I3SMeshStatistics} from './i3s-mesh-statistics.js';
 import {Ellipsoid} from '@math.gl/geospatial/ellipsoid';
 import {GZipDecompressor, GZipCompressor} from '@loaders.gl/compression/gzip';
 import {
@@ -90,7 +93,8 @@ interface MeshLayer {
     resourcePattern: string[];
   };
   /** Public feature schema. */ fields: object[];
-  /** Binary feature storage schema. */ attributeStorageInfo: object[];
+  /** Binary feature storage schema. */ attributeStorageInfo: AttributeStorageInfo[];
+  /** Layer-level attribute statistics resource descriptors. */ statisticsInfo?: StatisticsInfo[];
   /** Per-node materials. */ materialDefinitions: {
     /** PBR material controls copied from the mesh writer. */
     pbrMetallicRoughness?: {
@@ -139,6 +143,8 @@ export function createI3SMeshSink(options: I3SMeshSinkOptions): I3SMeshSink {
     /** Encoded texture files, ordered by relative path. */ files: [string, ArrayBuffer][];
   }[] = [];
   const objectIdRanges: [number, number][] = [];
+  const statistics = new I3SMeshStatistics();
+  const seenObjectIds = options.shareSourceObjectIds ? new Set<number>() : undefined;
   let layer: MeshLayer | undefined;
   let schemaKey: string | undefined;
   let state: 'open' | 'writing' | 'closed' = 'open';
@@ -220,6 +226,32 @@ export function createI3SMeshSink(options: I3SMeshSinkOptions): I3SMeshSink {
           'I3S_COLLECTION_IDS_INVALID',
           'Invalid generated object IDs for the selected collection policy'
         );
+      const includeRow = seenObjectIds ? new Uint8Array(count) : undefined;
+      if (seenObjectIds && includeRow) {
+        for (let row = 0; row < count; row++) {
+          const id = objectIds.getUint32(4 + row * 4, true);
+          includeRow[row] = seenObjectIds.has(id) ? 0 : 1;
+          seenObjectIds.add(id);
+        }
+      }
+      const attributeLoader = await I3SAttributeLoader.preload();
+      for (const storage of authored.attributeStorageInfo) {
+        signal?.throwIfAborted();
+        const bytes = await readBytes(resource.files[`nodes/1/attributes/${storage.key}/0.bin.gz`]);
+        const values = (
+          await attributeLoader.parse(bytes, {
+            attributeName: storage.name,
+            attributeType: storage.attributeValues?.valueType,
+            i3s: {attributeValues: 'exact'}
+          })
+        )[storage.name];
+        if (!values || values.length !== count)
+          throw new TileConversionError(
+            'I3S_COLLECTION_ATTRIBUTES_INVALID',
+            `Invalid I3S attribute rows for "${storage.name}"`
+          );
+        statistics.add(storage.key, values, includeRow);
+      }
       const index = leaves.length + 1;
       const node = (await readJson<{nodes: MeshNode[]}>(resource, 'nodepages/0.json.gz')).nodes[1];
       if (hierarchy) {
@@ -429,6 +461,12 @@ export function createI3SMeshSink(options: I3SMeshSinkOptions): I3SMeshSink {
           nodes: nodes.slice(page * 64, (page + 1) * 64)
         });
       if (!layer.textureSetDefinitions?.length) delete layer.textureSetDefinitions;
+      layer.statisticsInfo = [];
+      for (const {key, name} of layer.attributeStorageInfo) {
+        const path = `statistics/${key}/0`;
+        layer.statisticsInfo.push({key, name, href: `./${path}`});
+        await writeJson(`${path}.json.gz`, statistics.get(key));
+      }
       await writeJson('3dSceneLayer.json.gz', layer);
       await writeJson('metadata.json', {
         folderPattern: 'BASIC',
