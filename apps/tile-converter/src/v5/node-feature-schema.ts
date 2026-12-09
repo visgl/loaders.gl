@@ -81,7 +81,7 @@ export async function readFeatureSchema(
       options.omitSourceProperties.length > 255 ||
       new Set(options.omitSourceProperties).size !== options.omitSourceProperties.length
     )
-      rejectSchema('omitSourceProperties must list up to 255 unique legacy property names');
+      rejectSchema('omitSourceProperties must list up to 255 unique source property names');
     if (options.omitSourceProperties.some(name => typeof name !== 'string'))
       rejectSchema('omitSourceProperties must contain strings');
   }
@@ -98,6 +98,20 @@ export async function readFeatureSchema(
     rejectSchema('batchSize must be an integer from 1 to 65536');
   if (options.integer64Encoding !== undefined && options.integer64Encoding !== 'decimal-string')
     rejectSchema('integer64Encoding must be decimal-string when supplied');
+  if (options.schema === undefined) {
+    if (
+      i3s ||
+      [
+        'i3sFieldNames',
+        'i3sNumericNullValues',
+        'omitSourceProperties',
+        'coerceNumericStrings'
+      ].some(key => options[key] !== undefined)
+    ) {
+      rejectSchema('This feature mapping requires an explicit schema.fields array');
+    }
+    return {features: options as unknown as NonNullable<NodeTileConversionOptions['features']>};
+  }
   const schema = requireRecord(options.schema);
   rejectUnknownKeys(schema, ['fields', 'metadata']);
   validateMetadata(schema.metadata);

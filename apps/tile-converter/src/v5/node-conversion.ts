@@ -30,10 +30,11 @@ import {
 } from '@loaders.gl/tile-converter/v5/adapters';
 import type {
   I3SMeshSourceFeatureOptions,
-  MeshSourceFeatureOptions
+  MeshSourceFeatureOptions,
+  MeshSourceSchemaOptions
 } from '@loaders.gl/tile-converter/v5/adapters';
 import {createNodeTilesetConversionSource} from './node-source.js';
-import {prepareMeshHierarchy} from './mesh-hierarchy.js';
+import {prepareMeshHierarchy, type MeshHierarchyLimits} from './mesh-hierarchy.js';
 import {createNodeI3SConversionSource} from './node-i3s-source.js';
 import type {NodeTilesetConversionSourceOptions} from './node-source.js';
 
@@ -75,8 +76,8 @@ export interface NodeTileConversionOptions
   readonly resourceIds: readonly string[];
   /** Select every inspected 3D Tiles placement. Supply an empty resourceIds array. */
   readonly allContents?: boolean;
-  /** Explicit feature class/schema mapping, also supplied by the CLI feature-schema file. */
-  readonly features?: MeshSourceFeatureOptions;
+  /** Feature mapping or a class selection for deriving the inline glTF schema. */
+  readonly features?: MeshSourceFeatureOptions | MeshSourceSchemaOptions;
   /** Target mesh profile, independent of output filename. */
   readonly outputFormat: NodeTileConversionOutputFormat;
   /** New destination path; omitted for profile validation without publishing a destination. */
@@ -239,13 +240,22 @@ async function convertNodeTilesetWithStorage(
             heightReference: 'ellipsoidal'
           })
         : undefined;
-    const slpkHierarchy =
+    const slpkHierarchyLimits =
       options.slpkLodThreshold === undefined
+        ? undefined
+        : {
+            maxMeshes,
+            maxTiles: Math.max(256, maxMeshes * 4),
+            maxDocuments: sourceOptions.maxTilesetDocuments
+          };
+    const slpkHierarchy =
+      options.slpkLodThreshold === undefined || !slpkHierarchyLimits
         ? undefined
         : {
             parents: prepareSlpkHierarchy(
               inspection as BrowserTilesetConversionInspection,
               resourceIds,
+              slpkHierarchyLimits,
               sourceSpatialReference
             ),
             lodThreshold: options.slpkLodThreshold
@@ -273,6 +283,7 @@ async function convertNodeTilesetWithStorage(
               resourceIds,
               preserveHierarchy: options.preserveHierarchy,
               maxMeshes: options.maxMeshes,
+              slpkHierarchyLimits,
               sourceSpatialReference,
               allowAdditiveNonLeaves: options.outputFormat === 'slpk',
               features: options.features,
@@ -574,9 +585,10 @@ function createNodeArchiveResourceSink(
 function prepareSlpkHierarchy(
   inspection: BrowserTilesetConversionInspection,
   resourceIds: readonly string[],
+  limits: MeshHierarchyLimits,
   sourceSpatialReference?: TilesetSpatialReference
 ): ReadonlyMap<string, string | null> {
-  const hierarchy = prepareMeshHierarchy(inspection, resourceIds, sourceSpatialReference);
+  const hierarchy = prepareMeshHierarchy(inspection, resourceIds, sourceSpatialReference, limits);
   if (
     hierarchy.coordinateEpoch !== undefined ||
     hierarchy.nodes.some(node => node.refine !== 'REPLACE' || node.resourceIds.length > 1)
