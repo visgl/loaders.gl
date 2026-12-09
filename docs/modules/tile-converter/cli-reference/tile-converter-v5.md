@@ -299,7 +299,12 @@ fail instead of being dropped. Fields accept explicit `int8/16/32/64`, `uint8/16
 `float32`, `float64` or `utf8` types, optional boolean `nullable`, and string-valued
 `metadata`. The identifier must be nonnullable and use an integer or string type.
 Optional `batchSize` is 1–65,536. The schema may also contain string-valued `metadata`.
-Unknown keys, nested/boolean/enum fields and raw metadata controls are rejected by this CLI.
+Use an explicit `utf8` field to convert a structural-metadata Boolean to
+`true` or `false`, an enum to its declared name, or arrays, vectors, and matrices to
+JSON arrays. Matrix entries use glTF column-major order. Composite 64-bit integers
+use decimal strings to preserve their values. To drop a source property intentionally,
+put its source name in `omitSourceProperties` and leave it out of `schema.fields`.
+Feature identifiers must remain scalar string or integer properties.
 
 For I3S/SLPK input, also provide `objectIdProperty` (the exact geometry-ID column) and
 `maxAttributeBytes` (positive, at most 16 MiB per node). This is a separate attribute gate;
