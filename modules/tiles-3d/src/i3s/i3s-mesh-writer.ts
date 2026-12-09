@@ -124,7 +124,9 @@ export async function encodeI3SMeshLayerWithDraco(
   const textureCoordinates = mesh.attributes.TEXCOORD_0
     ? new Float32Array(geometry, 8 + vertexCount * (normals ? 24 : 12), vertexCount * 2)
     : undefined;
+  /** RGBA data starts after the packed position, normal and UV streams. */
   const colorOffset = 8 + vertexCount * (12 + (normals ? 12 : 0) + (textureCoordinates ? 8 : 0));
+  /** Encoded RGBA bytes reused by the lossless Draco writer. */
   const colors = mesh.attributes.COLOR_0
     ? new Uint8Array(geometry, colorOffset, vertexCount * 4)
     : undefined;
@@ -286,6 +288,7 @@ function prepareMeshLayer(
     }
   }
   const vertexCount = positions.value.length / 3;
+  /** Optional glTF color accessor, with linear components. */
   const colors = mesh.attributes.COLOR_0;
   if (
     colors &&
@@ -301,6 +304,7 @@ function prepareMeshLayer(
       'I3S colors require packed Float32 RGB/RGBA in [0, 1] or normalized Uint8/Uint16'
     );
   }
+  /** Divisor that maps a normalized integer channel to the unit interval. */
   const colorMaximum =
     colors?.value instanceof Uint16Array ? 65535 : colors?.value instanceof Uint8Array ? 255 : 1;
   const textureCoordinates = prepareI3SMeshTexture(
@@ -373,6 +377,7 @@ function prepareMeshLayer(
     triangles[associations?.[triangle] ?? 0].push(triangle);
   if (triangles.some(group => !group.length))
     throw new Error('I3S feature rows must each own at least one complete triangle');
+  /** RGBA data starts after the packed position, normal and UV streams. */
   const colorOffset =
     8 + outputVertexCount * (12 + (normals ? 12 : 0) + (textureCoordinates ? 8 : 0));
   const featureOffset = colorOffset + (colors ? outputVertexCount * 4 : 0);
@@ -464,9 +469,12 @@ function prepareMeshLayer(
           view.setFloat32(textureOffset + 4, textureCoordinates[sourceIndex * 2 + 1], true);
         }
         if (colors) {
+          /** Component index of the original RGB or RGBA vertex. */
           const sourceColorOffset = sourceIndex * colors.size;
+          /** Byte offset of the expanded RGBA vertex in the I3S buffer. */
           const targetColorOffset = colorOffset + outputIndex * 4;
           for (let channel = 0; channel < 3; channel++) {
+            /** Unit-range channel before the sRGB transfer curve. */
             const linear = colors.value[sourceColorOffset + channel] / colorMaximum;
             view.setUint8(
               targetColorOffset + channel,
