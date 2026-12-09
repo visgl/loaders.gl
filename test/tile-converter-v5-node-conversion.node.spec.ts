@@ -18,6 +18,7 @@ import {GLTFWriter} from '@loaders.gl/scene/gltf/bundled';
 import {BlobFile} from '@loaders.gl/core/loader-utils';
 import {parse3DTilesArchive} from '@loaders.gl/tiles-3d/api';
 import {Tile3DWriter, Tiles3DArchiveWriter} from '@loaders.gl/tiles-3d/3d-tiles/bundled';
+import {I3SContentLoader} from '@loaders.gl/tiles-3d/i3s';
 import {parseSLPKArchive} from '@loaders.gl/tiles-3d/api';
 import {
   convertNodeTileset,
@@ -1184,6 +1185,83 @@ test('SLPK replacement hierarchy retains parent geometry, child links and explic
       new TextDecoder().decode(await archive.getFile('nodes/2/3dNodeIndexDocument.json'))
     );
     expect(child).toMatchObject({level: 2, parentNode: {id: '1', href: '../1'}});
+  } finally {
+    await archive.close();
+  }
+});
+
+test('CLI preserves portable RGB colors and both feature IDs from issue 4752', async () => {
+  const fixture = join('test', 'data', 'i3s-portable-vertex-colors');
+  const output = join(directory, 'portable-colors.slpk');
+  const errors: string[] = [];
+  expect(
+    await runTileConverterCLI(
+      [
+        'convert',
+        join(fixture, 'tileset.json'),
+        '--all-contents',
+        '--feature-schema',
+        join(fixture, 'schema.i3s.json'),
+        '--output-format',
+        'slpk',
+        '--output',
+        output
+      ],
+      {stdout: () => {}, stderr: message => errors.push(message)}
+    ),
+    errors.join('\n')
+  ).toBe(0);
+  const archive = await parseSLPKArchive(
+    new BlobFile(new Blob([new Uint8Array(await readFile(output))]))
+  );
+  try {
+    const layer = JSON.parse(new TextDecoder().decode(await archive.getFile('3dSceneLayer.json')));
+    const [raw, draco] = layer.geometryDefinitions[0].geometryBuffers;
+    expect(raw.color).toEqual({type: 'UInt8', component: 4});
+    expect(draco.compressedAttributes.attributes).toContain('color');
+    const geometry = await archive.getFile('nodes/1/geometries/0.bin');
+    const header = new DataView(geometry);
+    expect([header.getUint32(0, true), header.getUint32(4, true)]).toEqual([72, 2]);
+    const colors = new Uint8Array(geometry, 8 + 72 * 12, 72 * 4);
+    // Source vertices have linear RGB (0.8, 0.8, 0.8), encoded as opaque sRGB.
+    expect(Array.from(colors)).toEqual(Array.from({length: 72}, () => [231, 231, 231, 255]).flat());
+    const featureOffset = colors.byteOffset + colors.byteLength;
+    expect([
+      header.getBigUint64(featureOffset, true),
+      header.getBigUint64(featureOffset + 8, true)
+    ]).toEqual([0n, 1n]);
+    expect(Array.from(new Uint32Array(geometry, featureOffset + 16))).toEqual([0, 11, 12, 23]);
+    const field = layer.attributeStorageInfo.find(
+      (storage: {name: string}) => storage.name === 'feature_id'
+    );
+    const rows = await archive.getFile(`nodes/1/attributes/${field.key}/0.bin`);
+    expect(Array.from(new Int32Array(rows, 4))).toEqual([0, 1]);
+    const page = JSON.parse(new TextDecoder().decode(await archive.getFile('nodepages/0.json')));
+    const content = (await parse(
+      await archive.getFile('nodes/1/geometries/1.bin'),
+      I3SContentLoader,
+      {
+        core: {worker: false, useLocalLibraries: true},
+        i3s: {
+          _tileOptions: {isDracoGeometry: true, mbs: [...page.nodes[1].obb.center, 50]},
+          _tilesetOptions: {store: layer.store, geometryDefinitions: layer.geometryDefinitions}
+        }
+      }
+    ))!;
+    const trianglesPerFeature = [0, 0];
+    const indices = content.indices!;
+    for (let triangle = 0; triangle < indices.length; triangle += 3) {
+      const owner = Number(content.featureIds[indices[triangle]]);
+      for (let corner = 0; corner < 3; corner++) {
+        const vertex = Number(indices[triangle + corner]);
+        expect(content.featureIds[vertex]).toBe(owner);
+        expect(
+          Array.from(content.attributes.colors.value.slice(vertex * 4, vertex * 4 + 4))
+        ).toEqual([231, 231, 231, 255]);
+      }
+      trianglesPerFeature[owner]++;
+    }
+    expect(trianglesPerFeature).toEqual([12, 12]);
   } finally {
     await archive.close();
   }

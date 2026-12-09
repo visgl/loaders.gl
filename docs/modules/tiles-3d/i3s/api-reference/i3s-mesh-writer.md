@@ -26,12 +26,16 @@ Geometry, attributes and JSON resources are individually GZIP compressed with a 
 
 Output positions use WGS84 longitude/latitude and ellipsoidal height relative to the leaf
 center. The writer measures reconstruction error in ECEF meters and rejects positions above
-`maxPositionError`. Bounds enclose the reconstructed vertices. The writer chooses the smaller box volume between
-ECEF axes and a local east-north-up orientation.
-Antimeridian wrapping, undefined geographic coordinates, vertex colors,
+`maxPositionError`. Bounds enclose the reconstructed vertices. The writer chooses the smaller box
+volume between ECEF axes and a local east-north-up orientation.
+Antimeridian wrapping, undefined geographic coordinates,
 and unknown layouts/attributes are outside this initial profile.
 
 ## Appearance
+
+Raw and Draco geometry store vertex colors as four UInt8 channels. Supply linear RGB or RGBA
+through `COLOR_0` as Float32 values in [0, 1] or normalized Uint8/Uint16 values. RGB channels
+use sRGB encoding. Alpha is linear and defaults to 255 for RGB input.
 
 `material` supports one metallic/roughness material and optional `baseColorTexture`: `baseColorFactor`,
 `metallicFactor`, `roughnessFactor`, `alphaMode`, `alphaCutoff`, and `doubleSided`.
