@@ -57,7 +57,7 @@ export interface MeshTilesetSourceOptions extends TilesetConversionSourceOptions
  * collection sinks accept bounded multiple placements; the compatibility single-mesh sink rejects a second resource.
  * @param tileset - Dedicated native EPSG:4978 runtime with decoded glTF content enabled.
  * @param options - Explicit feature schema/mapping and optional decoded-content cleanup.
- * @returns Portable conversion source; COLOR_0 is preserved for GLB, while I3S rejects vertex colors.
+ * @returns Portable conversion source; COLOR_0 is retained for GLB and I3S encoding.
  */
 export function createMeshTilesetConversionSource(
   tileset: Tileset3D,
