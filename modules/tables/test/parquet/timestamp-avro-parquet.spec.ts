@@ -211,13 +211,14 @@ test('ParquetSource workers keep timestamp timezones and counts', async () => {
   }
 });
 
-test('ParquetWriter writes instants as UTC-adjusted and local timestamps as local Parquet', async () => {
+test('ParquetWriter writes instants as UTC-adjusted, local timestamps as local, seconds as millis', async () => {
   // ParquetWriter builds rows with Vector.get(), which returns epoch milliseconds, so this uses
   // millisecond columns, whose counts that path writes exactly.
   const counts = [-1n, 1_700_000_000_123n, null];
   const table = new arrow.Table({
     instant: makeTimestampVector(counts, new arrow.TimestampMillisecond('UTC')),
-    local: makeTimestampVector(counts, new arrow.TimestampMillisecond())
+    local: makeTimestampVector(counts, new arrow.TimestampMillisecond()),
+    seconds: makeTimestampVector([-1n, 1_700_000_000n, null], new arrow.TimestampSecond('UTC'))
   });
   const output = (await parse(await encode(table, ParquetWriter, {worker: false}), ParquetLoader, {
     core: {worker: false},
@@ -227,4 +228,7 @@ test('ParquetWriter writes instants as UTC-adjusted and local timestamps as loca
   expect(describeTimestampType(output.getChild('local')?.type)).toBe('MILLISECOND no timezone');
   expect(getTimestampCounts(output.getChild('instant'))).toEqual(counts);
   expect(getTimestampCounts(output.getChild('local'))).toEqual(counts);
+  // Parquet has no seconds unit, so seconds widen exactly to milliseconds.
+  expect(describeTimestampType(output.getChild('seconds')?.type)).toBe('MILLISECOND UTC');
+  expect(getTimestampCounts(output.getChild('seconds'))).toEqual([-1_000n, 1_700_000_000_000n, null]);
 });
