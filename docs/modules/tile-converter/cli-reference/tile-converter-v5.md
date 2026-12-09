@@ -309,6 +309,10 @@ classes or texture/implicit feature IDs. The JSON configuration has its own 64 K
 limit and does not count as dataset bytes. See the [feature profiles](../api-reference/v5-conversion.md#declared-gltf-feature-schemas)
 for the source/destination semantic checks.
 
+SLPK output includes layer statistics for each encoded attribute. Numeric fields include
+counts, range and mean. Category counts are exact while the distinct values fit the
+statistics retention limits. Nulls are excluded and shared object IDs are counted once.
+
 SLPK collections share byte-identical encoded texture sets with compatible texture
 profiles across mesh nodes. Geometry, UVs and material definitions remain per mesh.
 Both node pages and legacy node indices reference the shared texture owner.
