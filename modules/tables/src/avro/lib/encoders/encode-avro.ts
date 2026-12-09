@@ -211,6 +211,20 @@ function createDataReader(
   namedTypes: Map<string, AvroSchema>,
   path: string
 ): ColumnReader | undefined {
+  const branch = selectUnionBranch(inputSchema, namedTypes, data.type);
+  if (branch) {
+    // Tag values with their branch, so the writer does not pick one from a converted value.
+    const branchReader = createDataReader(data, branch.schema, namedTypes, path);
+    return (
+      branchReader &&
+      (rowIndex => {
+        const value = branchReader(rowIndex);
+        return value === null || value === undefined
+          ? value
+          : new AvroUnionValue(branch.index, value);
+      })
+    );
+  }
   const schema = resolveNonNullSchema(inputSchema, namedTypes);
   if (typeof schema !== 'object' || Array.isArray(schema)) return undefined;
   const avroUnit = schema.logicalType ? AVRO_TIMESTAMP_UNITS[schema.logicalType] : undefined;
@@ -257,6 +271,52 @@ function createDataReader(
     data.getValid(rowIndex)
       ? Object.fromEntries(fields.map((field, index) => [field.name, readers[index](rowIndex)]))
       : null;
+}
+
+/** A value read for one branch of an Avro union, selected from its Arrow type. */
+class AvroUnionValue {
+  /** Index of the branch in the union. */
+  readonly index: number;
+  /** Value to write with the branch schema. */
+  readonly value: unknown;
+
+  constructor(index: number, value: unknown) {
+    this.index = index;
+    this.value = value;
+  }
+}
+
+/**
+ * Selects the branch of a union with several non-null branches whose Avro type matches an Arrow
+ * type: a timestamp logical type for timestamps, `array` for lists, `map` for maps and `record`
+ * for structs. Returns undefined for other schemas and when no branch matches.
+ */
+function selectUnionBranch(
+  inputSchema: AvroSchema,
+  namedTypes: Map<string, AvroSchema>,
+  arrowType: arrow.DataType
+): {index: number; schema: AvroSchema} | undefined {
+  const schema = resolveSchema(inputSchema, namedTypes);
+  if (!Array.isArray(schema)) {
+    return typeof schema === 'object' && !schema.logicalType && typeof schema.type !== 'string'
+      ? selectUnionBranch(schema.type, namedTypes, arrowType)
+      : undefined;
+  }
+  const branches = schema.filter(branch => !isNullSchema(resolveSchema(branch, namedTypes)));
+  if (branches.length < 2) return undefined;
+  const index = schema.findIndex(branch => {
+    const branchSchema = resolveNonNullSchema(branch, namedTypes);
+    if (typeof branchSchema !== 'object' || Array.isArray(branchSchema)) return false;
+    if (arrow.DataType.isTimestamp(arrowType)) {
+      return Boolean(branchSchema.logicalType && branchSchema.logicalType in AVRO_TIMESTAMP_UNITS);
+    }
+    if (arrow.DataType.isList(arrowType) || arrow.DataType.isFixedSizeList(arrowType)) {
+      return branchSchema.type === 'array';
+    }
+    if (arrow.DataType.isMap(arrowType)) return branchSchema.type === 'map';
+    return arrow.DataType.isStruct(arrowType) && branchSchema.type === 'record';
+  });
+  return index < 0 ? undefined : {index, schema: schema[index]};
 }
 
 /** Reads values with `Vector.get()`, or undefined for a missing child. */
@@ -517,6 +577,11 @@ function writeValue(
       normalizeLogicalValue(schema.logicalType, value, schema),
       namedTypes
     );
+    return;
+  }
+  if (Array.isArray(schema) && value instanceof AvroUnionValue) {
+    writer.writeLong(value.index);
+    writeValue(writer, schema[value.index], value.value, namedTypes);
     return;
   }
   if (Array.isArray(schema)) {

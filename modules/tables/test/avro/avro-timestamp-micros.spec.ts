@@ -98,27 +98,113 @@ test('Avro timestamp-micros keeps its type and values across batch boundaries', 
   expectMicroseconds(batches[0].concat(...batches.slice(1)).getChild('time'), MICROSECONDS);
 });
 
-test('Avro timestamp-micros stays exact inside records, arrays, and maps', async () => {
+/** Schema of the nested fixture: a timestamp in a record, an array and a map. */
+const NESTED_SCHEMA = {
+  type: 'record',
+  name: 'Nested',
+  fields: [
+    {
+      name: 'record',
+      type: {type: 'record', name: 'Child', fields: [{name: 'time', type: TIMESTAMP_MICROS}]}
+    },
+    {name: 'list', type: {type: 'array', items: TIMESTAMP_MICROS}},
+    {name: 'map', type: {type: 'map', values: ['null', TIMESTAMP_MICROS]}}
+  ]
+};
+
+/** Builds the nested fixture table from decoded Avro rows. */
+async function createNestedFixture(): Promise<arrow.Table> {
   const {createAvroTable} = await import('../../src/avro/lib/parsers/create-avro-table');
   const map = new Map([
     ['first', -1_500n],
     ['second', null]
   ]);
-  const table = createAvroTable([{record: {time: -1_500n}, list: [1_001n], map}], {
-    type: 'record',
-    name: 'Nested',
-    fields: [
-      {
-        name: 'record',
-        type: {type: 'record', name: 'Child', fields: [{name: 'time', type: TIMESTAMP_MICROS}]}
-      },
-      {name: 'list', type: {type: 'array', items: TIMESTAMP_MICROS}},
-      {name: 'map', type: {type: 'map', values: ['null', TIMESTAMP_MICROS]}}
-    ]
-  });
+  return createAvroTable([{record: {time: -1_500n}, list: [1_001n], map}], NESTED_SCHEMA);
+}
+
+/** Checks the nested fixture's timestamps by type, timezone and exact counts. */
+function expectNestedFixture(table: arrow.Table): void {
   expectMicroseconds(table.getChild('record')!.getChildAt(0), [-1_500n]);
   expectMicroseconds(table.getChild('list')!.getChildAt(0), [1_001n]);
   expectMicroseconds(table.getChild('map')!.getChildAt(0)!.getChildAt(1), [-1_500n, null]);
+}
+
+test('Avro timestamp-micros stays exact inside records, arrays, and maps', async () => {
+  expectNestedFixture(await createNestedFixture());
+});
+
+test('AvroWriter round-trips the nested records, arrays, and maps fixture exactly', async () => {
+  const output = await AvroWriter.encode(await createNestedFixture(), {
+    avro: {schema: NESTED_SCHEMA}
+  });
+  expectNestedFixture(await parseAvro(output));
+});
+
+test('AvroWriter selects the union branch of a timestamp from its Arrow type', async () => {
+  const time = makeTimestampVector([1_001n, 1_000n, null], new arrow.TimestampMicrosecond('UTC'));
+  for (const union of [
+    [TIMESTAMP_MICROS, 'string'],
+    ['null', 'string', TIMESTAMP_MICROS]
+  ]) {
+    const schema = {type: 'record', name: 'Union', fields: [{name: 'time', type: union}]};
+    const values = union.includes('null') ? [1_001n, 1_000n, null] : [1_001n, 1_000n];
+    const table = await parseAvro(
+      await AvroWriter.encode(new arrow.Table({time: time.slice(0, values.length)}), {
+        avro: {schema}
+      })
+    );
+    expect(Array.from(table.getChild('time')!)).toEqual(values);
+  }
+});
+
+test('AvroWriter rejects scaled timestamps outside the Avro long range', async () => {
+  const schema = {
+    type: 'record',
+    name: 'Nanos',
+    fields: [{name: 'time', type: {type: 'long', logicalType: 'timestamp-nanos'}}]
+  };
+  await expect(
+    AvroWriter.encode(new arrow.Table({time: makeTimestampVector([9_223_372_036_854_776n])}), {
+      avro: {schema}
+    })
+  ).rejects.toThrow(
+    'AvroWriter cannot convert field "time" from microseconds to nanoseconds: 9223372036854776 overflows an Avro long'
+  );
+  // The largest count that fits still writes exactly.
+  const table = await parseAvro(
+    await AvroWriter.encode(
+      new arrow.Table({time: makeTimestampVector([9_223_372_036_854_775n])}),
+      {
+        avro: {schema}
+      }
+    ),
+    {longType: 'bigint'}
+  );
+  expect(Array.from(table.getChild('time')!)).toEqual([9_223_372_036_854_775_000n]);
+});
+
+test('AvroWriter narrows timestamp units only when the conversion is exact', async () => {
+  const schema = {
+    type: 'record',
+    name: 'Millis',
+    fields: [{name: 'time', type: {type: 'long', logicalType: 'timestamp-millis'}}]
+  };
+  for (const [count, error] of [
+    [-1n, '-1'],
+    [1_001n, '1001']
+  ] as const) {
+    await expect(
+      AvroWriter.encode(new arrow.Table({time: makeTimestampVector([count])}), {avro: {schema}})
+    ).rejects.toThrow(
+      `AvroWriter cannot convert field "time" from microseconds to milliseconds without losing precision: ${error}`
+    );
+  }
+  const table = await parseAvro(
+    await AvroWriter.encode(new arrow.Table({time: makeTimestampVector([-2_000n, 1_000n])}), {
+      avro: {schema}
+    })
+  );
+  expect(getTimestampStorage(table.getChild('time')!)).toEqual([-2n, 1n]);
 });
 
 test('AvroWriter converts Arrow timestamps inside struct columns', async () => {

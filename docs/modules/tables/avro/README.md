@@ -41,7 +41,9 @@ columns have it too. Microsecond columns keep every microsecond, whatever the `l
 `AvroWriter` converts every Arrow timestamp, including those in struct, map and list columns, to
 the unit of the Avro timestamp type in the schema. It throws when a conversion would lose
 precision or overflow an Avro long, naming the field path and both units. It also throws when a
-timestamp with a timezone is written to a `local-timestamp-*` type. Without a schema, a timestamp
+timestamp with a timezone is written to a `local-timestamp-*` type. In a union with several non-null
+branches, the Arrow type picks the branch: a timestamp logical type for timestamps, `array` for
+lists, `map` for maps and `record` for structs. Without a schema, a timestamp
 with a timezone is written as `timestamp-*` and one without as `local-timestamp-*`.
 
 ## Loader options
