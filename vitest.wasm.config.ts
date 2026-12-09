@@ -15,6 +15,7 @@ export default defineConfig({
   test: {
     setupFiles: ['test/setup/wasm-browser.ts'],
     include: [
+      'modules/i3s/test/i3s-signed-attribute.spec.ts',
       'modules/worker-utils/test/lib/library-utils/library-loading.browser.spec.ts',
       'modules/textures/test/lib/parsers/basis-module-loader.spec.ts',
       'modules/textures/test/basis-runtime.spec.ts',
