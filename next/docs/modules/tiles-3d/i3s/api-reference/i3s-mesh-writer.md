@@ -28,7 +28,7 @@ const archive = await SLPKWriter.encode(layer.files, {
 
 Also exported from `@loaders.gl/tiles-3d/i3s`. The input uses `MeshGeometry` with triangle-list mode 4, packed Float32 or Float64 absolute EPSG:4978 positions, optional unit Float32 ECEF normals, and optional packed unsigned indices. Input arrays remain unchanged. Indices are expanded; triangles retain their winding. The output includes an empty root and a mesh leaf, paged and legacy node indices, geometry, scalar attributes, layer metadata, and archive metadata. Geometry, attributes and JSON resources are individually GZIP compressed with a deterministic timestamp. Encoded PNG/JPEG images retain their original bytes.
 
-Output positions use WGS84 longitude/latitude and ellipsoidal height relative to the leaf center. The writer measures reconstruction error in ECEF meters and rejects positions above `maxPositionError`. Bounds include the reconstructed vertices and numerical center error. Antimeridian wrapping, undefined geographic coordinates, and unknown layouts/attributes are outside this initial profile.
+Output positions use WGS84 longitude/latitude and ellipsoidal height relative to the leaf center. The writer measures reconstruction error in ECEF meters and rejects positions above `maxPositionError`. Bounds enclose the reconstructed vertices. The writer chooses the smaller box volume between ECEF axes and a local east-north-up orientation. Antimeridian wrapping, undefined geographic coordinates, and unknown layouts/attributes are outside this initial profile.
 
 ## Appearance[​](#appearance "Direct link to Appearance")
 
