@@ -47,6 +47,8 @@ function parseAttribute(attributeType, arrayBuffer: ArrayBuffer): Attribute {
       return parseFloatAttribute(arrayBuffer);
     case INT_16_ATTRIBUTE_TYPE:
       return parseInt16ShortNumberAttribute(arrayBuffer);
+    case 'Int32':
+      return new Int32Array(arrayBuffer, 4);
     default:
       return parseShortNumberAttribute(arrayBuffer);
   }
