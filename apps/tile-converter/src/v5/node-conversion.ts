@@ -2,6 +2,10 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) vis.gl contributors
 
+import {
+  createTilesetSpatialReference,
+  type TilesetSpatialReference
+} from '@loaders.gl/tiles-3d/spatial';
 import {openAsBlob} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {mkdir, open, rm, link, mkdtemp} from 'node:fs/promises';
@@ -224,13 +228,25 @@ async function convertNodeTilesetWithStorage(
           resource => resource.resourceId
         )
       : options.resourceIds;
+    /** Caller-authorized ECEF fallback shared by hierarchy validation, decoding and sinks. */
+    const sourceSpatialReference =
+      options.sourceCrs === 'EPSG:4978'
+        ? createTilesetSpatialReference({
+            sourceCrs: 'EPSG:4978',
+            provenance: 'caller-override',
+            coordinateFrame: 'geocentric',
+            axisOrder: 'xyz',
+            heightReference: 'ellipsoidal'
+          })
+        : undefined;
     const slpkHierarchy =
       options.slpkLodThreshold === undefined
         ? undefined
         : {
             parents: prepareSlpkHierarchy(
               inspection as BrowserTilesetConversionInspection,
-              resourceIds
+              resourceIds,
+              sourceSpatialReference
             ),
             lodThreshold: options.slpkLodThreshold
           };
@@ -257,7 +273,7 @@ async function convertNodeTilesetWithStorage(
               resourceIds,
               preserveHierarchy: options.preserveHierarchy,
               maxMeshes: options.maxMeshes,
-              declareEcefSource: options.sourceCrs === 'EPSG:4978',
+              sourceSpatialReference,
               allowAdditiveNonLeaves: options.outputFormat === 'slpk',
               features: options.features,
               signal,
@@ -320,6 +336,7 @@ async function convertNodeTilesetWithStorage(
       const sink = options.preserveHierarchy
         ? createMeshHierarchyTilesetSink({
             inspection: inspection as BrowserTilesetConversionInspection,
+            sourceSpatialReference,
             resourceIds,
             maxTotalBytes: maxOutputBytes,
             resourceSink,
@@ -556,9 +573,10 @@ function createNodeArchiveResourceSink(
 /** Qualifies replacement-only tiles and links each mesh to its nearest mesh ancestor. */
 function prepareSlpkHierarchy(
   inspection: BrowserTilesetConversionInspection,
-  resourceIds: readonly string[]
+  resourceIds: readonly string[],
+  sourceSpatialReference?: TilesetSpatialReference
 ): ReadonlyMap<string, string | null> {
-  const hierarchy = prepareMeshHierarchy(inspection, resourceIds);
+  const hierarchy = prepareMeshHierarchy(inspection, resourceIds, sourceSpatialReference);
   if (
     hierarchy.coordinateEpoch !== undefined ||
     hierarchy.nodes.some(node => node.refine !== 'REPLACE' || node.resourceIds.length > 1)

@@ -1241,6 +1241,44 @@ test('CLI declares native ECEF for a root box without source CRS metadata', asyn
   }
 });
 
+test.each([
+  {format: 'slpk', options: ['--slpk-lod-threshold', '64', '--no-draco']},
+  {format: '3d-tiles', options: []}
+])('CLI applies the declared ECEF fallback when preserving $format hierarchy', async ({
+  format,
+  options
+}) => {
+  const input = join(directory, 'input', 'hierarchy-without-crs.json');
+  const hierarchy = JSON.parse(await readFile(join(directory, 'input', 'hierarchy.json'), 'utf8'));
+  delete hierarchy.extensions;
+  await writeFile(input, JSON.stringify(hierarchy));
+
+  const stdout: string[] = [];
+  const stderr: string[] = [];
+  const streams = {
+    stdout: (message: string) => stdout.push(message),
+    stderr: (message: string) => stderr.push(message)
+  };
+  expect(
+    await runTileConverterCLI(
+      [
+        'validate',
+        input,
+        '--all-contents',
+        '--preserve-hierarchy',
+        '--source-crs',
+        'EPSG:4978',
+        '--output-format',
+        format,
+        ...options
+      ],
+      streams
+    ),
+    stderr.join('\n')
+  ).toBe(0);
+  expect(JSON.parse(stdout.pop()!).report.outputResources).toBeGreaterThanOrEqual(2);
+});
+
 test('CLI preserves portable RGB colors and both feature IDs from issue 4752', async () => {
   const fixture = join('test', 'data', 'i3s-portable-vertex-colors');
   const output = join(directory, 'portable-colors.slpk');
