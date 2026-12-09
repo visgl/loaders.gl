@@ -457,3 +457,25 @@ function validateNormalReferenceFrame(frame?: string): void {
     );
   }
 }
+
+/** Inherits a source frame only when metadata contains no CRS, epoch, vertical CRS or warning. */
+export function inheritMeshSourceSpatialReference(
+  reference: TilesetSpatialReference,
+  fallback: TilesetSpatialReference | undefined
+): TilesetSpatialReference;
+/** Retains an undefined reference when the metadata is unavailable. */
+export function inheritMeshSourceSpatialReference(
+  reference: TilesetSpatialReference | undefined,
+  fallback: TilesetSpatialReference | undefined
+): TilesetSpatialReference | undefined;
+export function inheritMeshSourceSpatialReference(
+  reference: TilesetSpatialReference | undefined,
+  fallback: TilesetSpatialReference | undefined
+): TilesetSpatialReference | undefined {
+  return reference?.crs.state === 'absent' &&
+    reference.coordinateEpoch === undefined &&
+    !reference.verticalCrs &&
+    !reference.warnings.length
+    ? (fallback ?? reference)
+    : reference;
+}
