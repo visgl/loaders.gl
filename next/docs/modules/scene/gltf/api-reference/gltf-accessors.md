@@ -22,7 +22,21 @@ Accepts a `GLTFAccessorReference` and returns its accessor definition. A referen
 
 Returns a typed array matching the accessor component type. Packed, aligned dense storage is borrowed. Interleaved, unaligned, padded matrix, and sparse accessors are materialized. An accessor without a buffer view starts with zero values. Decoder-provided `.value` arrays are retained. Sparse substitutions copy their base values and never mutate source buffers or decoder arrays.
 
-Integer values remain in their stored representation, including normalized integers. Apply normalization at the consumer boundary. The reader enforces the loaded buffer's borrowed byte range. The same reader backs `GLTFIterator.getTypedArrayForAccessor()` and `GLTFScenegraph.getTypedArrayForAccessor()`.
+Integer values remain in their stored representation, including normalized integers. The reader enforces the loaded buffer's borrowed byte range. The same reader backs `GLTFIterator.getTypedArrayForAccessor()` and `GLTFScenegraph.getTypedArrayForAccessor()`.
+
+## `getGLTFAccessorFloatValue(gltf, reference)`[​](#getgltfaccessorfloatvaluegltf-reference "Direct link to getgltfaccessorfloatvaluegltf-reference")
+
+Use this opt-in reader for CPU processing. It applies glTF normalization to signed or unsigned 8-bit and 16-bit integer components and widens numeric integer components to `Float64Array`. Binary16 storage is decoded to `Float32Array`. Existing `Float32Array` or `Float64Array` values follow the same borrowing rules as the raw reader. Use the raw reader for exact 64-bit integer values.
+
+For a static mesh using `KHR_mesh_quantization`, read the local `POSITION` components with this helper and apply the authored node transform. Skinning and texture transforms are separate, and the accessor definition, bounds, and buffers remain available in their stored form.
+
+```
+import {getGLTFAccessorFloatValue} from '@loaders.gl/scene/api';
+
+
+
+const localPositions = getGLTFAccessorFloatValue(gltf, primitive.attributes.POSITION);
+```
 
 ## `setGLTFAccessorValue(gltf, reference, value)`[​](#setgltfaccessorvaluegltf-reference-value "Direct link to setgltfaccessorvaluegltf-reference-value")
 
