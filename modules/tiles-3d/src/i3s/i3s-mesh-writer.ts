@@ -272,7 +272,9 @@ function prepareMeshLayer(
     }
   }
   const normals = mesh.attributes.NORMAL;
+  /** Generate normals only when the source normal stream is absent. */
   const generateNormals = !normals && options.generateNormals;
+  /** Whether the encoded vertex layout includes a normal stream. */
   const hasNormals = Boolean(normals || generateNormals);
   if (
     normals &&
@@ -424,21 +426,28 @@ function prepareMeshLayer(
   const geographicScratch = [0, 0, 0];
   const reconstructedGeographic = [0, 0, 0];
   const reconstructedScratch = [0, 0, 0];
+  /** First ECEF edge and, after the cross product, the resulting face normal. */
   const faceNormal = new Vector3();
+  /** Second ECEF edge, reused for each triangle. */
   const secondEdge = new Vector3();
   for (const group of triangles) {
     faceRanges.push(outputIndex / 3, outputIndex / 3 + group.length - 1);
     for (const triangle of group) {
       if (generateNormals) {
+        /** Offset of the first corner in the index or expanded vertex stream. */
         const start = triangle * 3;
+        /** Offset of the first corner in the packed XYZ positions. */
         const first = (indices?.[start] ?? start) * 3;
+        /** Offset of the second corner in the packed XYZ positions. */
         const second = (indices?.[start + 1] ?? start + 1) * 3;
+        /** Offset of the third corner in the packed XYZ positions. */
         const third = (indices?.[start + 2] ?? start + 2) * 3;
         for (let axis = 0; axis < 3; axis++) {
           faceNormal[axis] = positions.value[second + axis] - positions.value[first + axis];
           secondEdge[axis] = positions.value[third + axis] - positions.value[first + axis];
         }
         faceNormal.cross(secondEdge);
+        /** Cross-product length used to normalize the face normal. */
         const magnitude = faceNormal.magnitude();
         if (!Number.isFinite(magnitude) || magnitude === 0)
           throw new Error(`Cannot generate an I3S normal for degenerate triangle ${triangle}`);
