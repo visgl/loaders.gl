@@ -115,6 +115,7 @@ html[data-theme='dark'] .navbar {
    that traps the sidebar inside the navbar's height, leaving its menu invisible. */
 @media (max-width: 996px) {
   html[data-theme='dark'] .navbar {
+    --ifm-navbar-background-color: var(--ifm-background-color);
     backdrop-filter: none;
   }
 
@@ -319,6 +320,17 @@ main .container {
   padding: 0;
   position: relative;
   scrollbar-color: var(--ifm-color-primary) transparent;
+}
+
+.markdown .docs-markdown-table[data-scrollable] {
+  margin-bottom: 0.4rem;
+}
+
+.markdown .docs-markdown-table__scroll-hint {
+  color: var(--ifm-font-color-secondary);
+  font-size: 0.85rem;
+  margin: 0 auto 2rem;
+  max-width: min(100%, 82rem);
 }
 
 .markdown .docs-markdown-table::before {
@@ -592,8 +604,20 @@ html[data-theme='dark'] .markdown .docs-api-card__meta {
     margin-right: auto;
   }
 
-  .markdown .docs-markdown-table__table {
+  .markdown .docs-markdown-table__table:has(> :is(thead, tbody) > tr > :nth-child(4)) {
     min-width: 40rem;
+  }
+
+  /* Let compact tables size their columns to the content, including merged headers. */
+  .markdown .docs-markdown-table__table:not(:has(> :is(thead, tbody) > tr > :nth-child(4))) {
+    display: table;
+    overflow: visible;
+    table-layout: auto;
+  }
+
+  .markdown .docs-markdown-table__table:not(:has(> :is(thead, tbody) > tr > :nth-child(4))) :is(th, td, code) {
+    overflow-wrap: normal !important;
+    width: auto !important;
   }
 
   .markdown .docs-api-card-grid {

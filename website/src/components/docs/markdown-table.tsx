@@ -1,4 +1,4 @@
-import React, {type ComponentProps, type ReactNode} from 'react';
+import React, {type ComponentProps, type ReactNode, useEffect, useRef, useState} from 'react';
 import clsx from 'clsx';
 import {useDoc} from '@docusaurus/plugin-content-docs/client';
 
@@ -10,14 +10,51 @@ export function MarkdownTable({
   children,
   ...tableProps
 }: ComponentProps<'table'>): ReactNode {
-  const {metadata} = useDoc()
+  const {metadata} = useDoc();
+  const scrollContainer = useRef<HTMLDivElement>(null);
+  const [isScrollable, setIsScrollable] = useState(false);
+
+  useEffect(() => {
+    const container = scrollContainer.current;
+    const table = container?.querySelector('table');
+    if (!container || !table) {
+      return;
+    }
+
+    /** Measures horizontal overflow after layout, resizing, and font loading. */
+    const updateOverflow = () => {
+      setIsScrollable(container.scrollWidth > container.clientWidth);
+    };
+
+    const observer = new ResizeObserver(updateOverflow);
+    observer.observe(container);
+    observer.observe(table);
+    document.fonts.addEventListener('loadingdone', updateOverflow);
+    updateOverflow();
+    return () => {
+      observer.disconnect();
+      document.fonts.removeEventListener('loadingdone', updateOverflow);
+    };
+  }, []);
 
   return (
-    <div className="docs-markdown-table">
-      <table {...tableProps} className={clsx('docs-markdown-table__table', className)}>
-        {transformTableContent(children, metadata.title)}
-      </table>
-    </div>
+    <>
+      <div
+        className="docs-markdown-table"
+        ref={scrollContainer}
+        aria-label={isScrollable ? 'Scrollable table' : undefined}
+        role={isScrollable ? 'region' : undefined}
+        tabIndex={isScrollable ? 0 : undefined}
+        data-scrollable={isScrollable || undefined}
+      >
+        <table {...tableProps} className={clsx('docs-markdown-table__table', className)}>
+          {transformTableContent(children, metadata.title)}
+        </table>
+      </div>
+      {isScrollable && (
+        <p className="docs-markdown-table__scroll-hint">Scroll horizontally to see all columns.</p>
+      )}
+    </>
   );
 }
 

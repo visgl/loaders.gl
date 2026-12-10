@@ -5,118 +5,87 @@ import useBaseUrl from '@docusaurus/useBaseUrl';
 import {joinPath} from '../utils/data-utils';
 
 import items from '../../showcase.json';
-// copied from deck.gl/website/pages/showcase with small fixes 
+/** Caps the showcase width while keeping viewport padding inside the column. */
 const ShowcaseContainer = styled.div`
+  box-sizing: border-box;
   padding: 60px 12px;
-  width: 800px;
+  width: 100%;
   max-width: 800px;
   margin: 0 auto;
   font-size: 14px;
 
   @media screen and (max-width: 600px) {
     padding: 12px;
-    width: calc(100% - 12px);
   }
 `;
 
-const Thumbnail = styled.div`
-  cursor: pointer;
+/** Keeps each project in two columns until the thumbnail needs a full row. */
+const ProjectCard = styled.article`
+  display: grid;
+  grid-template-columns: 32% minmax(0, 1fr);
+
+  @media screen and (max-width: 720px) {
+    grid-template-columns: 49% minmax(0, 1fr);
+  }
+
+  @media screen and (max-width: 480px) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+`;
+
+/** Displays the project preview and its optional hover title. */
+const Thumbnail = styled.a`
   position: relative;
-  width: 32%;
-  display: inline-block;
-  line-height: 0;
+  display: block;
 
   img {
-    transition: opacity 0.4s;
-    width: 100%;
-  }
-  > div:before,
-  > div:after {
     display: block;
-    z-index: 1;
-    position: absolute;
-    transition: opacity 0.4s;
-    opacity: 0;
-    text-align: center;
-    pointer-events: none;
-    box-sizing: border-box;
-    line-height: 1.5;
-  }
-  > div:before {
-    content: attr(data-title);
-    font-size: 1.4em;
-    font-weight: 100;
     width: 100%;
-    padding: 12%;
-    left: 0;
-    top: 50%;
-    transform: translateY(-50%);
   }
-  > div:after {
-    font-size: 0.833em;
-    content: attr(data-name);
-    padding: 5%;
-    left: 0;
-    width: 90%;
-    height: 90%;
-    margin: 5%;
-    top: 0;
-    left: 0;
-    border: solid 2px;
-    border-color: $primary;
-    box-sizing: border-box;
-  }
-  > div:hover img {
-    opacity: 0.2;
-  }
-  > div:hover:before,
-  > div:hover:after {
-    opacity: 1;
-  }
-  @media screen and (max-width: 720px) {
-    width: 49%;
-  }
-  @media screen and (max-width: 480px) {
-    width: 100%;
+
+  @media (hover: hover) {
+    &::after {
+      content: attr(data-title);
+      position: absolute;
+      inset: 0;
+      display: grid;
+      place-items: center;
+      padding: 12%;
+      text-align: center;
+      font-size: 1.4em;
+      background: var(--ifm-background-surface-color);
+      color: var(--ifm-heading-color);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.4s;
+    }
+
+    &:hover::after {
+      opacity: 0.9;
+    }
   }
 `;
 
+/** Keeps project details readable in either theme and at any card height. */
 const ProjectInfo = styled.div`
-  width: 68%;
-  height: 0;
-  padding-top: 32%;
-  display: inline-block;
-  line-height: 1.5;
-  padding-left: 24px;
-  vertical-align: top;
-  position: relative;
-  background: #eee;
+  background: var(--ifm-background-surface-color);
+  padding: 12px 20px;
+  overflow-wrap: anywhere;
 
-  a {
-    text-decoration: none;
-    color: val(--ifm-color-black);
-  }
   h2 {
-    color: #111 !important;
+    color: var(--ifm-heading-color);
   }
-  > div {
-    position: absolute;
-    top: 12px;
-    left: 20px;
-    right: 20px;
-    bottom: 12px;
-    overflow: hidden;
-    color: #19202C;
+
+  p:last-child {
+    margin-bottom: 0;
   }
-  @media screen and (max-width: 720px) {
-    width: 50%;
-    padding-top: 49%;
-  }
+
   @media screen and (max-width: 480px) {
-    display: none;
+    padding: 12px;
   }
 `;
 
+/** Renders the labeled external links for a project. */
 function renderLink(label, url, index) {
   const separator = index > 0 ? ' | ' : '';
   const prefix = label.search(/[A-Z0-9]\w+/);
@@ -132,11 +101,12 @@ function renderLink(label, url, index) {
   );
 }
 
+/** Displays projects built with loaders.gl. */
 export default function Showcase() {
   const baseUrl = useBaseUrl('/');
 
   return (
-    <Layout title="Showcase" description="Projects built with deck.gl">
+    <Layout title="Showcase" description="Projects built with loaders.gl">
       <ShowcaseContainer>
         <p>
           <i>
@@ -146,25 +116,20 @@ export default function Showcase() {
         </p>
 
         {items.map(({name, url, image, links, description}) => (
-          <div key={name}>
-            <Thumbnail>
-              <div data-title={name}>
-                <a href={url}>
-                  <img src={joinPath(baseUrl, image)} />
-                </a>
-              </div>
+          <ProjectCard key={name}>
+            <Thumbnail href={url} data-title={name} aria-label={name}>
+              <img src={joinPath(baseUrl, image)} alt="" />
             </Thumbnail>
-
             <ProjectInfo>
-              <div>
-                <a href={url} target="_blank" rel="noopener noreferrer">
-                  <h2>{name}</h2>
-                </a>
-                <p>{Object.keys(links).map((label, i) => renderLink(label, links[label], i))}</p>
-                <p>{description}</p>
-              </div>
+              <a href={url} target="_blank" rel="noopener noreferrer">
+                <h2>{name}</h2>
+              </a>
+              {Object.keys(links).length > 0 && (
+                <p>{Object.entries(links).map(([label, link], index) => renderLink(label, link, index))}</p>
+              )}
+              <p>{description}</p>
             </ProjectInfo>
-          </div>
+          </ProjectCard>
         ))}
       </ShowcaseContainer>
     </Layout>
