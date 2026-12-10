@@ -137,6 +137,7 @@ export function createI3SMeshConversionCodec<TInspection = unknown>(
       try {
         await preloadI3SMeshCompression();
         /** Original row indices retain identity when each primitive selects a different subset. */
+        /** Structural-metadata table and rows retained by the current primitive. */
         const propertyTableRows = resource.features?.sourcePropertyTableRows;
         const rows = propertyTableRows?.rows ?? resource.features?.sourceBatchRows;
         /** Selection supplies a distinct identifier even for repeated payload URLs. */
@@ -144,7 +145,9 @@ export function createI3SMeshConversionCodec<TInspection = unknown>(
         /** Explicit row-to-ID mapping for the current primitive. */
         let objectIds: number[] | undefined;
         if (options.shareSourceObjectIds && contentId && rows) {
+          /** Scope shared IDs to one content placement and source table. */
           const tableKey = JSON.stringify([contentId, propertyTableRows?.tableIndex]);
+          /** Persistent source-row-to-OBJECTID mapping for this namespace. */
           const contentIds = objectIdsByContent.get(tableKey) ?? new Map<number, number>();
           objectIdsByContent.set(tableKey, contentIds);
           objectIds = rows.map(row => {
