@@ -149,7 +149,8 @@
   border: 0;
   border-radius: 6px;
   background: var(--ifm-color-primary);
-  color: #ffffff;
+  /* White on the primary fill is 2.6:1. */
+  color: var(--ifm-color-black);
   font-size: 12px;
   font-weight: 800;
   cursor: pointer;

@@ -55,6 +55,14 @@
   --docs-table-link-hover: var(--ifm-color-primary-dark);
 }
 
+/* Browsers give form controls their own typeface; use the site font instead. */
+button,
+input,
+select,
+textarea {
+  font-family: inherit;
+}
+
 html[data-theme='dark'] {
   --ifm-background-color: #08111F;
   --ifm-background-surface-color: #0C1728;
@@ -104,6 +112,8 @@ html.docs-designed-page {
   --docs-table-text: rgba(244, 248, 251, 0.9);
   --docs-table-link: #70c7ff;
   --docs-table-link-hover: #9bdcff;
+  /* The tab strip shares that dark surface, so its accent text uses the dark-theme value. */
+  --docs-accent-text: #62D5FF;
 }
 
 html[data-theme='dark'] .navbar {
@@ -541,7 +551,7 @@ html.examples-demo-page .docs-page-tabs__tab {
 .markdown .docs-page-tabs__tab:focus,
 html.examples-demo-page .docs-page-tabs__tab:hover,
 html.examples-demo-page .docs-page-tabs__tab:focus {
-  color: var(--ifm-color-primary);
+  color: var(--docs-accent-text);
   text-decoration: none;
 }
 
@@ -549,7 +559,24 @@ html.examples-demo-page .docs-page-tabs__tab:focus {
 html.examples-demo-page .docs-page-tabs__tab--active {
   background: linear-gradient(135deg, color-mix(in srgb, var(--ifm-color-primary) 20%, transparent), color-mix(in srgb, var(--ifm-color-primary) 7%, transparent));
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ifm-color-primary) 28%, transparent);
-  color: var(--ifm-color-primary-light);
+  color: var(--docs-accent-text);
+}
+
+/* One scrolling row on phones instead of up to five wrapped rows. */
+@media (max-width: 640px) {
+  .markdown .docs-page-tabs,
+  html.examples-demo-page .docs-page-tabs {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scrollbar-width: none;
+  }
+
+  .markdown .docs-page-tabs > *,
+  html.examples-demo-page .docs-page-tabs > * {
+    flex: 0 0 auto;
+    white-space: nowrap;
+  }
 }
 
 .markdown .docs-api-card-grid {
@@ -710,7 +737,8 @@ body:has(.benchmark-page) footer.theme-layout-footer {
   background: var(--ifm-color-primary);
   border: 1px solid var(--ifm-color-primary);
   border-radius: 4px;
-  color: #fff;
+  /* White on the primary fill is 2.6:1. */
+  color: var(--ifm-color-black);
   cursor: pointer;
   font: inherit;
   font-weight: 600;
