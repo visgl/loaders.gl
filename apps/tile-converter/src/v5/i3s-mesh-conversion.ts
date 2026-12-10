@@ -52,7 +52,7 @@ export interface I3SMeshConversionCodecOptions
   readonly normalReferenceFrame?: 'earth-centered' | 'vertex-reference-frame';
   /** Lossless Edge Breaker geometry by default; false retains raw I3S geometry. */
   readonly draco?: boolean;
-  /** Share IDs for legacy batch-table rows across parts of one content placement. */
+  /** Share IDs for rows in the same source table and content placement. */
   readonly shareSourceObjectIds?: boolean;
   /** Explicitly authorize IntegratedMesh input to become 3DObject output; omission rejects it. */
   readonly integratedMeshPolicy?: 'as-3d-object';
@@ -94,7 +94,7 @@ export function createI3SMeshConversionCodec<TInspection = unknown>(
       'I3S mesh authoring requires resolved ECEF coordinates and ellipsoidal heights'
     );
   let objectIdOffset = 0;
-  /** Each content placement owns its own legacy row namespace. */
+  /** Each source table within a content placement owns its own row namespace. */
   const objectIdsByContent = new Map<string, Map<number, number>>();
   return {
     /** Places a source mesh in ECEF and authors one layer without modifying source arrays. */
@@ -137,15 +137,16 @@ export function createI3SMeshConversionCodec<TInspection = unknown>(
       try {
         await preloadI3SMeshCompression();
         /** Original row indices retain identity when each primitive selects a different subset. */
-        const rows = resource.features?.sourceBatchRows;
+        const propertyTableRows = resource.features?.sourcePropertyTableRows;
+        const rows = propertyTableRows?.rows ?? resource.features?.sourceBatchRows;
         /** Selection supplies a distinct identifier even for repeated payload URLs. */
         const contentId = resource.contentResourceId;
         /** Explicit row-to-ID mapping for the current primitive. */
         let objectIds: number[] | undefined;
         if (options.shareSourceObjectIds && contentId && rows) {
-          /** Persistent row mapping for the current placement. */
-          const contentIds = objectIdsByContent.get(contentId) ?? new Map<number, number>();
-          objectIdsByContent.set(contentId, contentIds);
+          const tableKey = JSON.stringify([contentId, propertyTableRows?.tableIndex]);
+          const contentIds = objectIdsByContent.get(tableKey) ?? new Map<number, number>();
+          objectIdsByContent.set(tableKey, contentIds);
           objectIds = rows.map(row => {
             /** Reuse an allocated ID even when the current node has a different row order. */
             const existing = contentIds.get(row);
