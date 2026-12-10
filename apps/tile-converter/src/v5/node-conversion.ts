@@ -58,6 +58,8 @@ export interface NodeTileConversionOptions
   readonly name?: string;
   /** Set to false to write raw SLPK geometry. */
   readonly draco?: boolean;
+  /** Generate flat normals for SLPK meshes without a source normal stream. */
+  readonly generateNormals?: boolean;
   /** Explicit 3D Tiles, I3S layer or indexed archive source. */
   readonly format?: '3d-tiles' | '3tz' | 'i3s' | 'slpk';
   /** Explicit I3S attribute mapping, also supplied by the CLI feature-schema file. */
@@ -128,6 +130,11 @@ async function convertNodeTilesetWithStorage(
       'sourceCrs supports EPSG:4978 for 3D Tiles/3TZ input'
     );
   }
+  if (options.generateNormals && options.outputFormat !== 'slpk')
+    throw new TileConversionError(
+      'INVALID_NODE_CONVERSION_OPTIONS',
+      'generateNormals requires SLPK output'
+    );
   const maxMeshes = options.maxMeshes ?? SELECTED_MESH_LIMITS.maxMeshResources;
   if (
     options.maxMeshes !== undefined &&
@@ -337,6 +344,7 @@ async function convertNodeTilesetWithStorage(
           egm2008Geoid,
           name: options.name,
           draco: options.draco,
+          generateNormals: options.generateNormals,
           maxResourceBytes
         }),
         measureOutputBytes: resource =>

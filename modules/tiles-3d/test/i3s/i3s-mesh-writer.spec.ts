@@ -541,6 +541,63 @@ async function decodeDracoLayer(encoded: Awaited<ReturnType<typeof encodeI3SMesh
   return {content: content!, resources, layerMetadata, nodes, geometry};
 }
 
+test('raw and Draco geometry write flat ECEF normals with feature-grouped indexed faces', async () => {
+  const mesh: MeshGeometry = {
+    topology: 'triangle-list',
+    mode: 4,
+    attributes: {
+      POSITION: {
+        value: new Float64Array([6378137, 0, 0, 6378137, 1, 0, 6378137, 0, 1, 6378138, 0, 0]),
+        size: 3
+      }
+    },
+    indices: {value: new Uint16Array([0, 1, 2, 0, 3, 1]), size: 1}
+  };
+  const options = {...OPTIONS, features: createFeatures(), generateNormals: true};
+  const layer = await encodeI3SMeshLayerWithDraco(mesh, options, {useLocalLibraries: true});
+  const {content, resources} = await decodeDracoLayer(layer);
+  const indexedPositions = mesh.attributes.POSITION.value;
+  const expandedPositions = Float64Array.from(
+    Array.from(mesh.indices!.value).flatMap(index =>
+      Array.from(indexedPositions.subarray(index * 3, index * 3 + 3))
+    )
+  );
+  const nonIndexed = encodeI3SMeshLayer(
+    {
+      mode: mesh.mode,
+      topology: mesh.topology,
+      attributes: {POSITION: {size: 3, value: expandedPositions}}
+    },
+    options
+  );
+  expect(nonIndexed.files['nodes/1/geometries/0.bin.gz']).toEqual(
+    layer.files['nodes/1/geometries/0.bin.gz']
+  );
+  const normals = [
+    [0, 0, 1],
+    [1, 0, 0]
+  ];
+  expect(
+    Array.from(new Float32Array(resources['nodes/1/geometries/0.bin.gz'], 8 + 6 * 12, 18))
+  ).toEqual(normals.flatMap(normal => [...normal, ...normal, ...normal]));
+  expect(Array.from(content.featureIds)).toHaveLength(6);
+  for (const [vertex, feature] of content.featureIds.entries()) {
+    expect(
+      Array.from(content.attributes.normals.value.subarray(vertex * 3, vertex * 3 + 3))
+    ).toEqual(normals[feature]);
+  }
+  expect(mesh.attributes.NORMAL).toBeUndefined();
+});
+
+test('normal generation preserves authored normals and rejects degenerate faces without them', () => {
+  const mesh = createMesh();
+  const options = {...OPTIONS, generateNormals: true};
+  expect(encodeI3SMeshLayer(mesh, options)).toEqual(encodeI3SMeshLayer(mesh, OPTIONS));
+  delete mesh.attributes.NORMAL;
+  mesh.indices = {size: 1, value: new Uint16Array([0, 1, 1])};
+  expect(() => encodeI3SMeshLayer(mesh, options)).toThrow(/degenerate triangle 0/);
+});
+
 const DRACO_PROFILES = [
   {normals: false, features: false},
   {normals: true, features: false},
