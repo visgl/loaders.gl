@@ -77,19 +77,20 @@ A conversion normally produces a flat mesh collection. Use [`--preserve-hierarch
 
 ### Output and conversion[​](#output-and-conversion "Direct link to Output and conversion")
 
-| Option                                  | Default | Purpose                                                                                |
-| --------------------------------------- | ------- | -------------------------------------------------------------------------------------- |
-| `--output-format`                       | `3tz`   | Target profile: `3d-tiles`, `3tz` or `slpk`.                                           |
-| `--output PATH`                         |         | New destination. Required for convert and forbidden for validate.                      |
-| `--preserve-hierarchy`                  | Off     | Require a complete explicit hierarchy across inspected documents.                      |
-| `--geometric-error N`                   |         | Source error in meters, required for I3S to 3D Tiles or 3TZ.                           |
-| `--slpk-lod-threshold N`                |         | Positive I3S `maxScreenThresholdSQ` for SLPK replacement hierarchy.                    |
-| `--integrated-mesh-policy as-3d-object` |         | Authorize IntegratedMesh to SLPK as 3DObject.                                          |
-| `--omit-feature-id`                     | Off     | Omit the feature identifier attribute in SLPK.                                         |
-| `--no-draco`                            | Off     | Write uncompressed SLPK geometry.                                                      |
-| `--name NAME`                           |         | Set the SLPK layer name.                                                               |
-| `--egm2008-grid PATH`                   |         | Convert ellipsoidal heights with a local GeographicLib EGM2008 PGM grid up to 128 MiB. |
-| `--declare-egm2008-heights`             | Off     | Declare existing EGM2008 orthometric heights in 3D Tiles or 3TZ to SLPK output.        |
+| Option                                  | Default | Purpose                                                                                                                                 |
+| --------------------------------------- | ------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| `--output-format`                       | `3tz`   | Target profile: `3d-tiles`, `3tz` or `slpk`.                                                                                            |
+| `--output PATH`                         |         | New destination. Required for convert and forbidden for validate.                                                                       |
+| `--preserve-hierarchy`                  | Off     | Require a complete explicit hierarchy across inspected documents.                                                                       |
+| `--geometric-error N`                   |         | Source error in meters, required for I3S to 3D Tiles or 3TZ.                                                                            |
+| `--slpk-lod-threshold N`                |         | Positive I3S `maxScreenThresholdSQ` for SLPK replacement hierarchy.                                                                     |
+| `--integrated-mesh-policy as-3d-object` |         | Authorize IntegratedMesh to SLPK as 3DObject.                                                                                           |
+| `--omit-feature-id`                     | Off     | Omit the feature identifier attribute in SLPK.                                                                                          |
+| `--no-draco`                            | Off     | Write uncompressed SLPK geometry.                                                                                                       |
+| `--generate-normals`                    | Off     | Generate flat normals for SLPK meshes that have no source normals. Degenerate triangles fail validation when normals must be generated. |
+| `--name NAME`                           |         | Set the SLPK layer name.                                                                                                                |
+| `--egm2008-grid PATH`                   |         | Convert ellipsoidal heights with a local GeographicLib EGM2008 PGM grid up to 128 MiB.                                                  |
+| `--declare-egm2008-heights`             | Off     | Declare existing EGM2008 orthometric heights in 3D Tiles or 3TZ to SLPK output.                                                         |
 
 ### Budgets and reporting[​](#budgets-and-reporting "Direct link to Budgets and reporting")
 
