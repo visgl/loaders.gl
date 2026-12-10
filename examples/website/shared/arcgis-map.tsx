@@ -6,7 +6,6 @@ import React, {useEffect, useRef, useState} from 'react';
 import type {DeckProps, MapViewState} from '@deck.gl/core';
 import type MapView from '@arcgis/core/views/MapView.js';
 import type ArcGISMapInstance from '@arcgis/core/Map.js';
-import '@arcgis/core/assets/esri/themes/light/main.css';
 
 /** Camera values shared with deck.gl; this host renders a two-dimensional map. */
 export type ArcGISMapViewState = Pick<MapViewState, 'longitude' | 'latitude' | 'zoom'> &
@@ -54,6 +53,7 @@ export default function ArcGISMap(properties: ArcGISMapProperties): React.ReactE
     let map: ArcGISMapInstance | null = null;
     let navigationHandle: {remove(): void} | null = null;
     let fullscreen: __esri.Fullscreen | null = null;
+    let stylesheet: HTMLLinkElement | null = null;
 
     /** Loads the browser SDK after mount so server rendering never initializes ArcGIS. */
     async function initializeMap() {
@@ -69,6 +69,19 @@ export default function ArcGISMap(properties: ArcGISMapProperties): React.ReactE
           ]);
         const container = containerReference.current;
         if (disposed || !container) return;
+        // The ArcGIS theme restyles `:root`, so link it only while a map is mounted instead of
+        // bundling it into the global stylesheet of every page.
+        const link = document.createElement('link');
+        link.rel = 'stylesheet';
+        const {default: esriConfig} = await import('@arcgis/core/config.js');
+        link.href = `${esriConfig.assetsPath}/esri/themes/light/main.css`;
+        const stylesheetSettled = new Promise<void>(resolveSettled => {
+          link.onload = link.onerror = () => resolveSettled();
+        });
+        document.head.appendChild(link);
+        stylesheet = link;
+        await stylesheetSettled;
+        if (disposed) return;
         const configuration = propertiesReference.current;
         const layer = new deckModule.DeckLayer({
           title: 'loaders.gl visualization'
@@ -134,6 +147,7 @@ export default function ArcGISMap(properties: ArcGISMapProperties): React.ReactE
       if (view) view.map = null;
       view?.destroy();
       map?.destroy();
+      stylesheet?.remove();
       viewReference.current = null;
       layerReference.current = null;
     };

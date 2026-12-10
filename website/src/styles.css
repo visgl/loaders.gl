@@ -2,6 +2,12 @@
 @import '@fontsource-variable/space-grotesk';
 @import '@fontsource/ibm-plex-mono';
 
+/* Calcite, which the ArcGIS SDK bundles, sets its own font on `:root`. That outranks Infima's
+   `html` rule and changes the font of every page, so restate the site font above it. */
+html:root {
+  font-family: var(--ifm-font-family-base);
+}
+
 /**
  * Any CSS included here will be global. The classic template
  * bundles Infima by default. Infima is a CSS framework designed to
