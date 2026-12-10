@@ -112,6 +112,8 @@ html.docs-designed-page {
   --docs-table-text: rgba(244, 248, 251, 0.9);
   --docs-table-link: #70c7ff;
   --docs-table-link-hover: #9bdcff;
+  /* The tab strip shares that dark surface, so its accent text uses the dark-theme value. */
+  --docs-accent-text: #62D5FF;
 }
 
 html[data-theme='dark'] .navbar {
