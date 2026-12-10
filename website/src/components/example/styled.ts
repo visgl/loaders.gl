@@ -87,4 +87,20 @@ export const ExampleTitle = styled.div`
   &:hover {
     opacity: 1;
   }
+  /* Touch screens cannot hover, so show the title as a caption under the thumbnail. */
+  @media (hover: none) {
+    position: static;
+    opacity: 1;
+    width: auto;
+    height: auto;
+    border: 0;
+    color: var(--ifm-font-color-base);
+    font-size: 14px;
+    line-height: 1.3;
+    padding: 6px 2px 10px;
+    small {
+      font-size: 12px;
+      color: var(--ifm-font-color-secondary);
+    }
+  }
 `;
