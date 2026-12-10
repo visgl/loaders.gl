@@ -172,7 +172,7 @@ For a 3D Tiles or 3TZ input with root box or sphere bounds and no CRS declaratio
 
 Use `tile-converter inspect ./tileset.json --draft-feature-schema` to scan bounded legacy B3DM batch tables without decoding mesh geometry. Save the report’s `featureSchema` object as a schema file, review inferred types and field aliases, and pass it to `convert --feature-schema`. The report lists skipped contents, omitted properties, and nullable numeric fields that need an explicit I3S null replacement policy. The draft’s `omitSourceProperties` list explicitly excludes unsupported legacy source columns.
 
-For inline GLBs, the draft uses the declared field types of one shared property-table class. Draft legacy and inline metadata separately. Review the returned mapping before using it, including the identifier field and any explicit I3S 64-bit or nullable field policies.
+For inline GLBs, the draft uses the declared field types of one shared property-table class. It proposes `utf8` for Boolean, enum, array, vector and matrix properties and lists their names in `schemaDraft.textPropertiesForReview`. Class-only conversion still requires an explicit mapping for those properties. Draft legacy and inline metadata separately. Review the returned mapping before using it, including the identifier field and any explicit I3S 64-bit or nullable field policies.
 
 Use `--feature-schema ./features.json` with either `convert` or `validate`. The local file contains the existing source mapping directly (no `features` or `i3sFeatures` wrapper). Each primitive can reference one property table through its attribute-backed feature set. The referenced table must match `metadataClass`. Unreferenced property tables are ignored.
 
