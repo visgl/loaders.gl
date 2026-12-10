@@ -89,6 +89,7 @@ tile tree and the dataset fits that profile.
 | `--integrated-mesh-policy as-3d-object` | | Authorize IntegratedMesh to SLPK as 3DObject. |
 | `--omit-feature-id` | Off | Omit the feature identifier attribute in SLPK. |
 | `--no-draco` | Off | Write uncompressed SLPK geometry. |
+| `--generate-normals` | Off | Generate flat normals for SLPK meshes that have no source normals. Degenerate triangles fail validation when normals must be generated. |
 | `--name NAME` | | Set the SLPK layer name. |
 | `--egm2008-grid PATH` | | Convert ellipsoidal heights with a local GeographicLib EGM2008 PGM grid up to 128 MiB. |
 | `--declare-egm2008-heights` | Off | Declare existing EGM2008 orthometric heights in 3D Tiles or 3TZ to SLPK output. |

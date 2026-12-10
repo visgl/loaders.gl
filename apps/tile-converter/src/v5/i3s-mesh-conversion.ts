@@ -45,6 +45,7 @@ export interface I3SMeshConversionCodecOptions
     | 'maxResourceBytes'
     | 'omitFeatureIdAttribute'
     | 'declareEgm2008Heights'
+    | 'generateNormals'
   > {
   /** Shared source-to-ECEF context, applied exactly once before I3S geographic encoding. */
   readonly spatialContext: Tiles3DConversionSpatialContext | I3SConversionSpatialContext;
