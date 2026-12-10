@@ -272,7 +272,11 @@ Draft legacy and inline metadata separately. Review the returned mapping before 
 including the identifier field and any explicit I3S 64-bit or nullable field policies.
 
 Use `--feature-schema ./features.json` with either `convert` or `validate`. The local file
-contains the existing source mapping directly (no `features` or `i3sFeatures` wrapper):
+contains the existing source mapping directly (no `features` or `i3sFeatures` wrapper).
+Each primitive can reference one property table through its attribute-backed feature set.
+The referenced table must match `metadataClass`. Unreferenced property tables are ignored.
+
+For example:
 
 ```json
 {

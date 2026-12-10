@@ -93,8 +93,60 @@ export function extractMeshFeatures(
       'MESH_FEATURE_CLASS_REQUIRED',
       'Feature metadata class must be explicit'
     );
+  const propertyMappings = new Map<string, MeshSourcePropertyMapping>();
+  const textProperties = new Map<string, StructuralTextReader>();
+  let count: number;
+  let attributeReference = legacy;
+  let properties: Record<string, ArrayLike<unknown>>;
+  const declaration = declarations?.[0];
+  const propertyTableIndex = declaration?.propertyTable;
+  const table =
+    propertyTableIndex !== undefined &&
+    Number.isSafeInteger(propertyTableIndex) &&
+    propertyTableIndex >= 0
+      ? metadata?.propertyTables?.[propertyTableIndex]
+      : undefined;
+  if (declarations) {
+    if (
+      legacy !== undefined ||
+      declarations.length !== 1 ||
+      metadata?.propertyTextures?.length ||
+      metadata?.propertyAttributes?.length
+    )
+      throw new TileConversionError(
+        'MESH_FEATURE_MAPPING_UNSUPPORTED',
+        'Only one attribute-backed feature set is supported'
+      );
+    if (
+      !declaration ||
+      typeof declaration.attribute !== 'number' ||
+      !Number.isInteger(declaration.attribute) ||
+      declaration.attribute < 0 ||
+      !table ||
+      declaration.texture ||
+      declaration.implicit ||
+      declaration.nullFeatureId !== undefined
+    )
+      throw new TileConversionError(
+        'MESH_FEATURE_MAPPING_UNSUPPORTED',
+        'Features require an attribute and valid property table index without null/texture/implicit IDs'
+      );
+    attributeReference = primitive.attributes[`_FEATURE_ID_${declaration.attribute}`];
+    if (
+      table.class !== options.metadataClass ||
+      !Number.isSafeInteger(declaration.featureCount) ||
+      declaration.featureCount <= 0 ||
+      declaration.featureCount > table.count
+    )
+      throw new TileConversionError(
+        'MESH_FEATURE_CLASS_MISMATCH',
+        'Feature class must agree and declared feature count must fit the property table'
+      );
+  }
   const mapping =
-    'schema' in options ? options : createMeshSourceFeatureOptions(gltf.json, options);
+    'schema' in options
+      ? options
+      : createMeshSourceFeatureOptions(gltf.json, options, propertyTableIndex);
   const omitted = new Set(options.omitSourceProperties);
   if (
     omitted.size &&
@@ -108,49 +160,7 @@ export function extractMeshFeatures(
       'MESH_FEATURE_MAPPING_UNSUPPORTED',
       'Only unmapped non-identifier properties may be explicitly omitted'
     );
-  const propertyMappings = new Map<string, MeshSourcePropertyMapping>();
-  const textProperties = new Map<string, StructuralTextReader>();
-  let count: number;
-  let attributeReference = legacy;
-  let properties: Record<string, ArrayLike<unknown>>;
-  if (declarations) {
-    if (
-      legacy !== undefined ||
-      declarations.length !== 1 ||
-      metadata?.propertyTables?.length !== 1 ||
-      metadata.propertyTextures?.length ||
-      metadata.propertyAttributes?.length
-    )
-      throw new TileConversionError(
-        'MESH_FEATURE_MAPPING_UNSUPPORTED',
-        'Only one attribute-backed feature set and one property table are supported'
-      );
-    const declaration = declarations[0];
-    if (
-      typeof declaration.attribute !== 'number' ||
-      !Number.isInteger(declaration.attribute) ||
-      declaration.attribute < 0 ||
-      declaration.propertyTable !== 0 ||
-      declaration.texture ||
-      declaration.implicit ||
-      declaration.nullFeatureId !== undefined
-    )
-      throw new TileConversionError(
-        'MESH_FEATURE_MAPPING_UNSUPPORTED',
-        'Features require an attribute and property table 0 without null/texture/implicit IDs'
-      );
-    attributeReference = primitive.attributes[`_FEATURE_ID_${declaration.attribute}`];
-    const table = metadata.propertyTables[0];
-    if (
-      table.class !== options.metadataClass ||
-      !Number.isSafeInteger(declaration.featureCount) ||
-      declaration.featureCount <= 0 ||
-      declaration.featureCount > table.count
-    )
-      throw new TileConversionError(
-        'MESH_FEATURE_CLASS_MISMATCH',
-        'Feature class must agree and declared feature count must fit the property table'
-      );
+  if (declaration && table) {
     count = table.count;
     // Source tables may be shared by primitives; dense output indices are uint32.
     if (!Number.isSafeInteger(count) || count <= 0 || count > 0xffffffff) {
@@ -160,7 +170,7 @@ export function extractMeshFeatures(
       );
     }
     properties = Object.create(null);
-    const classProperties = metadata.schema?.classes?.[table.class]?.properties;
+    const classProperties = metadata?.schema?.classes?.[table.class]?.properties;
     if (!classProperties)
       throw new TileConversionError(
         'MESH_FEATURE_SCHEMA_REQUIRED',
