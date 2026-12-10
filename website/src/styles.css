@@ -112,11 +112,14 @@ html[data-theme='dark'] .navbar {
 }
 
 /* A filtered navbar becomes the containing block for fixed descendants. On mobile
-   that traps the sidebar inside the navbar's height, leaving its menu invisible. */
+   that traps the sidebar inside the navbar's height, leaving its menu invisible.
+   Without the blur the translucent background lets page text show through, so
+   make it opaque here. */
 @media (max-width: 996px) {
   html[data-theme='dark'] .navbar {
     --ifm-navbar-background-color: var(--ifm-background-color);
     backdrop-filter: none;
+    background-color: var(--ifm-background-color);
   }
 
   .navbar-sidebar {
