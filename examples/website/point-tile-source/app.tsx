@@ -405,14 +405,25 @@ export default function App({
         {isMapViewMode(activeViewMode) ? <OpenFreeMapAttribution style={BASEMAP_STYLE} /> : null}
       </DeckGL>
 
+      <div
+        style={{
+          position: 'absolute',
+          inset: 16,
+          display: 'flex',
+          flexDirection: 'column',
+          alignItems: 'flex-end',
+          gap: 12,
+          pointerEvents: 'none'
+        }}
+      >
       {selectedExample ? (
         <div
           style={{
-            position: 'absolute',
-            top: 16,
-            left: 16,
-            right: 16,
-            zIndex: 2
+            position: 'relative',
+            alignSelf: 'stretch',
+            flex: '0 0 auto',
+            zIndex: 2,
+            pointerEvents: 'auto'
           }}
         >
           <ExampleUrlInputCard<PointTileSourceExample>
@@ -433,12 +444,12 @@ export default function App({
 
       <div
         style={{
-          position: 'absolute',
-          top: 16,
-          right: 16,
+          boxSizing: 'border-box',
+          flex: '0 1 auto',
           width: 340,
-          maxHeight: 'calc(100% - 32px)',
-          maxWidth: 'calc(100% - 32px)',
+          minHeight: 0,
+          maxWidth: '100%',
+          pointerEvents: 'auto',
           padding: 16,
           background: 'rgba(15, 23, 42, 0.84)',
           color: '#f8fafc',
@@ -553,6 +564,7 @@ export default function App({
           </pre>
         </div>
 
+      </div>
       </div>
     </div>
   );
