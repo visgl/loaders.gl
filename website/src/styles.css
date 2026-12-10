@@ -439,15 +439,15 @@ main .container {
   font-weight: 700 !important;
   overflow-wrap: anywhere;
   white-space: normal !important;
-  width: 27% !important;
+  width: var(--docs-table-column-width, 27%) !important;
 }
 
 .markdown .docs-markdown-table__table:has(tbody td:nth-child(3)) tbody td:first-child {
-  width: 24% !important;
+  width: var(--docs-table-column-width, 24%) !important;
 }
 
 .markdown .docs-markdown-table__table:has(tbody td:nth-child(3)) tbody td:nth-child(2) {
-  width: 18% !important;
+  width: var(--docs-table-column-width, 18%) !important;
 }
 
 .markdown .docs-markdown-table__table:has(thead th [data-docs-table-status]) thead th:nth-child(2),
@@ -460,7 +460,7 @@ main .container {
 }
 
 .markdown .docs-markdown-table__table:not(:has(tbody td:nth-child(3))) tbody td:nth-child(2) {
-  width: 73% !important;
+  width: var(--docs-table-column-width, 73%) !important;
 }
 
 .markdown .docs-markdown-table__table tbody td + td {
@@ -610,14 +610,10 @@ html[data-theme='dark'] .markdown .docs-api-card__meta {
 
   /* Let compact tables size their columns to the content, including merged headers. */
   .markdown .docs-markdown-table__table:not(:has(> :is(thead, tbody) > tr > :nth-child(4))) {
+    --docs-table-column-width: auto;
     display: table;
     overflow: visible;
     table-layout: auto;
-  }
-
-  .markdown .docs-markdown-table__table:not(:has(> :is(thead, tbody) > tr > :nth-child(4))) :is(th, td, code) {
-    overflow-wrap: normal !important;
-    width: auto !important;
   }
 
   .markdown .docs-api-card-grid {
