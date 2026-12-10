@@ -8,7 +8,7 @@ import items from '../../showcase.json';
 // copied from deck.gl/website/pages/showcase with small fixes 
 const ShowcaseContainer = styled.div`
   padding: 60px 12px;
-  width: 800px;
+  width: 100%;
   max-width: 800px;
   margin: 0 auto;
   font-size: 14px;
@@ -90,14 +90,14 @@ const ProjectInfo = styled.div`
   padding-left: 24px;
   vertical-align: top;
   position: relative;
-  background: #eee;
+  background: var(--ifm-color-emphasis-200);
 
   a {
     text-decoration: none;
     color: val(--ifm-color-black);
   }
   h2 {
-    color: #111 !important;
+    color: var(--ifm-heading-color, var(--ifm-font-color-base)) !important;
   }
   > div {
     position: absolute;
@@ -106,14 +106,21 @@ const ProjectInfo = styled.div`
     right: 20px;
     bottom: 12px;
     overflow: hidden;
-    color: #19202C;
+    color: var(--ifm-font-color-base);
   }
   @media screen and (max-width: 720px) {
     width: 50%;
     padding-top: 49%;
   }
   @media screen and (max-width: 480px) {
-    display: none;
+    display: block;
+    width: 100%;
+    height: auto;
+    padding: 12px 20px;
+
+    > div {
+      position: static;
+    }
   }
 `;
 
