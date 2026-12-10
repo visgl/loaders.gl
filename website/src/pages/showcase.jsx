@@ -74,7 +74,7 @@ const ProjectInfo = styled.div`
   overflow-wrap: anywhere;
 
   h2 {
-    color: var(--ifm-heading-color);
+    color: var(--ifm-font-color-base);
   }
 
   p:last-child {
