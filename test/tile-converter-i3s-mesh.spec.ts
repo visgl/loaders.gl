@@ -387,7 +387,29 @@ test.each([
   }).rejects.toThrow();
 });
 
+test('class-only mapping uses the table referenced by the feature set', async () => {
+  const {runtime} = await createRuntime(true, payload => {
+    const gltf = payload.gltf.json;
+    const tables = gltf.extensions.EXT_structural_metadata.propertyTables;
+    tables.unshift({...tables[0], properties: {}});
+    gltf.meshes[0].primitives[0].extensions.EXT_mesh_features.featureIds[0].propertyTable = 1;
+  });
+  const source = createMeshTilesetConversionSource(runtime, {
+    features: {metadataClass: FEATURES.metadataClass, sourceFeatureIdProperty: 'source_id'}
+  });
+  const identifiers = [];
+  for await (const resource of source.read(await source.inspect())) {
+    identifiers.push(resource.features?.batches[0].getChild('feature_id')?.get(0));
+  }
+  expect(identifiers).toEqual([9007199254740993n]);
+});
+
 test.each([
+  [
+    'out-of-range property table',
+    (payload: any) =>
+      (payload.gltf.json.meshes[0].primitives[0].extensions.EXT_mesh_features.featureIds[0].propertyTable = 1)
+  ],
   [
     'class',
     (payload: any) =>
