@@ -714,6 +714,55 @@ test('CLI feature schema preserves exact identifiers and nullable strings throug
   expect(JSON.parse(stderr.pop()!).code).toBe('CLI_USAGE_ERROR');
 });
 
+test('CLI schema drafting proposes explicit text mappings for composite GLB properties', async () => {
+  const input = join(directory, 'input', 'composite-schema.json');
+  const mesh = GLTFWriter.encodeSync!({
+    json: {
+      asset: {version: '2.0'},
+      extensionsUsed: ['EXT_structural_metadata'],
+      extensions: {
+        EXT_structural_metadata: {
+          schema: {
+            enums: {state: {values: [{name: 'open', value: 0}]}},
+            classes: {
+              building: {
+                properties: {
+                  enabled: {type: 'BOOLEAN'},
+                  state: {type: 'ENUM', enumType: 'state'},
+                  tags: {type: 'STRING', array: true},
+                  offset: {type: 'VEC3', componentType: 'FLOAT32'},
+                  basis: {type: 'MAT2', componentType: 'FLOAT64'},
+                  label: {type: 'STRING'}
+                }
+              }
+            }
+          },
+          propertyTables: [{class: 'building', count: 1}]
+        }
+      }
+    },
+    buffers: []
+  });
+  await writeFile(join(directory, 'input', 'composite-schema.glb'), new Uint8Array(mesh));
+  await writeFile(
+    input,
+    JSON.stringify({...root, root: {...root.root, content: {uri: 'composite-schema.glb'}}})
+  );
+  const stdout: string[] = [];
+  const stderr: string[] = [];
+  const status = await runTileConverterCLI(['inspect', input, '--draft-feature-schema'], {
+    stdout: line => stdout.push(line),
+    stderr: line => stderr.push(line)
+  });
+  expect(status, stderr.join('\n')).toBe(0);
+  const report = JSON.parse(stdout[0]);
+  const textFields = ['basis', 'enabled', 'offset', 'state', 'tags'];
+  expect(report.schemaDraft.textPropertiesForReview).toEqual(textFields);
+  expect(report.featureSchema.schema.fields).toEqual(
+    expect.arrayContaining(textFields.map(name => ({name, type: 'utf8', nullable: true})))
+  );
+});
+
 test('CLI schema drafting reports an external glTF schema explicitly', async () => {
   const input = join(directory, 'input', 'external-feature-schema.json');
   const mesh = GLTFWriter.encodeSync!({
