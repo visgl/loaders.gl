@@ -35,13 +35,15 @@ const SCALAR_TYPES: Readonly<Record<string, DataType>> = {
  * @param gltf - Source glTF document with inline metadata.
  * @param options - Source class and identifier mapping.
  * @param propertyTableIndex - Index referenced by the selected feature set. When omitted, the class must identify one table.
- * Arrays, enums, vectors, transformed numeric properties and external schemas fail explicitly.
- * This does not authorize destination type changes or loss of source class semantics.
+ * Boolean, enum and composite fields require an explicit text mapping by default.
+ * Transformed numeric properties and external schemas fail explicitly.
+ * @param textPropertiesForReview - Draft-only set that collects properties proposed as UTF-8 text.
  */
 export function createMeshSourceFeatureOptions(
   gltf: GLTF,
   options: MeshSourceSchemaOptions,
-  propertyTableIndex?: number
+  propertyTableIndex?: number,
+  textPropertiesForReview?: Set<string>
 ): MeshSourceFeatureOptions {
   const metadata = gltf.extensions?.EXT_structural_metadata as
     | GLTF_EXT_structural_metadata_GLTF
@@ -80,9 +82,14 @@ export function createMeshSourceFeatureOptions(
   const fields: Field[] = Object.entries(properties).map(([name, property]) => {
     const declaration = property as GLTF_EXT_structural_metadata_ClassProperty;
     const column = table.properties?.[name];
+    const requiresTextMapping =
+      declaration.array || !['SCALAR', 'STRING'].includes(declaration.type);
+    const draftAsText =
+      requiresTextMapping &&
+      textPropertiesForReview &&
+      /^(?:BOOLEAN|ENUM|SCALAR|STRING|VEC[234]|MAT[234])$/.test(declaration.type);
     if (
-      declaration.array ||
-      !['SCALAR', 'STRING'].includes(declaration.type) ||
+      (requiresTextMapping && !draftAsText) ||
       declaration.normalized ||
       declaration.offset !== undefined ||
       declaration.scale !== undefined ||
@@ -96,8 +103,9 @@ export function createMeshSourceFeatureOptions(
         `Property ${name} requires an explicit separately qualified mapping`
       );
     }
+    if (draftAsText) textPropertiesForReview.add(name);
     const type =
-      declaration.type === 'STRING'
+      draftAsText || declaration.type === 'STRING'
         ? 'utf8'
         : Object.hasOwn(SCALAR_TYPES, declaration.componentType || '')
           ? SCALAR_TYPES[declaration.componentType!]
@@ -121,7 +129,7 @@ export function createMeshSourceFeatureOptions(
     ? fields.find(field => field.name === sourceIdentifier)
     : undefined;
   if (
-    (sourceIdentifier && !sourceField) ||
+    (sourceIdentifier && (!sourceField || textPropertiesForReview?.has(sourceIdentifier))) ||
     fields.some(field => field.name === identifierName && field !== sourceField) ||
     (sourceField &&
       !['utf8', 'int8', 'uint8', 'int16', 'uint16', 'int32', 'uint32', 'int64', 'uint64'].includes(

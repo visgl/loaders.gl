@@ -5,9 +5,11 @@
 import {isDeepStrictEqual} from 'node:util';
 import {parse} from '@loaders.gl/core';
 import {GLTFLoader} from '@loaders.gl/scene/gltf';
-import type {GLTF_EXT_structural_metadata_GLTF} from '@loaders.gl/scene/gltf';
+import type {
+  GLTF_EXT_mesh_features,
+  GLTF_EXT_structural_metadata_GLTF
+} from '@loaders.gl/scene/gltf';
 import {createMeshSourceFeatureOptions} from './mesh-source-schema.js';
-import type {Field} from '@loaders.gl/core/schema';
 import {Tiles3DLoader} from '@loaders.gl/tiles-3d/3d-tiles';
 import type {Tiles3DTileContent} from '@loaders.gl/tiles-3d/3d-tiles';
 import {TileConversionError} from '@loaders.gl/tile-converter/v5/core';
@@ -34,9 +36,7 @@ export async function draftFeatureSchema(
   let tableCount = 0;
   let skippedContents = 0;
   let inlineTables = 0;
-  let inlineDraft:
-    | {metadataClass: string; featureIdField?: string; schema: {fields: Field[]}}
-    | undefined;
+  let inlineDraft: Awaited<ReturnType<typeof draftInlineFeatureSchema>>;
   for await (const resource of source.read(inspection, signal)) {
     signal?.throwIfAborted();
     const magic = new TextDecoder().decode(resource.data.subarray(0, 4));
@@ -95,13 +95,15 @@ export async function draftFeatureSchema(
         'SCHEMA_DRAFT_MIXED',
         'Draft inline GLB and legacy B3DM feature tables separately'
       );
+    const {featureSchema, textPropertiesForReview} = inlineDraft;
     return {
-      featureSchema: inlineDraft,
+      featureSchema,
       schemaDraft: {
         sampledTables: inlineTables,
         skippedContents,
         omittedProperties: [],
-        numericNullProperties: inlineDraft.schema.fields
+        textPropertiesForReview,
+        numericNullProperties: featureSchema.schema.fields
           .filter(
             field => field.nullable && !['utf8', 'int64', 'uint64'].includes(String(field.type))
           )
@@ -185,7 +187,24 @@ async function draftInlineFeatureSchema(data: Uint8Array, signal?: AbortSignal) 
       'SCHEMA_DRAFT_EXTERNAL',
       'Schema drafting uses only inline GLB metadata'
     );
-  const metadataClass = metadata.propertyTables?.[0]?.class;
+  const tableIndices = new Set<number>();
+  for (const mesh of gltf.json.meshes ?? []) {
+    for (const primitive of mesh.primitives) {
+      const features = primitive.extensions?.EXT_mesh_features as
+        | GLTF_EXT_mesh_features
+        | undefined;
+      for (const feature of features?.featureIds ?? []) {
+        if (feature.propertyTable !== undefined) tableIndices.add(feature.propertyTable);
+      }
+    }
+  }
+  if (tableIndices.size > 1 || (!tableIndices.size && metadata.propertyTables?.length !== 1))
+    throw new TileConversionError(
+      'SCHEMA_DRAFT_MIXED',
+      'Drafting requires one referenced inline property table per GLB'
+    );
+  const tableIndex = tableIndices.values().next().value ?? 0;
+  const metadataClass = metadata.propertyTables?.[tableIndex]?.class;
   if (!metadataClass)
     throw new TileConversionError(
       'SCHEMA_DRAFT_EMPTY',
@@ -196,7 +215,13 @@ async function draftInlineFeatureSchema(data: Uint8Array, signal?: AbortSignal) 
   for (let suffix = 2; Object.hasOwn(properties, featureIdField); suffix++) {
     featureIdField = `feature_id_${suffix}`;
   }
-  const {schema} = createMeshSourceFeatureOptions(gltf.json, {metadataClass, featureIdField});
+  const textPropertiesForReview = new Set<string>();
+  const {schema} = createMeshSourceFeatureOptions(
+    gltf.json,
+    {metadataClass, featureIdField},
+    tableIndex,
+    textPropertiesForReview
+  );
   if (schema.fields.length > 256)
     throw new TileConversionError(
       'SCHEMA_DRAFT_LIMIT',
@@ -204,9 +229,12 @@ async function draftInlineFeatureSchema(data: Uint8Array, signal?: AbortSignal) 
     );
   const fields = schema.fields.map(({name, type, nullable}) => ({name, type, nullable}));
   return {
-    metadataClass,
-    ...(featureIdField !== 'feature_id' ? {featureIdField} : {}),
-    schema: {fields: fields.sort((first, second) => first.name.localeCompare(second.name))}
+    featureSchema: {
+      metadataClass,
+      ...(featureIdField !== 'feature_id' ? {featureIdField} : {}),
+      schema: {fields: fields.sort((first, second) => first.name.localeCompare(second.name))}
+    },
+    textPropertiesForReview: Array.from(textPropertiesForReview).sort()
   };
 }
 
