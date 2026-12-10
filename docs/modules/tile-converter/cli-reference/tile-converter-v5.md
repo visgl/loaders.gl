@@ -268,7 +268,9 @@ nullable numeric fields that need an explicit I3S null replacement policy. The d
 `omitSourceProperties` list explicitly excludes unsupported legacy source columns.
 
 For inline GLBs, the draft uses the declared field types of one shared property-table class.
-Draft legacy and inline metadata separately. Review the returned mapping before using it,
+It proposes `utf8` for Boolean, enum, array, vector and matrix properties and lists their
+names in `schemaDraft.textPropertiesForReview`. Class-only conversion still requires an
+explicit mapping for those properties. Draft legacy and inline metadata separately. Review the returned mapping before using it,
 including the identifier field and any explicit I3S 64-bit or nullable field policies.
 
 Use `--feature-schema ./features.json` with either `convert` or `validate`. The local file
