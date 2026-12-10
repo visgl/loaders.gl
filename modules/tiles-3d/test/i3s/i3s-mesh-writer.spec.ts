@@ -556,6 +556,23 @@ test('raw and Draco geometry write flat ECEF normals with feature-grouped indexe
   const options = {...OPTIONS, features: createFeatures(), generateNormals: true};
   const layer = await encodeI3SMeshLayerWithDraco(mesh, options, {useLocalLibraries: true});
   const {content, resources} = await decodeDracoLayer(layer);
+  const indexedPositions = mesh.attributes.POSITION.value;
+  const expandedPositions = Float64Array.from(
+    Array.from(mesh.indices!.value).flatMap(index =>
+      Array.from(indexedPositions.subarray(index * 3, index * 3 + 3))
+    )
+  );
+  const nonIndexed = encodeI3SMeshLayer(
+    {
+      mode: mesh.mode,
+      topology: mesh.topology,
+      attributes: {POSITION: {size: 3, value: expandedPositions}}
+    },
+    options
+  );
+  expect(nonIndexed.files['nodes/1/geometries/0.bin.gz']).toEqual(
+    layer.files['nodes/1/geometries/0.bin.gz']
+  );
   const normals = [
     [0, 0, 1],
     [1, 0, 0]
