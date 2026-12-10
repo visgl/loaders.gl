@@ -35,6 +35,7 @@ const ProjectCard = styled.article`
 
 /** Displays the project preview and its optional hover title. */
 const Thumbnail = styled.a`
+  align-self: start;
   position: relative;
   display: block;
 
