@@ -60,8 +60,8 @@ export async function decode(
       context.requestScheduler,
       schemaUrl,
       options.signal ?? context.signal,
-      async () => {
-        const response = await context.fetch(schemaUrl);
+      async signal => {
+        const response = await context.fetch(schemaUrl, signal ? {signal} : undefined);
         if (!response.ok) {
           throw new Error(
             `EXT_structural_metadata: failed to load schemaUri ${schemaUrl} (${response.status})`

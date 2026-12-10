@@ -11,7 +11,7 @@ import {DataType, FetchLike, TransformBatches} from './types';
 import {ReadableFile} from './lib/files/file';
 import type {CoreAPI, DataSourceOptions} from './lib/sources/data-source';
 import type {Credential, AuthenticationConstructor} from './lib/request-utils/authentication';
-import type RequestScheduler from './lib/request-utils/request-scheduler';
+import type {Scheduler} from './lib/request-utils/scheduler';
 import type {RangeRequestSchedulerOptions} from './lib/request-utils/range-request-scheduler';
 import type {QueryOptions} from './lib/scan-utils/query-options';
 
@@ -34,7 +34,7 @@ export type StrictLoaderOptions = Pick<WorkerOptions, 'signal' | 'onProgress'> &
     /** fetch options or a custom fetch function */
     fetch?: typeof fetch | FetchLike | RequestInit | null;
     /** Shared scheduler for network transfers managed by loaders that support it. */
-    requestScheduler?: RequestScheduler;
+    requestScheduler?: Scheduler;
     /** Shared scheduler or props for scheduling remote byte ranges in a source. */
     rangeRequestScheduler?: RangeRequestSchedulerOptions;
     /** The server honors HTTP suffix ranges and the client can read the Content-Range response header. */

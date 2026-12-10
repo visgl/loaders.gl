@@ -115,6 +115,22 @@ restarts its `debounceTimeMs` window when new requests arrive.
 
 ## Sharing network slots
 
+One `RangeRequestScheduler` can serve both roles. Ordinary tasks and merged range transfers
+submitted to that instance share its `maxConcurrency` limit. Only the range transfers count
+against the byte budget.
+
+```ts
+const scheduler = new RangeRequestScheduler({maxConcurrency: 6});
+const core = {
+  requestScheduler: scheduler,
+  rangeRequestScheduler: scheduler
+};
+```
+
+Pass these Core options to loaders and sources that consume the corresponding schedulers.
+For example, glTF uses `requestScheduler` for linked resources and Parquet uses
+`rangeRequestScheduler` for remote byte ranges.
+
 Pass a general `RequestScheduler` to cap network transfers across clients that use it. Each merged
 byte request takes one slot. The range scheduler still enforces its own concurrency limit and
 charges its byte budget when the transfer starts. If a reader cancels while the transfer is waiting
@@ -210,6 +226,7 @@ past the limit. Canceling a queued subscriber releases its queue entry. A shared
 transport is aborted only when its final active subscriber cancels. A transport
 that ignores AbortSignal retains its physical concurrency slot until it settles.
 
-`finalize()` cancels owned work, releases queued groups, and rejects subsequent
-requests. A source using an injected scheduler must preserve that borrowed scheduler.
+`finalize()` cancels range reads and ordinary tasks owned by the instance. It rejects new work
+of either kind. Active transfers retain their slots until their callbacks settle. A source using
+an injected scheduler must preserve that borrowed scheduler.
 Abort reasons are preserved when the runtime supports `AbortSignal.reason`.

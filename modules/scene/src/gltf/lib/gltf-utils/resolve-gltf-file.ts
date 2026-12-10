@@ -75,8 +75,8 @@ export async function resolveGLTFFile(
       context.requestScheduler,
       url,
       options.signal ?? context.signal,
-      async () => {
-        const response = await context.fetch(url);
+      async signal => {
+        const response = await context.fetch(url, signal ? {signal} : undefined);
         assert(response?.ok, `Failed to fetch glTF file ${file.uri}: HTTP ${response?.status}.`);
         return await response.arrayBuffer();
       }

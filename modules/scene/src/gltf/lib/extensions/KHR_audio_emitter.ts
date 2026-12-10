@@ -133,8 +133,8 @@ async function loadClip(
     context.requestScheduler,
     url,
     options.signal ?? context.signal,
-    async () => {
-      const response = await context.fetch(url);
+    async signal => {
+      const response = await context.fetch(url, signal ? {signal} : undefined);
       if (!response.ok)
         throw new Error(`${name}: failed to load audio ${url} (${response.status}).`);
       return await response.arrayBuffer();
