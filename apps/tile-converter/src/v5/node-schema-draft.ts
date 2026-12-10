@@ -187,9 +187,11 @@ async function draftInlineFeatureSchema(data: Uint8Array, signal?: AbortSignal) 
       'SCHEMA_DRAFT_EXTERNAL',
       'Schema drafting uses only inline GLB metadata'
     );
+  /** Property table indices used by the GLB mesh feature declarations. */
   const tableIndices = new Set<number>();
   for (const mesh of gltf.json.meshes ?? []) {
     for (const primitive of mesh.primitives) {
+      /** Feature sets declared by the current primitive. */
       const features = primitive.extensions?.EXT_mesh_features as
         | GLTF_EXT_mesh_features
         | undefined;
@@ -203,6 +205,7 @@ async function draftInlineFeatureSchema(data: Uint8Array, signal?: AbortSignal) 
       'SCHEMA_DRAFT_MIXED',
       'Drafting requires one referenced inline property table per GLB'
     );
+  /** Referenced table, or the sole table when no mesh declares a reference. */
   const tableIndex = tableIndices.values().next().value ?? 0;
   const metadataClass = metadata.propertyTables?.[tableIndex]?.class;
   if (!metadataClass)
@@ -215,6 +218,7 @@ async function draftInlineFeatureSchema(data: Uint8Array, signal?: AbortSignal) 
   for (let suffix = 2; Object.hasOwn(properties, featureIdField); suffix++) {
     featureIdField = `feature_id_${suffix}`;
   }
+  /** Source properties that need review before conversion to text. */
   const textPropertiesForReview = new Set<string>();
   const {schema} = createMeshSourceFeatureOptions(
     gltf.json,

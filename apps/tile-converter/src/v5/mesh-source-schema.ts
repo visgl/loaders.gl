@@ -82,8 +82,10 @@ export function createMeshSourceFeatureOptions(
   const fields: Field[] = Object.entries(properties).map(([name, property]) => {
     const declaration = property as GLTF_EXT_structural_metadata_ClassProperty;
     const column = table.properties?.[name];
+    /** Whether the class property needs an explicit UTF-8 mapping. */
     const requiresTextMapping =
       declaration.array || !['SCALAR', 'STRING'].includes(declaration.type);
+    /** Whether schema drafting can propose the existing UTF-8 representation. */
     const draftAsText =
       requiresTextMapping &&
       textPropertiesForReview &&
