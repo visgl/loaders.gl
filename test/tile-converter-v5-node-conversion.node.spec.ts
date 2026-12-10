@@ -945,7 +945,7 @@ test('CLI validates inline ECEF metadata and converts unchanged box bounds into 
   }
 });
 
-test('CLI names a raw SLPK and declares its EGM2008 heights', async () => {
+test('CLI names a raw SLPK, generates normals and declares its EGM2008 heights', async () => {
   /** Destination for the existing tiny nested triangle fixture. */
   const output = join(directory, 'named-raw.slpk');
   expect(
@@ -960,6 +960,7 @@ test('CLI names a raw SLPK and declares its EGM2008 heights', async () => {
         '--output',
         output,
         '--no-draco',
+        '--generate-normals',
         '--declare-egm2008-heights',
         '--max-output-bytes',
         String(128 * 1024 * 1024),
@@ -981,6 +982,9 @@ test('CLI names a raw SLPK and declares its EGM2008 heights', async () => {
       JSON.parse(new TextDecoder().decode(await archive.getFile('3dSceneLayer.json')))
     ).toMatchObject({
       name: 'Buildings',
+      geometryDefinitions: [
+        {geometryBuffers: [expect.objectContaining({normal: {type: 'Float32', component: 3}})]}
+      ],
       spatialReference: {wkid: 4326, vcsWkid: 3855, latestVcsWkid: 3855},
       heightModelInfo: {
         heightModel: 'gravity_related_height',

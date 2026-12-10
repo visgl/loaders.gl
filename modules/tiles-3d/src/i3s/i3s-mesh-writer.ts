@@ -4,7 +4,7 @@
 
 import {prepareI3SMeshTexture, type I3SMeshTexture} from './i3s-mesh-texture';
 export type {I3SMeshTexture} from './i3s-mesh-texture';
-import {Matrix4, Quaternion} from '@math.gl/core/matrix';
+import {Matrix4, Quaternion, Vector3} from '@math.gl/core/matrix';
 import {eastNorthUpToFixedFrame} from '@math.gl/geospatial/coordinates';
 import {Ellipsoid} from '@math.gl/geospatial/ellipsoid';
 import {GZipCompressor} from '@loaders.gl/compression/gzip-compressor';
@@ -60,6 +60,8 @@ export interface I3SMeshWriterOptions {
   readonly objectIds?: readonly number[];
   /** Omit the feature identifier column from output attributes while retaining OBJECTID. */
   readonly omitFeatureIdAttribute?: boolean;
+  /** Generate flat ECEF normals per triangle when the mesh has no authored normals. */
+  readonly generateNormals?: boolean;
 }
 
 /** Full Draco runtime URL or injected-module controls accepted by I3S geometry encoding. */
@@ -120,9 +122,10 @@ export async function encodeI3SMeshLayerWithDraco(
   const vertexCount = view.getUint32(0, true);
   const featureCount = view.getUint32(4, true);
   const positions = new Float32Array(geometry, 8, vertexCount * 3);
-  const normals = mesh.attributes.NORMAL
-    ? new Float32Array(geometry, 8 + vertexCount * 12, vertexCount * 3)
-    : undefined;
+  const normals =
+    mesh.attributes.NORMAL || options.generateNormals
+      ? new Float32Array(geometry, 8 + vertexCount * 12, vertexCount * 3)
+      : undefined;
   const textureCoordinates = mesh.attributes.TEXCOORD_0
     ? new Float32Array(geometry, 8 + vertexCount * (normals ? 24 : 12), vertexCount * 2)
     : undefined;
@@ -269,6 +272,8 @@ function prepareMeshLayer(
     }
   }
   const normals = mesh.attributes.NORMAL;
+  const generateNormals = !normals && options.generateNormals;
+  const hasNormals = Boolean(normals || generateNormals);
   if (
     normals &&
     (normals.size !== 3 ||
@@ -381,7 +386,7 @@ function prepareMeshLayer(
     throw new Error('I3S feature rows must each own at least one complete triangle');
   /** RGBA data starts after the packed position, normal and UV streams. */
   const colorOffset =
-    8 + outputVertexCount * (12 + (normals ? 12 : 0) + (textureCoordinates ? 8 : 0));
+    8 + outputVertexCount * (12 + (hasNormals ? 12 : 0) + (textureCoordinates ? 8 : 0));
   const featureOffset = colorOffset + (colors ? outputVertexCount * 4 : 0);
   const byteLength = featureOffset + featureCount * 16;
   if (byteLength > options.maxResourceBytes)
@@ -419,9 +424,26 @@ function prepareMeshLayer(
   const geographicScratch = [0, 0, 0];
   const reconstructedGeographic = [0, 0, 0];
   const reconstructedScratch = [0, 0, 0];
+  const faceNormal = new Vector3();
+  const secondEdge = new Vector3();
   for (const group of triangles) {
     faceRanges.push(outputIndex / 3, outputIndex / 3 + group.length - 1);
     for (const triangle of group) {
+      if (generateNormals) {
+        const start = triangle * 3;
+        const first = (indices?.[start] ?? start) * 3;
+        const second = (indices?.[start + 1] ?? start + 1) * 3;
+        const third = (indices?.[start + 2] ?? start + 2) * 3;
+        for (let axis = 0; axis < 3; axis++) {
+          faceNormal[axis] = positions.value[second + axis] - positions.value[first + axis];
+          secondEdge[axis] = positions.value[third + axis] - positions.value[first + axis];
+        }
+        faceNormal.cross(secondEdge);
+        const magnitude = faceNormal.magnitude();
+        if (!Number.isFinite(magnitude) || magnitude === 0)
+          throw new Error(`Cannot generate an I3S normal for degenerate triangle ${triangle}`);
+        faceNormal.scale(1 / magnitude);
+      }
       for (let corner = 0; corner < 3; corner++) {
         const sourceIndex = indices?.[triangle * 3 + corner] ?? triangle * 3 + corner;
         const sourceOffset = sourceIndex * 3;
@@ -475,15 +497,15 @@ function prepareMeshLayer(
             halfSize[axis],
             Math.abs(reconstructed[axis] - reconstructedCenter[axis])
           );
-          if (normals)
+          if (hasNormals)
             view.setFloat32(
               8 + outputVertexCount * 12 + outputIndex * 12 + axis * 4,
-              normals.value[sourceIndex * 3 + axis],
+              normals ? normals.value[sourceOffset + axis] : faceNormal[axis],
               true
             );
         }
         if (textureCoordinates) {
-          const textureOffset = 8 + outputVertexCount * (normals ? 24 : 12) + outputIndex * 8;
+          const textureOffset = 8 + outputVertexCount * (hasNormals ? 24 : 12) + outputIndex * 8;
           view.setFloat32(textureOffset, textureCoordinates[sourceIndex * 2], true);
           view.setFloat32(textureOffset + 4, textureCoordinates[sourceIndex * 2 + 1], true);
         }
@@ -559,7 +581,7 @@ function prepareMeshLayer(
   const geometryBuffer = {
     offset: 8,
     position: {type: 'Float32', component: 3},
-    ...(normals ? {normal: {type: 'Float32', component: 3}} : {}),
+    ...(hasNormals ? {normal: {type: 'Float32', component: 3}} : {}),
     ...(textureCoordinates ? {uv0: {type: 'Float32', component: 2}} : {}),
     ...(colors ? {color: {type: 'UInt8', component: 4}} : {}),
     featureId: {type: 'UInt64', component: 1, binding: 'per-feature'},
@@ -574,13 +596,13 @@ function prepareMeshLayer(
     ],
     ordering: [
       'position',
-      ...(normals ? ['normal'] : []),
+      ...(hasNormals ? ['normal'] : []),
       ...(textureCoordinates ? ['uv0'] : []),
       ...(colors ? ['color'] : [])
     ],
     vertexAttributes: {
       position: {valueType: 'Float32', valuesPerElement: 3},
-      ...(normals ? {normal: {valueType: 'Float32', valuesPerElement: 3}} : {}),
+      ...(hasNormals ? {normal: {valueType: 'Float32', valuesPerElement: 3}} : {}),
       ...(textureCoordinates ? {uv0: {valueType: 'Float32', valuesPerElement: 2}} : {}),
       ...(colors ? {color: {valueType: 'UInt8', valuesPerElement: 4}} : {})
     },
