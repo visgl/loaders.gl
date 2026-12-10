@@ -119,6 +119,26 @@ test.each([
   expectGeometry(table, {...CRS84, edges});
 });
 
+const WKT2_CRS84 = 'GEOGCRS["WGS 84 (CRS84)",DATUM["World Geodetic System 1984",ELLIPSOID["WGS 84",6378137,298.257223563]],CS[ellipsoidal,2],AXIS["longitude",east],AXIS["latitude",north],UNIT["degree",0.0174532925199433],ID["OGC","CRS84"]]';
+const WKT1_WGS84 = 'GEOGCS["WGS 84",DATUM["WGS_1984",SPHEROID["WGS 84",6378137,298.257223563]],PRIMEM["Greenwich",0],UNIT["degree",0.0174532925199433]]';
+
+test.each([
+  {name: 'WKT2', crs: WKT2_CRS84, expected: {crs: WKT2_CRS84, crs_type: 'wkt2:2019'}},
+  {name: 'WKT1', crs: WKT1_WGS84, expected: {crs: WKT1_WGS84}},
+  {name: 'a bare number', crs: '4326', expected: {crs: '4326'}},
+  {
+    name: 'a URN with several colons',
+    crs: 'urn:ogc:def:crs:EPSG::3857',
+    expected: {crs: 'urn:ogc:def:crs:EPSG::3857'}
+  }
+])('ParquetLoader keeps a native CRS string given as $name', async ({crs, expected}) => {
+  const buffer = rewriteGeometrySchema(await encodeWKBTable({}), (field) => {
+    field.logicalType!.GEOMETRY!.crs = crs;
+  });
+  const table = (await load(buffer, ParquetLoader, {core: {worker: false}})) as Table;
+  expectGeometry(table, expected);
+});
+
 test('GeoParquetLoader uses native CRS in 2.0 and footer CRS in 1.1', async () => {
   const geo: GeoMetadata = {
     version: '1.1.0',

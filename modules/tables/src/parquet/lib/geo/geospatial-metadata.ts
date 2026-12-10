@@ -215,6 +215,10 @@ function getNativeGeospatialMetadata(
   return {...crsMetadata, edges: GEOGRAPHY_EDGES.get(algorithm) ?? 'spherical'};
 }
 
+/** WKT2 CRS keywords. WKT1 strings such as `GEOGCS[` have no GeoArrow `crs_type`. */
+const WKT2_CRS_KEYWORD =
+  /^(?:BOUNDCRS|COMPOUNDCRS|DERIVEDPROJCRS|ENGCRS|ENGINEERINGCRS|GEODCRS|GEODETICCRS|GEOGCRS|GEOGRAPHICCRS|PARAMETRICCRS|PROJCRS|PROJECTEDCRS|TIMECRS|VERTCRS|VERTICALCRS)\s*\[/i;
+
 /** Resolves the logical type's CRS string to GeoArrow metadata. */
 function getNativeGeospatialCRSMetadata(
   crs: string | undefined,
@@ -234,7 +238,14 @@ function getNativeGeospatialCRSMetadata(
     const projjson = serializedPROJJSON && parseJSONStringMetadata(serializedPROJJSON);
     return projjson && !Array.isArray(projjson) ? {crs: projjson, crs_type: 'projjson'} : {};
   }
-  return /^[\w.-]+:[^:\s]+$/.test(crs) ? {crs, crs_type: 'authority_code'} : {};
+  if (/^[\w.-]+:[^:\s]+$/.test(crs)) {
+    return {crs, crs_type: 'authority_code'};
+  }
+  if (WKT2_CRS_KEYWORD.test(crs)) {
+    return {crs, crs_type: 'wkt2:2019'};
+  }
+  // Keep other CRS strings as they are, so that they are not lost.
+  return crs ? {crs} : {};
 }
 
 /**

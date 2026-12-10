@@ -112,7 +112,9 @@ For GeoParquet 2.0 and files with only native Parquet geospatial annotations, `P
 and `GeoParquetLoader` expose `GEOMETRY` and `GEOGRAPHY` fields as `geoarrow.wkb`. The logical
 type supplies the CRS and edge interpretation. The loaders accept inline PROJJSON and authority
 codes such as `EPSG:3857`, resolve `projjson:<key>` from the Parquet file metadata, and preserve
-nonzero `srid:<identifier>` values as opaque identifiers. An omitted CRS maps to `OGC:CRS84`.
+nonzero `srid:<identifier>` values as opaque identifiers. WKT2 strings get the `wkt2:2019` CRS
+type. Other CRS strings, such as WKT1 or a URN, are kept with no CRS type. An omitted CRS maps to
+`OGC:CRS84`.
 `srid:0` and missing or malformed PROJJSON references leave the GeoArrow CRS unset. `GEOMETRY`
 uses planar edges, and `GEOGRAPHY` defaults to spherical edges.
 
