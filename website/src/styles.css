@@ -115,6 +115,7 @@ html[data-theme='dark'] .navbar {
    that traps the sidebar inside the navbar's height, leaving its menu invisible. */
 @media (max-width: 996px) {
   html[data-theme='dark'] .navbar {
+    --ifm-navbar-background-color: var(--ifm-background-color);
     backdrop-filter: none;
   }
 
@@ -321,6 +322,17 @@ main .container {
   scrollbar-color: var(--ifm-color-primary) transparent;
 }
 
+.markdown .docs-markdown-table[data-scrollable] {
+  margin-bottom: 0.4rem;
+}
+
+.markdown .docs-markdown-table__scroll-hint {
+  color: var(--ifm-font-color-secondary);
+  font-size: 0.85rem;
+  margin: 0 auto 2rem;
+  max-width: min(100%, 82rem);
+}
+
 .markdown .docs-markdown-table::before {
   background: linear-gradient(90deg, var(--ifm-color-primary), color-mix(in srgb, var(--ifm-color-primary) 10%, transparent));
   border-radius: 1rem 1rem 0 0;
@@ -427,15 +439,15 @@ main .container {
   font-weight: 700 !important;
   overflow-wrap: anywhere;
   white-space: normal !important;
-  width: 27% !important;
+  width: var(--docs-table-column-width, 27%) !important;
 }
 
 .markdown .docs-markdown-table__table:has(tbody td:nth-child(3)) tbody td:first-child {
-  width: 24% !important;
+  width: var(--docs-table-column-width, 24%) !important;
 }
 
 .markdown .docs-markdown-table__table:has(tbody td:nth-child(3)) tbody td:nth-child(2) {
-  width: 18% !important;
+  width: var(--docs-table-column-width, 18%) !important;
 }
 
 .markdown .docs-markdown-table__table:has(thead th [data-docs-table-status]) thead th:nth-child(2),
@@ -448,7 +460,7 @@ main .container {
 }
 
 .markdown .docs-markdown-table__table:not(:has(tbody td:nth-child(3))) tbody td:nth-child(2) {
-  width: 73% !important;
+  width: var(--docs-table-column-width, 73%) !important;
 }
 
 .markdown .docs-markdown-table__table tbody td + td {
@@ -592,8 +604,16 @@ html[data-theme='dark'] .markdown .docs-api-card__meta {
     margin-right: auto;
   }
 
-  .markdown .docs-markdown-table__table {
+  .markdown .docs-markdown-table__table:has(> :is(thead, tbody) > tr > :nth-child(4)) {
     min-width: 40rem;
+  }
+
+  /* Let compact tables size their columns to the content, including merged headers. */
+  .markdown .docs-markdown-table__table:not(:has(> :is(thead, tbody) > tr > :nth-child(4))) {
+    --docs-table-column-width: auto;
+    display: table;
+    overflow: visible;
+    table-layout: auto;
   }
 
   .markdown .docs-api-card-grid {

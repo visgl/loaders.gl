@@ -8,6 +8,7 @@
   border: 1px solid rgba(175, 205, 225, 0.24);
   border-radius: 24px;
   color: var(--loader-ink);
+  container-type: inline-size;
   margin: 30px 0 36px;
   overflow: hidden;
   padding: clamp(22px, 4vw, 42px);
@@ -174,9 +175,10 @@
   padding-top: 17px;
 }
 
-@media screen and (max-width: 900px) {
+/* The tracks, connector labels, and gaps need about 670px of content width. */
+@container (max-width: 680px) {
   .pipeline {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .connector {
