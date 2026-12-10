@@ -32,21 +32,32 @@ const SCALAR_TYPES: Readonly<Record<string, DataType>> = {
  * Builds an explicit Arrow mapping from one inline structural-metadata class and property table.
  * Scalar widths, strings and optional/default/noData declarations are retained. The caller selects
  * the class and stable identifier property; otherwise identifiers are uint32 table row indices.
+ * @param gltf - Source glTF document with inline metadata.
+ * @param options - Source class and identifier mapping.
+ * @param propertyTableIndex - Index referenced by the selected feature set. When omitted, the class must identify one table.
  * Arrays, enums, vectors, transformed numeric properties and external schemas fail explicitly.
  * This does not authorize destination type changes or loss of source class semantics.
  */
 export function createMeshSourceFeatureOptions(
   gltf: GLTF,
-  options: MeshSourceSchemaOptions
+  options: MeshSourceSchemaOptions,
+  propertyTableIndex?: number
 ): MeshSourceFeatureOptions {
   const metadata = gltf.extensions?.EXT_structural_metadata as
     | GLTF_EXT_structural_metadata_GLTF
     | undefined;
-  const table = metadata?.propertyTables?.[0];
+  const tables = metadata?.propertyTables ?? [];
+  const matchingTables = tables.filter(table => table.class === options.metadataClass);
+  const table =
+    propertyTableIndex === undefined
+      ? matchingTables.length === 1
+        ? matchingTables[0]
+        : undefined
+      : tables[propertyTableIndex];
   const properties = metadata?.schema?.classes?.[options.metadataClass]?.properties;
   if (
+    !metadata ||
     !options.metadataClass ||
-    metadata?.propertyTables?.length !== 1 ||
     table?.class !== options.metadataClass ||
     !properties ||
     !Number.isSafeInteger(table.count) ||
