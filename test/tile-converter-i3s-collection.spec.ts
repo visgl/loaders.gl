@@ -272,7 +272,11 @@ test.each([
   ).toEqual(image);
 });
 
-test('material parts share OBJECTIDs by original batch row within one placement', async () => {
+test.each([
+  'legacy',
+  'structural'
+] as const)('material parts share %s OBJECTIDs by original table row and placement', async kind => {
+  const nodeCount = kind === 'legacy' ? 3 : 4;
   /** Uses the same dense feature row in three nodes and two source placements. */
   const batches = convertFeatureAttributesToArrowBatches(
     [{featureId: 'building', metadataClass: 'building', properties: {}}],
@@ -282,15 +286,17 @@ test('material parts share OBJECTIDs by original batch row within one placement'
   const source = {
     inspect: async () => ({}),
     async *read() {
-      for (let index = 0; index < 3; index++) {
+      for (let index = 0; index < nodeCount; index++) {
         yield {
           ...createResource(index),
-          contentResourceId: index < 2 ? 'first' : 'second',
+          contentResourceId: index === 2 ? 'second' : 'first',
           features: {
             batches,
             featureIdField: 'feature_id',
             triangleFeatureIndices: new Uint32Array([0]),
-            sourceBatchRows: [7]
+            ...(kind === 'legacy'
+              ? {sourceBatchRows: [7]}
+              : {sourcePropertyTableRows: {tableIndex: index === 3 ? 1 : 0, rows: [7]}})
           }
         };
       }
@@ -299,7 +305,7 @@ test('material parts share OBJECTIDs by original batch row within one placement'
   /** Reopens authored node attributes below to check the allocator and sink together. */
   const sink = createI3SMeshSink({
     ...OPTIONS,
-    maxMeshes: 3,
+    maxMeshes: nodeCount,
     maxTotalBytes: 1000000,
     shareSourceObjectIds: true
   });
@@ -323,7 +329,8 @@ test('material parts share OBJECTIDs by original batch row within one placement'
   });
   /** Attribute OBJECTID values in node order. */
   const ids = await Promise.all(
-    [1, 2, 3].map(async node => {
+    Array.from({length: nodeCount}, async (_, index) => {
+      const node = index + 1;
       const file = sink
         .getFiles()
         .find(entry => entry.resourceId === `nodes/${node}/attributes/f_0/0.bin.gz`)!;
@@ -332,7 +339,7 @@ test('material parts share OBJECTIDs by original batch row within one placement'
       ).getUint32(4, true);
     })
   );
-  expect(ids).toEqual([0, 0, 1]);
+  expect(ids).toEqual(kind === 'legacy' ? [0, 0, 1] : [0, 0, 1, 2]);
   expect(
     (await readJson(sink.getFiles(), '3dSceneLayer.json.gz')).fields.map(
       (field: {name: string}) => field.name

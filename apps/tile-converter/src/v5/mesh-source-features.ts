@@ -463,7 +463,14 @@ export function extractMeshFeatures(
   return {
     batches,
     triangleFeatureIndices,
-    sourceBatchRows: declarations ? undefined : selectedRows,
+    ...(declarations
+      ? {
+          sourcePropertyTableRows: {
+            tableIndex: declarations[0].propertyTable!,
+            rows: selectedRows
+          }
+        }
+      : {sourceBatchRows: selectedRows}),
     featureIdField: options.featureIdField || 'feature_id',
     i3sFieldNames: options.i3sFieldNames,
     i3sNumericNullValues: options.i3sNumericNullValues,
