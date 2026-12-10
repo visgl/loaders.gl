@@ -74,6 +74,8 @@ export default function ArcGISMap(properties: ArcGISMapProperties): React.ReactE
         const link = document.createElement('link');
         link.rel = 'stylesheet';
         const {default: esriConfig} = await import('@arcgis/core/config.js');
+        // Cleanup has already run if the map unmounted during that import, so never add the link.
+        if (disposed) return;
         link.href = `${esriConfig.assetsPath}/esri/themes/light/main.css`;
         const stylesheetSettled = new Promise<void>(resolveSettled => {
           link.onload = link.onerror = () => resolveSettled();
