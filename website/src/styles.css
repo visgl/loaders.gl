@@ -592,8 +592,24 @@ html[data-theme='dark'] .markdown .docs-api-card__meta {
     margin-right: auto;
   }
 
-  .markdown .docs-markdown-table__table {
+  /* Tables with four or more columns keep a readable width and scroll in the wrapper. */
+  .markdown .docs-markdown-table__table:has(thead th:nth-child(4)) {
     min-width: 40rem;
+  }
+
+  /* Narrower tables fit the screen: columns size to their content and prose words stay whole. */
+  .markdown .docs-markdown-table__table:not(:has(thead th:nth-child(4))) {
+    overflow: visible;
+    table-layout: auto;
+  }
+
+  .markdown .docs-markdown-table__table:not(:has(thead th:nth-child(4))) :is(th, td) {
+    overflow-wrap: normal;
+  }
+
+  /* Long identifiers and URLs may still break, so they do not force the table wider. */
+  .markdown .docs-markdown-table__table:not(:has(thead th:nth-child(4))) a {
+    overflow-wrap: anywhere;
   }
 
   .markdown .docs-api-card-grid {
