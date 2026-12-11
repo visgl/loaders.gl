@@ -97,6 +97,33 @@ test('GLTFLoader repacks strided and sparse vertex attributes by default', async
   expect(getGLTFAccessorValue(roundTrip, normal)).toEqual(getGLTFAccessorValue(gltf, normal));
 });
 
+test('GLTFLoader repacks independent vertex data when Draco decoding is disabled', async () => {
+  const source = JSON.parse(createQuantizedMesh());
+  source.extensionsUsed.push('KHR_draco_mesh_compression');
+  const [primitive] = source.meshes[0].primitives;
+  // Retain NORMAL and its fallback as the Draco descriptor, even when a second mesh shares it.
+  primitive.extensions = {KHR_draco_mesh_compression: {bufferView: 3, attributes: {NORMAL: 0}}};
+  primitive.attributes._DIRECTION = 0;
+
+  const gltf = await parse(JSON.stringify(source), GLTFLoader, {gltf: {decompressMeshes: false}});
+  const [result] = gltf.json.meshes![0].primitives;
+  expect(result.extensions?.KHR_draco_mesh_compression).toEqual(
+    primitive.extensions.KHR_draco_mesh_compression
+  );
+  expect(result.attributes.NORMAL).toBe(0);
+  expect(gltf.json.accessors![0]).toMatchObject({
+    type: 'VEC3',
+    componentType: 5120,
+    normalized: true
+  });
+  expect(getGLTFAccessorValue(gltf, result.attributes._DIRECTION)).toEqual(
+    new Float32Array([-1, 0, 0, 0, 1, 0])
+  );
+  expect(getGLTFAccessorValue(gltf, result.targets![0].NORMAL)).toEqual(
+    new Float32Array([0, 0, 0, -1, 16384 / 32767, 1])
+  );
+});
+
 test.each([
   {repackWebGPUVertexAttributes: false},
   {loadBuffers: false}

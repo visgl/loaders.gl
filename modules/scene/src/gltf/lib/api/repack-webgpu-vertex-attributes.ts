@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 // SPDX-FileCopyrightText: Copyright (c) vis.gl contributors
 
-import type {GLTFWithBuffers} from '../types/gltf-types';
+import type {GLTF_KHR_draco_mesh_compression, GLTFWithBuffers} from '../types/gltf-types';
 import {getGLTFAccessorFloatValue, type GLTFAccessorReference} from './gltf-accessors';
 import {appendGLTFBufferData, type GLTFBufferAppend} from './append-gltf-buffer-data';
 
@@ -12,10 +12,10 @@ export function repackWebGPUVertexAttributes(gltf: GLTFWithBuffers): void {
   const plans: GLTFBufferAppend[] = [];
   for (const mesh of gltf.json.meshes ?? []) {
     for (const primitive of mesh.primitives) {
-      if (primitive.extensions?.KHR_draco_mesh_compression) {
-        continue;
-      }
-      repackAttributes(gltf, primitive.attributes, repackedAccessors, plans);
+      const draco = primitive.extensions?.KHR_draco_mesh_compression as
+        | GLTF_KHR_draco_mesh_compression
+        | undefined;
+      repackAttributes(gltf, primitive.attributes, repackedAccessors, plans, draco?.attributes);
       for (const target of primitive.targets ?? []) {
         repackAttributes(gltf, target, repackedAccessors, plans);
       }
@@ -29,9 +29,14 @@ function repackAttributes(
   gltf: GLTFWithBuffers,
   attributes: Record<string, GLTFAccessorReference>,
   repackedAccessors: Map<GLTFAccessorReference, number>,
-  plans: GLTFBufferAppend[]
+  plans: GLTFBufferAppend[],
+  compressedAttributes?: Record<string, number>
 ): void {
   for (const [attributeName, reference] of Object.entries(attributes)) {
+    // A deferred Draco decoder still uses these accessors as its metadata, including fallback data.
+    if (compressedAttributes && Object.hasOwn(compressedAttributes, attributeName)) {
+      continue;
+    }
     const replacement = repackedAccessors.get(reference);
     if (replacement !== undefined) {
       attributes[attributeName] = replacement;
