@@ -62,7 +62,7 @@ See the [package source and license inventory](https://github.com/visgl/loaders.
 
 ## Package exports[​](#package-exports "Direct link to Package exports")
 
-All exported subpaths (<!-- -->50<!-- -->)
+All exported subpaths (<!-- -->51<!-- -->)
 
 These are the package's public exports, including format entry points, parsers, writers, sources, and worker assets.
 
@@ -85,6 +85,7 @@ These are the package's public exports, including format entry points, parsers, 
 |                                                                                                                                       | `@loaders.gl/scientific/gtfs/bundled`             |
 |                                                                                                                                       | `@loaders.gl/scientific/gtfs/parser`              |
 |                                                                                                                                       | `@loaders.gl/scientific/hdf5`                     |
+|                                                                                                                                       | `@loaders.gl/scientific/hips`                     |
 | [![](/next/images/format-logos/netcdf-logo.png)NetCDF](https://loaders.gl/next/docs/modules/scientific/netcdf/formats/netcdf.md) | `@loaders.gl/scientific/netcdf`                   |
 | [![](/next/images/format-logos/netcdf-logo.png)NetCDF](https://loaders.gl/next/docs/modules/scientific/netcdf/formats/netcdf.md) | `@loaders.gl/scientific/netcdf/api`               |
 | [![](/next/images/format-logos/netcdf-logo.png)NetCDF](https://loaders.gl/next/docs/modules/scientific/netcdf/formats/netcdf.md) | `@loaders.gl/scientific/netcdf/bundled`           |

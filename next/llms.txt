@@ -687,6 +687,7 @@ Scientific array sources and parsers for NPY, NetCDF, Zarr, HDF5, GRIB2, and VTK
 - [🧪 GTFSLoader](https://loaders.gl/next/docs/modules/scientific/gtfs/api-reference/gtfs-loader.md): GTFSLoader reads GTFS Schedule ZIP archives. It returns a named
 - [🧪 GTFS Schedule ZIP](https://loaders.gl/next/docs/modules/scientific/gtfs/formats/gtfs.md): | Type | API |
 - [HDF5](https://loaders.gl/next/docs/modules/scientific/hdf5.md): @loaders.gl/scientific/hdf5 exposes scientific-array source APIs and experimental TypeScript
+- [HiPS imagery](https://loaders.gl/next/docs/modules/scientific/hips.md): The experimental @loaders.gl/scientific/hips subpath reads IVOA Hierarchical Progressive Survey
 - [NetCDF](https://loaders.gl/next/docs/modules/scientific/netcdf.md): Install @loaders.gl/scientific and import NetCDFLoader from its root for asynchronous parsing
 - [Read selected variables without guessing the whole dataset.](https://loaders.gl/next/docs/modules/scientific/netcdf/api-reference.md): Discover NetCDF variables and read selected slices as raster data.
 - [Keep the dimensions that give data meaning.](https://loaders.gl/next/docs/modules/scientific/netcdf/formats/netcdf.md): A scientific array format for named dimensions, variables, attributes, and typed data.
