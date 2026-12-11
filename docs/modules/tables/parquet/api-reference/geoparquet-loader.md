@@ -78,6 +78,9 @@ const geojsonTable = await load(url, GeoParquetLoader, {
 
 When loading Arrow output, `GeoParquetLoader` preserves GeoParquet schema metadata and annotates compatible geometry fields with GeoArrow field metadata. Geometry column buffers are passed through unchanged.
 
+GeoJSON output supports WKB and all six GeoParquet 1.1 single-geometry encodings (`point`,
+`linestring`, `polygon`, `multipoint`, `multilinestring`, and `multipolygon`).
+
 For GeoJSON output, `parquet.geometryColumn` selects a geometry column by name. If unset, the
 loader uses the file's `geo.primary_column`. For native-only Parquet, it selects the sole
 `GEOMETRY` or `GEOGRAPHY` column automatically. When there are several, set

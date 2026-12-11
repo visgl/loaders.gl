@@ -92,7 +92,7 @@ A GeoParquet file additionally follows these conventions:
 | `SPHERICAL`, `VINCENTY`, `THOMAS`, `ANDOYER`, and `KARNEY` edges | ✅ | ✅ | |
 | XY, XYZ, XYM, and XYZM geometry type codes | ✅ | ✅ | |
 | Native row-group bbox and geometry-type statistics | ✅ | ✅ | The writer emits bounds for planar and point-only geography groups. |
-| GeoParquet 1.1 single-geometry encodings | ✅ | ✅ | Metadata and layout pass through in Arrow. GeoJSON conversion supports WKB geometry columns. |
+| GeoParquet 1.1 single-geometry encodings | ✅ | ✅ | Arrow preserves the layout. GeoJSON output decodes all six encodings. |
 | GeoParquet 1.1 `covering.bbox` | ✅ | ✅ | Supports row-group, page, and exact-row filtering on read. The writer preserves supplied metadata. |
 | CRS metadata (`PROJJSON`, omitted default, explicit `null`, and coordinate epoch) | ✅ | ✅ | The writer preserves supplied metadata. |
 | CRS coordinate transformation | ❌ | ❌ | The loaders preserve CRS metadata. |
