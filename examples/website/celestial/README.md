@@ -118,7 +118,11 @@ catalog, with CDS HiPS TSV available in the format selector. Pan or change the
 field width to request nearby partitions. This preview samples directions around
 the current field and retains up to 1,500 rows from each loaded partition.
 It limits each view to 16 tiles with four tile reads in flight and remembers
-the latest 48 tiles. The TSV path also limits the response bytes it decodes.
+the latest 48 tiles. Each HATS scan samples a region 50% wider and taller
+than the viewport. Panning reuses matching partitions and pending reads when
+the padded field still covers the visible corners. Zooming in requests a finer
+sample when the cached field is more than twice the visible width or height.
+The loaded point counter includes the offscreen margin. The TSV path also limits the response bytes it decodes.
 
 [MAST Gaia DR3](https://registry.opendata.aws/mast-gaia-dr3/) ·
 [CDS Gaia DR3 catalog registry](https://alasky.cds.unistra.fr/MocServer/query?ID=CDS%2FI%2F355%2Fgaiadr3&fmt=html&get=record)
@@ -184,7 +188,17 @@ The MAST endpoint allows browser GET and HEAD requests. When CORS hides
 
 **About** describes each step from a HATS file or HiPS image to a deck.gl layer and credits the survey teams. Opening it keeps the current sky or atlas mounted.
 The atlas tour visits nearby stars, the Gaia overview, both Magellanic Clouds and Andromeda. Drag to interrupt a flight. Orbit slowly rotates the view. The destination previews are crops of the DSS2 fields displayed in the viewer.
+Vite and the website both serve the example's `public/example-assets/celestial/` directory.
+The website passes its base-aware URL as `assetPath`. Standalone builds use a relative path.
 
 **Face-on** and **Edge-on** count only the fixed overview in a Sun-centered 8 kpc square. Each pixel covers 40 × 40 pc, summed along the viewing direction. The display maps log(1 + count) to color relative to the brightest bin in each projection. Click the same button again to return. These counts reflect survey selection and parallax cuts. Neither streaming nor illustrative models contribute.
 
 Click a planet or black hole, or a star at zoom 2 or closer, for a procedural illustration. The portraits approximate disk deflection, atmospheric limb light and stellar granulation. These appearances are illustrative, including the presence of an accretion disk. Reduced motion freezes the portraits and skips camera interpolation.
+
+## Reading the example
+
+Start with [app.tsx](./app.tsx). It mounts the dockable panels and chooses the active view. About keeps that view mounted.
+
+- **3D Atlas** — [atlas.tsx](./atlas.tsx) connects the deck.gl view to [controls](./atlas-controls.tsx) and [layers](./atlas-layers.ts). [useAtlas](./use-atlas.ts) combines the local catalogs, [camera and tour](./use-atlas-camera.ts), [live sector queue](./use-atlas-stream.ts) and galaxy imagery.
+- **Gaia Sky** — [gaia-sky.tsx](./gaia-sky.tsx) projects stars and images onto the same tangent plane. [useSkyCatalog](./use-sky-catalog.ts) selects and caches fields. [hips-layer.ts](./hips-layer.ts) adapts HEALPix tiles to deck.gl.
+- **Shared data path** — [gaia-hats.ts](./gaia-hats.ts) resolves partition URLs and reads Arrow batches. Follow a batch through [gaia-hats-stars.ts](./gaia-hats-stars.ts) for XYZ conversion or [sky-sample.ts](./sky-sample.ts) for angular clipping. Both views reuse the same index and byte-range cache.

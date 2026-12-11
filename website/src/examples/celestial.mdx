@@ -5,7 +5,13 @@ hide_title: true
 
 import {ClientExample} from '../components';
 
-<ClientExample kind="celestial" />
+import useBaseUrl from '@docusaurus/useBaseUrl';
+
+export function CelestialAtlas() {
+  return <ClientExample kind="celestial" assetPath={useBaseUrl('/example-assets/celestial/')} />;
+}
+
+<CelestialAtlas />
 
 Use the dockable panel to switch between **Gaia Sky** and **3D Atlas**.
 Gaia Sky reads the published Gaia DR3 HATS Parquet partitions and can overlay

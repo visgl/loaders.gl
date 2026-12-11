@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: MIT
-import React from 'react';
 import type {Viewport} from '@deck.gl/core';
 import {getEquatorialPosition} from './catalog';
 

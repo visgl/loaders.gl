@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: MIT
-import React from 'react';
 
 /** Explain the data path and the limits of what the viewer can show. */
 export function About() {
