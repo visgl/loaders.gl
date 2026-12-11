@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import React, {useEffect, useState} from 'react';
+import {useEffect, useState} from 'react';
 import {HiPSImageSource, type HiPSImageMetadata} from '@loaders.gl/scientific/hips';
 import {LoadingStatus} from './loading-status';
 import {renderSkyImage} from './sky-image';

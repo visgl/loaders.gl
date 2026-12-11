@@ -2,6 +2,9 @@
 import {expect, test} from 'vitest';
 import {tableFromArrays} from 'apache-arrow';
 import {SkySample} from '../../../../examples/website/celestial/sky-sample';
+import {countStars} from '../../../../examples/website/celestial/density';
+import type {SkyObject} from '../../../../examples/website/celestial/catalog';
+import {coversSkyField, padSkyField} from '../../../../examples/website/celestial/sky-coverage';
 
 test('caps Gaia stars after clipping across the RA seam and later batches', () => {
   const sample = new SkySample(0, 0, 2, 1, 1500);
@@ -18,9 +21,6 @@ test('caps Gaia stars after clipping across the RA seam and later batches', () =
   ).toBe(true);
 });
 
-import {countStars} from '../../../../examples/website/celestial/density';
-import type {SkyObject} from '../../../../examples/website/celestial/catalog';
-
 test('density bins count each in-frame star exactly once in each projection', () => {
   const stars = [
     [0, 0, 0],
@@ -35,4 +35,26 @@ test('density bins count each in-frame star exactly once in each projection', ()
     expect(bins.reduce((sum, value) => sum + value, 0)).toBe(total);
     expect(bins.filter(Boolean)).toHaveLength(2);
   }
+});
+
+test('Gaia Sky reuses nearby fields across RA zero but rejects stale coverage and finer zooms', () => {
+  const field = padSkyField([359, 0, 20, 0.75]);
+  expect(coversSkyField(field, [1, 0, 20.000000000000004, 0.75])).toBe(true);
+  expect(coversSkyField(field, [15, 0, 20, 0.75])).toBe(false);
+  expect(coversSkyField(field, [359, 0, 5, 0.75])).toBe(false);
+  expect(coversSkyField(field, [359, 0, 20, 1.5])).toBe(false);
+  expect(coversSkyField(field, [179, 0, 20, 0.75])).toBe(false);
+});
+
+test('Gaia Sky detects a clipped polar row even after filling the reservoir', () => {
+  const sample = new SkySample(0, 90, 83, 1, 1);
+  sample.add(tableFromArrays({ra: [0, 90], dec: [85, 80]}).batches[0]);
+  expect(sample.points).toHaveLength(1);
+  expect(sample.includesAllDirections).toBe(true);
+
+  // The curved edge falls outside the tangent plane in a later batch.
+  sample.add(tableFromArrays({ra: [0], dec: [44]}).batches[0]);
+  expect(sample.includesAllDirections).toBe(false);
+  sample.add(tableFromArrays({ra: [0], dec: [89]}).batches[0]);
+  expect(sample.includesAllDirections).toBe(false);
 });

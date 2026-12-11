@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import React, {useEffect, useRef} from 'react';
+import {useEffect, useRef} from 'react';
 import type {SkyObject} from './catalog';
 import {getStarColor} from './photometry';
 
