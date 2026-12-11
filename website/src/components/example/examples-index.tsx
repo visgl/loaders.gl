@@ -1,4 +1,4 @@
-import React from 'react';
+import React, {type ReactNode, useState} from 'react';
 // Note: this is internal API and may change in a future release
 // https://github.com/facebook/docusaurus/discussions/7457
 import useBaseUrl from '@docusaurus/useBaseUrl';
@@ -9,11 +9,42 @@ import {
   ExampleCard,
   ExampleHeader,
   ExampleLogo,
+  ExampleThumbnail,
   ExampleTitle
 } from './styled';
 import {CURATED_EXAMPLES} from '../../../../examples/website/shared/example-catalog';
 
+/** Static image used when a gallery thumbnail cannot be loaded. */
 const DEFAULT_EXAMPLE_THUMBNAIL = '/images/maps.jpg';
+
+/** Shows a stable thumbnail and handles image failures that predate React hydration. */
+function ExampleImage({source, fallback}: {source: string; fallback: string}): ReactNode {
+  const [failedSource, setFailedSource] = useState<string>();
+  const displayedSource = failedSource === source ? fallback : source;
+
+  /** Handles each primary request once, even if the fallback itself fails. */
+  function showFallbackImage(): void {
+    if (displayedSource !== fallback) {
+      setFailedSource(source);
+    }
+  }
+
+  return (
+    <ExampleThumbnail>
+      <img
+        key={displayedSource}
+        src={displayedSource}
+        alt=""
+        ref={image => {
+          if (image?.complete && image.naturalWidth === 0) {
+            showFallbackImage();
+          }
+        }}
+        onError={showFallbackImage}
+      />
+    </ExampleThumbnail>
+  );
+}
 
 function renderItem(item, getThumbnail, getLogo, defaultThumbnail) {
   const imageUrl = useBaseUrl(getThumbnail(item));
@@ -26,19 +57,10 @@ function renderItem(item, getThumbnail, getLogo, defaultThumbnail) {
     <ExampleCard key={label} href={href}>
       {logoPath ? (
         <ExampleLogo>
-          <img src={logoUrl} alt={`${label} logo`} />
+          <img src={logoUrl} alt="" />
         </ExampleLogo>
       ) : (
-        <img
-          width="100%"
-          src={imageUrl}
-          alt={label}
-          onError={(event) => {
-            const image = event.currentTarget;
-            image.onerror = null;
-            image.src = fallbackImageUrl;
-          }}
-        />
+        <ExampleImage source={imageUrl} fallback={fallbackImageUrl} />
       )}
       <ExampleTitle>
         <span>{label}</span>
@@ -64,6 +86,7 @@ export default function ExamplesIndex({
   const mainSidebar = useDocsSidebar();
   const sidebarItems = mainSidebar?.items?.[0]?.items || mainSidebar?.items || [];
   const featuredImageRoot = useBaseUrl('/');
+  const fallbackImageUrl = useBaseUrl(defaultThumbnail);
 
   return (
     <MainExamples>
@@ -71,7 +94,10 @@ export default function ExamplesIndex({
       <ExamplesGroup>
         {CURATED_EXAMPLES.map(example => (
           <ExampleCard key={example.id} href={getExampleHref(example.surface, example.format)}>
-            <img width="100%" src={`${featuredImageRoot}${example.thumbnail}`} alt={example.label} />
+            <ExampleImage
+              source={`${featuredImageRoot}${example.thumbnail}`}
+              fallback={fallbackImageUrl}
+            />
             <ExampleTitle>
               <span>{example.label}</span>
               <small>{example.description}</small>

@@ -151,6 +151,7 @@ const config = {
     }
   },
 
+  clientModules: [resolve('./src/client-modules/reveal-active-docs-tab.ts')],
   presets: [
     [
       'classic',
