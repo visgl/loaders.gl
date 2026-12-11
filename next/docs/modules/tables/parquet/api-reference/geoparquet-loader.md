@@ -62,7 +62,7 @@ Detailed guide
 
 The sections below document usage, output shapes, metadata handling, and Parquet options.
 
-`GeoParquetLoader` loads GeoParquet files into native Apache Arrow `Table` objects by default. Set `parquet.shape: 'object-row-table'` when row-oriented output is required.
+`GeoParquetLoader` loads GeoParquet files into native Apache Arrow `Table` objects by default. Set `parquet.shape: 'object-row-table'` for GeoJSON feature output.
 
 Import the metadata loader from `@loaders.gl/tables/parquet` to defer the parser. Use `@loaders.gl/tables/parquet/bundled` when you need a parser, writer, or source directly.
 
@@ -77,7 +77,7 @@ import {GeoParquetLoader} from '@loaders.gl/tables/parquet';
 
 const arrowTable = await load(url, GeoParquetLoader);
 
-const rowTable = await load(url, GeoParquetLoader, {
+const geojsonTable = await load(url, GeoParquetLoader, {
 
   parquet: {shape: 'object-row-table'}
 
@@ -88,15 +88,15 @@ const rowTable = await load(url, GeoParquetLoader, {
 
 | Shape              | Output                                        |
 | ------------------ | --------------------------------------------- |
-| `object-row-table` | loaders.gl object-row table                   |
+| `object-row-table` | loaders.gl GeoJSON feature collection table   |
 | `arrow`            | Apache Arrow `Table` with geospatial metadata |
 
 ## Geospatial Metadata[​](#geospatial-metadata "Direct link to Geospatial Metadata")
 
 When loading Arrow output, `GeoParquetLoader` preserves GeoParquet schema metadata and annotates compatible geometry fields with GeoArrow field metadata. Geometry column buffers are passed through unchanged.
 
-For GeoJSON output, geometry columns are converted to GeoJSON geometries where supported.
+For GeoJSON output, `parquet.geometryColumn` selects a geometry column by name. If unset, the loader uses the file's `geo.primary_column`. For native-only Parquet, it selects the sole `GEOMETRY` or `GEOGRAPHY` column automatically. When there are several, set `parquet.geometryColumn` to choose one. If you project columns, include the selected geometry column in the projection.
 
 ## Options[​](#options "Direct link to Options")
 
-`GeoParquetLoader` supports the same options as [`ParquetLoader`](https://loaders.gl/next/docs/modules/tables/parquet/api-reference/parquet-loader.md).
+`GeoParquetLoader` shares the options of [`ParquetLoader`](https://loaders.gl/next/docs/modules/tables/parquet/api-reference/parquet-loader.md). The optional `parquet.geometryColumn` string applies to `GeoParquetLoader` GeoJSON output.
