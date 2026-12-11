@@ -40,6 +40,8 @@ type ParquetReaderOptions = ParquetCommonLoaderOptions & {
 export type ParquetLoaderOptions = LoaderOptions & {
   parquet?: {
     shape?: 'arrow' | 'object-row-table';
+    /** Selects the geometry column for GeoParquetLoader's GeoJSON output. */
+    geometryColumn?: string;
   } & {
     [Key in keyof ParquetReaderOptions]?: ParquetReaderOptions[Key];
   };
