@@ -244,16 +244,20 @@ Some draft SPZ2-compressed Gaussian glTF files, including the Cesium Gaussian sp
 
 ## Options[​](#options "Direct link to Options")
 
-| Option                     | Type              | Default | Description                                                                                                                                                                            |
-| -------------------------- | ----------------- | ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `gltf.loadBuffers`         | Boolean           | `true`  | Fetch any referenced binary buffer files (and decode base64 encoded URIs).                                                                                                             |
-| `gltf.loadFiles`           | Boolean           | `false` | Resolve draft glTF 2.1 `files` entries from URIs or buffer views.                                                                                                                      |
-| `gltf.loadExternalAssets`  | Boolean           | `false` | Recursively parse draft glTF 2.1 external assets instantiated by scene nodes.                                                                                                          |
-| `gltf.loadImages`          | Boolean           | `true`  | Load images referenced by textures or the draft glTF 2.1 thumbnail.                                                                                                                    |
-| `gltf.maxTextureDimension` | Number            | Unset   | Request a maximum edge length in pixels when decoding PNG and JPEG bitmaps.                                                                                                            |
-| `gltf.loadAudio`           | Boolean           | `true`  | Load encoded draft `KHR_audio_emitter` clips. Independent of `loadBuffers`; does not decode or play audio.                                                                             |
-| `gltf.decompressMeshes`    | Boolean           | `true`  | Decompress Draco and [KHR/EXT meshopt](https://loaders.gl/docs/modules/scene/gltf/formats/gltf.md#meshopt-compression) data.                                                           |
-| `gltf.normalize`           | Boolean or string | `true`  | Automatically attempt glTF 1 to 2 conversion. `true` / `'best-effort'` continue through reported gaps; `'strict'` rejects reported unsupported features; `false` rejects glTF 1 input. |
+| Option                              | Type    | Default | Description                                                                                                                  |
+| ----------------------------------- | ------- | ------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| `gltf.loadBuffers`                  | Boolean | `true`  | Fetch any referenced binary buffer files (and decode base64 encoded URIs).                                                   |
+| `gltf.loadFiles`                    | Boolean | `false` | Resolve draft glTF 2.1 `files` entries from URIs or buffer views.                                                            |
+| `gltf.loadExternalAssets`           | Boolean | `false` | Recursively parse draft glTF 2.1 external assets instantiated by scene nodes.                                                |
+| `gltf.loadImages`                   | Boolean | `true`  | Load images referenced by textures or the draft glTF 2.1 thumbnail.                                                          |
+| `gltf.maxTextureDimension`          | Number  | Unset   | Request a maximum edge length in pixels when decoding PNG and JPEG bitmaps.                                                  |
+| `gltf.loadAudio`                    | Boolean | `true`  | Load encoded draft `KHR_audio_emitter` clips. Independent of `loadBuffers`; does not decode or play audio.                   |
+| `gltf.decompressMeshes`             | Boolean | `true`  | Decompress Draco and [KHR/EXT meshopt](https://loaders.gl/docs/modules/scene/gltf/formats/gltf.md#meshopt-compression) data. |
+| `gltf.repackWebGPUVertexAttributes` | Boolean | `true`  | Widen three-component 8- and 16-bit mesh vertex attributes to `FLOAT VEC3` after loading their buffers.                      |
+
+WebGPU has no three-component 8- or 16-bit vertex formats. After mesh decompression, the loader defaults to widening those vertex attributes, including morph targets, to `FLOAT VEC3`. It applies glTF normalization where specified and retains the three logical components. Mesh attributes reference the new accessors, while the original accessors and buffers remain available for other consumers. The result still uses glTF numeric `componentType` metadata, with `5126` (`FLOAT`) mapping to WebGPU `float32x3` at upload.
+
+Set `gltf.repackWebGPUVertexAttributes: false` to retain the original mesh attribute encodings, for example when supplying quantized data to a renderer that packs its own vertex buffers. The conversion is skipped when `gltf.loadBuffers` is disabled. | `gltf.normalize` | Boolean or string | `true` | Automatically attempt glTF 1 to 2 conversion. `true` / `'best-effort'` continue through reported gaps; `'strict'` rejects reported unsupported features; `false` rejects glTF 1 input. |
 
 ### Sharing a request scheduler[​](#sharing-a-request-scheduler "Direct link to Sharing a request scheduler")
 

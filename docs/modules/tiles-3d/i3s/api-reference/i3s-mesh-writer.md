@@ -32,6 +32,8 @@ Output positions use WGS84 longitude/latitude and ellipsoidal height relative to
 
 ## Appearance[​](#appearance "Direct link to Appearance")
 
+Set `generateNormals: true` to generate one unit ECEF normal per face for a mesh without source normals. The raw and Draco outputs use the same face normals and preserve authored normals when present. Degenerate triangles are rejected when generating normals.
+
 Raw and Draco geometry store vertex colors as four UInt8 channels. Supply linear RGB or RGBA through `COLOR_0` as Float32 values in \[0, 1] or normalized Uint8/Uint16 values. RGB channels use sRGB encoding. Alpha is linear and defaults to 255 for RGB input.
 
 `material` supports one metallic/roughness material and optional `baseColorTexture`: `baseColorFactor`, `metallicFactor`, `roughnessFactor`, `alphaMode`, `alphaCutoff`, and `doubleSided`. MASK uses an explicit cutoff of 0.5 when omitted, preserving the glTF default rather than substituting the I3S default. Input RGB factors are linear, as in glTF; the writer applies the sRGB transfer curve required by the I3S material profile. Alpha is unchanged. The I3S reader converts material RGB back to linear values for rendering. Other material semantics fail explicitly.
