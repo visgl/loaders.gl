@@ -66,6 +66,16 @@ const GEOPARQUET_TO_GEOARROW_ENCODINGS = {
   multipolygon: 'geoarrow.multipolygon'
 } as const satisfies Record<string, GeoArrowEncoding>;
 
+/** Resolves a Parquet geometry encoding to its GeoArrow extension name. */
+export function getGeoArrowEncodingFromGeoParquet(encoding: string): GeoArrowEncoding | undefined {
+  const normalizedEncoding = encoding.toLowerCase();
+  return Object.hasOwn(GEOPARQUET_TO_GEOARROW_ENCODINGS, normalizedEncoding)
+    ? GEOPARQUET_TO_GEOARROW_ENCODINGS[
+        normalizedEncoding as keyof typeof GEOPARQUET_TO_GEOARROW_ENCODINGS
+      ]
+    : undefined;
+}
+
 const GEOARROW_TO_GEOPARQUET_ENCODINGS = {
   'geoarrow.wkb': 'wkb',
   'geoarrow.point': 'point',
@@ -394,10 +404,7 @@ function getGeoArrowMetadataFromGeoParquetField(
   columnMetadata: GeoColumnMetadata
 ): {extensionName: GeoArrowEncoding; extensionMetadata?: Record<string, unknown>} | null {
   const normalizedEncoding = String(columnMetadata.encoding || '').toLowerCase();
-  const extensionName =
-    GEOPARQUET_TO_GEOARROW_ENCODINGS[
-      normalizedEncoding as keyof typeof GEOPARQUET_TO_GEOARROW_ENCODINGS
-    ];
+  const extensionName = getGeoArrowEncodingFromGeoParquet(normalizedEncoding);
 
   if (!extensionName) {
     return null;
