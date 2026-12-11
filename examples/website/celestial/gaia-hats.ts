@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import {RequestCache} from '@loaders.gl/core/loader-utils';
 import {getHiPSTile} from '@loaders.gl/scientific/hips';
 import {ParquetSource} from '@loaders.gl/tables/parquet/bundled';
 
@@ -68,12 +69,63 @@ export class GaiaHatsSource {
   }
 
   /** Stream projected Arrow batches from the original remote file and close on early exit. */
-  async *readPartition(url: string, signal?: AbortSignal) {
-    const source = new ParquetSource(url, {core: {worker: false}});
+  async *readPartition(
+    url: string,
+    signal?: AbortSignal,
+    includeMotion = false,
+    skyOnly = false
+  ): AsyncGenerator<import('apache-arrow').RecordBatch> {
+    const source = new ParquetSource(url, {core: {worker: false, fetch: fetchGaia}});
     try {
-      yield* source.read({columns: COLUMNS, batchSize: 4096, concurrency: 1, signal});
+      yield* source.read({
+        columns: skyOnly ? ['ra', 'dec'] : includeMotion ? [...COLUMNS, 'pmra', 'pmdec'] : COLUMNS,
+        batchSize: 4096,
+        concurrency: 1,
+        signal
+      });
     } finally {
       await source.close();
     }
   }
+}
+
+/** Both views share the same immutable public release, index and exact range responses. */
+const indexes = new RequestCache<GaiaHatsSource>({maxEntries: 1});
+const ranges = new RequestCache<{data: ArrayBuffer; headers: Headers}>({
+  maxEntries: 512,
+  maxBytes: 96 * 1024 * 1024,
+  getByteLength: (entry) => entry.data.byteLength
+});
+
+/** Reuse the partition index across mounts with independent cancellation. */
+export function openGaia(signal: AbortSignal) {
+  return indexes.getOrLoad(
+    GAIA_HATS_ROOT,
+    (shared) => GaiaHatsSource.open(GAIA_HATS_ROOT, shared),
+    signal
+  );
+}
+
+/** Cache only exact, successful reads against the public DR3 release. */
+async function fetchGaia(url: string, options: RequestInit = {}) {
+  const range = new Headers(options.headers).get('range');
+  const match = range?.match(/^bytes=(\d+)-(\d+)$/);
+  if (!url.startsWith(GAIA_HATS_ROOT + '/') || !match || (options.method || 'GET') !== 'GET')
+    return fetch(url, options);
+  const result = await ranges.getOrLoad(
+    url + '#' + range,
+    async (signal) => {
+      const response = await fetch(url, {...options, signal});
+      if (response.status !== 206) {
+        await response.body?.cancel();
+        throw new Error('Expected Gaia partial content, got ' + response.status);
+      }
+      const data = await response.arrayBuffer();
+      if (data.byteLength !== Number(match[2]) - Number(match[1]) + 1)
+        throw new Error('Incomplete Gaia range');
+      return {data, headers: response.headers};
+    },
+    options.signal ?? undefined
+  );
+  return new Response(result.data, {status: 206, headers: result.headers});
 }

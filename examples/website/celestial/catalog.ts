@@ -71,8 +71,7 @@ export function getEquatorialPosition(
 /** Read catalog rows and convert equatorial directions to Cartesian coordinates. */
 export async function loadCatalog(catalog: Catalog, signal: AbortSignal): Promise<SkyObject[]> {
   const result = (await load(CATALOGS[catalog].url.href, CSVLoader, {
-    core: {worker: false},
-    fetch: {signal},
+    core: {worker: false, fetch: {signal}},
     csv: {shape: 'object-row-table', dynamicTyping: false}
   })) as ObjectRowTable;
   return result.data.map((row) => {
@@ -111,4 +110,32 @@ export async function loadCatalog(catalog: Catalog, signal: AbortSignal): Promis
 export function formatDistance(parsecs: number): string {
   const divisor = parsecs >= 1e6 ? 1e6 : parsecs >= 1e3 ? 1e3 : 1;
   return `${Number((parsecs / divisor).toPrecision(3))} ${divisor === 1e6 ? 'Mpc' : divisor === 1e3 ? 'kpc' : 'pc'}`;
+}
+
+/** Read the packed all-sky Gaia sample independently of the nearby catalogs. */
+export async function loadOverview(signal: AbortSignal): Promise<SkyObject[]> {
+  const response = await fetch(new URL('./data/overview.bin', import.meta.url), {signal});
+  if (!response.ok) throw new Error(`Gaia overview: ${response.status}`);
+  const records = new DataView(await response.arrayBuffer());
+  const stars: SkyObject[] = [];
+  for (let offset = 0; offset < records.byteLength; offset += 28) {
+    const rightAscension = records.getFloat32(offset + 8, true);
+    const declination = records.getFloat32(offset + 12, true);
+    const distance = 1000 / records.getFloat32(offset + 16, true);
+    const apparentG = records.getFloat32(offset + 20, true);
+    const color = records.getFloat32(offset + 24, true);
+    stars.push({
+      name: `Gaia DR3 ${records.getBigUint64(offset, true)}`,
+      classification: 'Gaia DR3 overview',
+      catalog: 'stars',
+      rightAscension,
+      declination,
+      distance,
+      apparentG,
+      absoluteG: apparentG - 5 * Math.log10(distance / 10),
+      bpRp: Number.isFinite(color) ? color : undefined,
+      position: getEquatorialPosition(rightAscension, declination, distance)
+    });
+  }
+  return stars;
 }

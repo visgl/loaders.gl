@@ -30,6 +30,8 @@ export async function composeSkyImage({
   height,
   order,
   readTile,
+  preview,
+  onProgress,
   signal
 }: {
   rightAscension: number;
@@ -39,6 +41,10 @@ export async function composeSkyImage({
   width: number;
   height: number;
   order: number;
+  /** Coarse coverage for pixels awaiting detailed tiles. */
+  preview?: HTMLCanvasElement;
+  /** Publish independent snapshots while tiles refine. */
+  onProgress?: (image: HTMLCanvasElement) => void;
   readTile: (pixel: number) => Promise<Uint8ClampedArray | null>;
   signal: AbortSignal;
 }): Promise<HTMLCanvasElement | null> {
@@ -71,7 +77,13 @@ export async function composeSkyImage({
       offsets.push((row * width + column) * 4, SAMPLE_OFFSETS[finePixel % 65536]);
     }
   }
-  const output = new ImageData(width, height);
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  const context = canvas.getContext('2d')!;
+  if (preview) context.drawImage(preview, 0, 0, width, height);
+  const output = preview ? context.getImageData(0, 0, width, height) : new ImageData(width, height);
+  let lastUpdate = 0;
   const queue = [...samples];
   let covered = false;
   await Promise.all(
@@ -80,6 +92,7 @@ export async function composeSkyImage({
         signal.throwIfAborted();
         const [pixel, offsets] = queue.shift()!;
         const data = await readTile(pixel);
+        signal.throwIfAborted();
         if (!data) continue;
         covered = true;
         for (let index = 0; index < offsets.length; index += 2) {
@@ -90,15 +103,18 @@ export async function composeSkyImage({
           output.data[target + 2] = data[sample + 2];
           output.data[target + 3] = data[sample + 3];
         }
+        if (onProgress && performance.now() - lastUpdate > 120) {
+          lastUpdate = performance.now();
+          const snapshot = canvas.cloneNode(false) as HTMLCanvasElement;
+          snapshot.getContext('2d')!.putImageData(output, 0, 0);
+          onProgress(snapshot);
+        }
       }
     })
   );
   signal.throwIfAborted();
   if (!covered) return null;
-  const canvas = document.createElement('canvas');
-  canvas.width = width;
-  canvas.height = height;
-  canvas.getContext('2d')!.putImageData(output, 0, 0);
+  context.putImageData(output, 0, 0);
   return canvas;
 }
 

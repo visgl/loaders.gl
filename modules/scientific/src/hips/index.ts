@@ -65,7 +65,7 @@ export function getHiPSTile(order: number, longitude: number, latitude: number):
   } else {
     face = Math.floor(quadrant);
     const fraction = quadrant - face;
-    const polarRadius = side * Math.sqrt(3 * (1 - Math.abs(height)));
+    const polarRadius = side * Math.sqrt(6) * Math.sin(((90 - Math.abs(latitude)) * Math.PI) / 360);
     const ascending = Math.min(side - 1, Math.floor(fraction * polarRadius));
     const descending = Math.min(side - 1, Math.floor((1 - fraction) * polarRadius));
     if (height > 0) {
@@ -112,15 +112,14 @@ export function getHiPSTileCorners({order, pixel}: HiPSTile): [number, number][]
   ].map(([eastOffset, northOffset]) => {
     const ring = ringOrigin * side - east - eastOffset - north - northOffset;
     const polarRing = Math.min(ring, 4 * side - ring, side);
-    const height =
-      ring < side
-        ? 1 - (polarRing / side) ** 2 / 3
-        : ring > 3 * side
-          ? -1 + (polarRing / side) ** 2 / 3
-          : ((2 - ring / side) * 2) / 3;
+    const latitude =
+      polarRing < side
+        ? (ring < side ? 1 : -1) *
+          (90 - (2 * Math.asin(polarRing / side / Math.sqrt(6)) * 180) / Math.PI)
+        : (Math.asin(((2 - ring / side) * 2) / 3) * 180) / Math.PI;
     const longitude =
       longitudeOrigin + (polarRing ? (east + eastOffset - north - northOffset) / polarRing : 0);
-    return [(longitude * 45 + 360) % 360, (Math.asin(height) * 180) / Math.PI];
+    return [(longitude * 45 + 360) % 360, latitude];
   });
 }
 
@@ -128,7 +127,9 @@ export function getHiPSTileCorners({order, pixel}: HiPSTile): [number, number][]
 export class HiPSImageSource extends DataSource<string, DataSourceOptions> {
   /** Open a survey at its root directory URL. */
   constructor(url: string, options: DataSourceOptions = {}) {
-    super(url.replace(/\/+$/, ''), options);
+    let end = url.length;
+    while (url[end - 1] === '/') end--;
+    super(url.slice(0, end), options);
   }
 
   /** Read and validate the survey properties before selecting a tile format or order. */

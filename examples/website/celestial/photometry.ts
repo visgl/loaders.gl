@@ -31,6 +31,6 @@ export function getStarColor(star: SkyObject): [number, number, number] {
 export function getStarSize(star: SkyObject, mode: BrightnessMode): number {
   const magnitude = mode === 'absolute' ? star.absoluteG : star.apparentG;
   if (magnitude === undefined) return 5;
-  const brightness = Math.max(0, Math.min(1, (19 - magnitude) / 17));
-  return 5 + 25 * brightness ** 2;
+  const reference = mode === 'absolute' ? 0 : 11;
+  return 4 + 78 / (1 + 2 ** ((magnitude - reference + 1.9) / 1.32));
 }

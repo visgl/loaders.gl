@@ -10,8 +10,17 @@ import {ClientExample} from '../components';
 Use the dockable panel to switch between **Gaia Sky** and **3D Atlas**.
 Gaia Sky reads the published Gaia DR3 HATS Parquet partitions and can overlay
 progressive DSS2 optical imagery. The panel reports catalog and survey size
-separately from the tiles and points loaded for the current view. In 3D Atlas,
-choose a **Live Parquet** region to stream Gaia stars as you pan and zoom.
+separately from the tiles and points loaded for the current view. The 3D Atlas automatically streams finer samples as you pan and zoom.
+Open **About** to see how loaders.gl reads selected Parquet columns and HiPS tiles
+and how deck.gl draws them. The tab includes survey credits and selection limits.
+
+**Start tour** travels from nearby stars to Andromeda. Double-click an object to fly to it.
+In the Magellanic Clouds, candidate stars share their galaxy's assumed distance.
+DSS2 photographs show the view from Earth, projected onto the galaxy's tangent plane.
+
+**Face-on** and **Edge-on** show the fixed all-sky sample in 40 pc bins around the Sun.
+Counts exclude live partitions and the separate nearby sample. Selection favors reliable parallaxes.
+Click the active projection again to return to the starfield.
 The browser converts reliable parallaxes to Cartesian positions and preserves
 Gaia color and brightness measurements.
 

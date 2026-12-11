@@ -2,12 +2,16 @@
 import React, {useEffect, useRef, useState} from 'react';
 import {DeckGL} from '@deck.gl/react/legacy';
 import {OrthographicView, type OrthographicViewState} from '@deck.gl/core';
-import {BitmapLayer, ScatterplotLayer} from '@deck.gl/layers';
-import {useDssBackground} from './dss-background';
+import {ScatterplotLayer} from '@deck.gl/layers';
+import {DSS} from './dss-background';
+import {createHiPSLayer, getSkyDirection} from './hips-layer';
+import type {HiPSImageMetadata} from '@loaders.gl/scientific/hips';
 import {createZoomWidget} from './zoom-widget';
 import {createPortal} from 'react-dom';
+import {coverageWeights} from './refinement';
+import {SkySample} from './sky-sample';
 import {LoadingStatus} from './loading-status';
-import {GaiaHatsSource} from './gaia-hats';
+import {openGaia, type GaiaHatsSource} from './gaia-hats';
 import {getHiPSTile} from '@loaders.gl/scientific/hips';
 
 const SKY_VIEW = new OrthographicView({id: 'gaia-sky', flipY: false});
@@ -19,20 +23,9 @@ const TILE_LIMIT = 16;
 const CACHE_LIMIT = 48;
 type Point = [longitude: number, latitude: number];
 
+/** Field center from the nearby-galaxy catalog. */
+const LARGE_MAGELLANIC_CLOUD: Point = [80.894167, -69.756111];
 const RADIANS_PER_DEGREE = Math.PI / 180;
-
-/** Invert the tangent plane at the current sky direction for HATS lookup. */
-function getSkyDirection(center: Point, east: number, north: number): Point {
-  const latitude = center[1] * RADIANS_PER_DEGREE;
-  const sineLatitude = Math.sin(latitude);
-  const cosineLatitude = Math.cos(latitude);
-  const horizontal = cosineLatitude - north * sineLatitude;
-  return [
-    center[0] + Math.atan2(east, horizontal) / RADIANS_PER_DEGREE,
-    Math.atan2(sineLatitude + north * cosineLatitude, Math.hypot(east, horizontal)) /
-      RADIANS_PER_DEGREE
-  ];
-}
 
 /** Parse the coordinate columns from a CDS catalog tile, retaining a bounded sample. */
 export function parseGaiaTile(tsv: string): Point[] {
@@ -90,26 +83,15 @@ async function loadTile(url: string, signal: AbortSignal): Promise<Point[]> {
   }
 }
 
-/** Read a bounded point sample from the first projected Arrow batch. */
-async function loadPartition(
-  source: GaiaHatsSource,
-  url: string,
-  signal: AbortSignal
-): Promise<Point[]> {
-  for await (const batch of source.readPartition(url, signal)) {
-    const rightAscension = batch.getChild('ra')!;
-    const declination = batch.getChild('dec')!;
-    const points: Point[] = [];
-    for (let index = 0; index < Math.min(POINTS_PER_TILE, batch.numRows); index++) {
-      points.push([rightAscension.get(index), declination.get(index)]);
-    }
-    return points;
-  }
-  return [];
-}
-
+const skyCache = new Map<string, Point[]>();
 /** Stream Gaia cells around the current equatorial view. */
-export function GaiaSky({controls}: {controls?: HTMLElement}) {
+export function GaiaSky({
+  controls,
+  initialCloud = false
+}: {
+  controls?: HTMLElement;
+  initialCloud?: boolean;
+}) {
   const map = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({width: 1, height: 1});
   const [zoomWidget] = useState(() => createZoomWidget(SKY_VIEW.id));
@@ -122,11 +104,11 @@ export function GaiaSky({controls}: {controls?: HTMLElement}) {
     observer.observe(element);
     return () => observer.disconnect();
   }, []);
-  const cache = useRef(new Map<string, Point[]>());
+
   const [hatsSource, setHatsSource] = useState<GaiaHatsSource>();
   const [catalogSize, setCatalogSize] = useState<number>();
-  const [showDss, setShowDss] = useState(false);
-  const [showStars, setShowStars] = useState(true);
+  const [showDss, setShowDss] = useState(initialCloud);
+  const [showStars, setShowStars] = useState(!initialCloud);
   const [selectionKey, setSelectionKey] = useState('');
   const lastSelection = useRef<
     | {
@@ -139,19 +121,32 @@ export function GaiaSky({controls}: {controls?: HTMLElement}) {
     | undefined
   >(undefined);
   const [format, setFormat] = useState('hats');
-  const [center, setCenter] = useState<Point>([266.4, -29]);
-  const [field, setField] = useState(20);
+  const [center, setCenter] = useState<Point>(initialCloud ? LARGE_MAGELLANIC_CLOUD : [266.4, -29]);
+  const [field, setField] = useState(initialCloud ? 13 : 20);
   const [tiles, setTiles] = useState<Point[][]>([]);
   const [status, setStatus] = useState('');
   const [loading, setLoading] = useState(true);
   const [attempt, setAttempt] = useState(0);
   const [longitude, latitude] = center;
   const fieldHeight = (field * size.height) / size.width;
-  const dss = useDssBackground(showDss, longitude, latitude, field, size.height / size.width);
+  const [metadata, setMetadata] = useState<HiPSImageMetadata>();
+  const [imageStatus, setImageStatus] = useState('');
+  const [imageOrder, setImageOrder] = useState<number>();
+  const gigapixels =
+    metadata?.tileWidth && metadata.skyFraction !== undefined
+      ? (12 * 4 ** metadata.maxOrder * metadata.tileWidth ** 2 * metadata.skyFraction) / 1e9
+      : undefined;
+  useEffect(() => {
+    const controller = new AbortController();
+    DSS.getMetadata(controller.signal).then(setMetadata, (error) => {
+      if (!controller.signal.aborted) setImageStatus(String(error));
+    });
+    return () => controller.abort();
+  }, []);
   useEffect(() => {
     const controller = new AbortController();
     const {signal} = controller;
-    GaiaHatsSource.open(undefined, signal).then(
+    openGaia(signal).then(
       (source) => {
         if (!signal.aborted) setHatsSource(source);
       },
@@ -196,26 +191,38 @@ export function GaiaSky({controls}: {controls?: HTMLElement}) {
       const hats = format === 'hats' ? hatsSource : undefined;
       const order = Math.max(1, Math.min(11, Math.floor(Math.log2(100 / field))));
       const urls = new Set<string>();
-      for (const east of [0, -0.5, 0.5, -0.25, 0.25]) {
-        for (const north of [0, -0.5, 0.5, -0.25, 0.25]) {
-          const planeWidth = 2 * Math.tan((field * RADIANS_PER_DEGREE) / 2);
-          const [ra, dec] = getSkyDirection(
-            [longitude, latitude],
-            planeWidth * east,
-            planeWidth * (fieldHeight / field) * north
+      // Walk outward from the center so a dense field gets adjacent detail first.
+      const steps = hats ? 24 : 4;
+      const offsets: Point[] = [];
+      for (let column = -steps; column <= steps; column++) {
+        for (let row = -steps; row <= steps; row++)
+          offsets.push([column / (2 * steps), row / (2 * steps)]);
+      }
+      offsets.sort(([x, y], [otherX, otherY]) => x * x + y * y - otherX * otherX - otherY * otherY);
+      for (const [east, north] of offsets) {
+        if (urls.size >= TILE_LIMIT) break;
+        const planeWidth = 2 * Math.tan((field * RADIANS_PER_DEGREE) / 2);
+        const [ra, dec] = getSkyDirection(
+          [longitude, latitude],
+          planeWidth * east,
+          planeWidth * (fieldHeight / field) * north
+        );
+        if (hats) {
+          const url = hats.getPartitionUrl(ra, dec);
+          if (url) urls.add(url);
+        } else {
+          const {pixel} = getHiPSTile(order, ra, dec);
+          urls.add(
+            `${ROOT}/Norder${order}/Dir${Math.floor(pixel / 10000) * 10000}/Npix${pixel}.tsv`
           );
-          if (hats) {
-            const url = hats.getPartitionUrl(ra, dec);
-            if (url) urls.add(url);
-          } else {
-            const {pixel} = getHiPSTile(order, ra, dec);
-            urls.add(
-              `${ROOT}/Norder${order}/Dir${Math.floor(pixel / 10000) * 10000}/Npix${pixel}.tsv`
-            );
-          }
         }
       }
-      setSelectionKey(JSON.stringify([...urls].slice(0, TILE_LIMIT).sort()));
+      setSelectionKey(
+        JSON.stringify({
+          urls: [...urls].slice(0, TILE_LIMIT),
+          footprint: [longitude, latitude, field, fieldHeight / field]
+        })
+      );
     }, 150);
     return () => clearTimeout(timeout);
   }, [longitude, latitude, field, fieldHeight, format, hatsSource, showStars]);
@@ -223,13 +230,18 @@ export function GaiaSky({controls}: {controls?: HTMLElement}) {
   useEffect(() => {
     if (!selectionKey || !showStars) return;
     const controller = new AbortController();
-    const urls = JSON.parse(selectionKey) as string[];
+    const {urls, footprint} = JSON.parse(selectionKey) as {
+      urls: string[];
+      footprint: [number, number, number, number];
+    };
+    const keyFor = (url: string) =>
+      url.endsWith('.parquet') ? url + '#' + footprint.join('/') : url;
     const displayed = new Map<string, Point[]>();
     for (const url of urls) {
-      const points = cache.current.get(url);
+      const points = skyCache.get(keyFor(url));
       if (points) {
-        cache.current.delete(url);
-        cache.current.set(url, points);
+        skyCache.delete(keyFor(url));
+        skyCache.set(keyFor(url), points);
         displayed.set(url, points);
       }
     }
@@ -247,15 +259,29 @@ export function GaiaSky({controls}: {controls?: HTMLElement}) {
           url = queue.shift()
         ) {
           try {
-            const points =
-              url.endsWith('.parquet') && hatsSource
-                ? await loadPartition(hatsSource, url, controller.signal)
-                : await loadTile(url, controller.signal);
+            let points: Point[];
+            if (url.endsWith('.parquet') && hatsSource) {
+              const sample = new SkySample(...footprint, POINTS_PER_TILE);
+              let batches = 0;
+              for await (const batch of hatsSource.readPartition(
+                url,
+                controller.signal,
+                false,
+                true
+              )) {
+                if (controller.signal.aborted) return;
+                sample.add(batch);
+                if (batches++ % 24 === 0 && sample.points.length) {
+                  displayed.set(url, sample.points.slice());
+                  setTiles([...displayed.values()]);
+                }
+              }
+              points = sample.points;
+            } else points = await loadTile(url, controller.signal);
             if (controller.signal.aborted) return;
-            cache.current.delete(url);
-            cache.current.set(url, points);
-            if (cache.current.size > CACHE_LIMIT)
-              cache.current.delete(cache.current.keys().next().value!);
+            skyCache.delete(keyFor(url));
+            skyCache.set(keyFor(url), points);
+            if (skyCache.size > CACHE_LIMIT) skyCache.delete(skyCache.keys().next().value!);
             displayed.set(url, points);
             setTiles([...displayed.values()]);
           } catch (error) {
@@ -283,46 +309,48 @@ export function GaiaSky({controls}: {controls?: HTMLElement}) {
     minZoom: Math.log2(size.width / fieldToPlane(MAX_FIELD)),
     maxZoom: Math.log2(size.width / fieldToPlane(MIN_FIELD))
   };
-  const halfWidth = fieldToPlane(field) / 2;
-  const halfHeight = (halfWidth * size.height) / size.width;
-  const backgroundLayer =
-    showDss &&
-    dss.frame &&
-    new BitmapLayer({
-      id: 'dss2-background',
-      image: dss.frame.image,
-      bounds: [
-        -longitude - halfWidth,
-        latitude - halfHeight,
-        -longitude + halfWidth,
-        latitude + halfHeight
-      ],
-      parameters: {depthWriteEnabled: false}
-    });
   const sineLatitude = Math.sin(latitude * RADIANS_PER_DEGREE);
   const cosineLatitude = Math.cos(latitude * RADIANS_PER_DEGREE);
+  /** Project both star positions and retained HiPS image corners onto the current tangent plane. */
+  function projectDirection([rightAscension, declination]: Point): Point {
+    const difference = (rightAscension - longitude) * RADIANS_PER_DEGREE;
+    const sineDeclination = Math.sin(declination * RADIANS_PER_DEGREE);
+    const cosineDeclination = Math.cos(declination * RADIANS_PER_DEGREE);
+    const cosineDifference = Math.cos(difference);
+    const depth =
+      sineLatitude * sineDeclination + cosineLatitude * cosineDeclination * cosineDifference;
+    if (depth <= 0) return [1000, 1000];
+    const east = (cosineDeclination * Math.sin(difference)) / depth;
+    const north =
+      (cosineLatitude * sineDeclination - sineLatitude * cosineDeclination * cosineDifference) /
+      depth;
+    return [-longitude - east / RADIANS_PER_DEGREE, latitude + north / RADIANS_PER_DEGREE];
+  }
+  const backgroundLayer =
+    showDss &&
+    metadata &&
+    createHiPSLayer(DSS, metadata, center, projectDirection, (message, order) => {
+      setImageStatus(message);
+      setImageOrder(order);
+    });
+  const weights = React.useMemo(
+    () =>
+      coverageWeights(
+        points.map(([rightAscension, declination]) => ({rightAscension, declination})),
+        Math.min(16, Math.max(5, Math.round(Math.log2(1000 / field))))
+      ),
+    [points, field]
+  );
   const pointLayer = new ScatterplotLayer<Point>({
     id: 'gaia-sky-stars',
     data: points,
     coordinateSystem: 'cartesian',
     radiusUnits: 'pixels',
     getRadius: 1.5,
-    getFillColor: [187, 211, 255],
-    getPosition: ([rightAscension, declination]) => {
-      const difference = (rightAscension - longitude) * RADIANS_PER_DEGREE;
-      const sineDeclination = Math.sin(declination * RADIANS_PER_DEGREE);
-      const cosineDeclination = Math.cos(declination * RADIANS_PER_DEGREE);
-      const cosineDifference = Math.cos(difference);
-      const depth =
-        sineLatitude * sineDeclination + cosineLatitude * cosineDeclination * cosineDifference;
-      if (depth <= 0) return [1000, 1000];
-      const east = (cosineDeclination * Math.sin(difference)) / depth;
-      const north =
-        (cosineLatitude * sineDeclination - sineLatitude * cosineDeclination * cosineDifference) /
-        depth;
-      return [-longitude - east / RADIANS_PER_DEGREE, latitude + north / RADIANS_PER_DEGREE];
-    },
-    updateTriggers: {getPosition: [longitude, latitude]}
+    getFillColor: (_, {index}) => [187, 211, 255, weights[index]],
+    transitions: {getFillColor: {duration: 450, enter: () => [187, 211, 255, 0]}},
+    getPosition: projectDirection,
+    updateTriggers: {getPosition: [longitude, latitude], getFillColor: [field]}
   });
 
   return (
@@ -357,10 +385,10 @@ export function GaiaSky({controls}: {controls?: HTMLElement}) {
             }
           }}
         />
-        {((showStars && loading) || (showDss && !dss.frame && !dss.status)) && (
+        {((showStars && loading) || (showDss && imageOrder === undefined && !imageStatus)) && (
           <div className="celestial-map-status">
             <LoadingStatus>
-              {showDss && !dss.frame && !dss.status
+              {showDss && imageOrder === undefined && !imageStatus
                 ? 'Loading DSS2 imagery…'
                 : 'Loading Gaia catalog tiles…'}
             </LoadingStatus>
@@ -370,6 +398,24 @@ export function GaiaSky({controls}: {controls?: HTMLElement}) {
       {controls &&
         createPortal(
           <aside aria-label="Gaia Sky controls">
+            <label className="celestial-destination">
+              <span>Explore</span>
+              <select
+                value=""
+                onChange={(event) => {
+                  const cloud = event.target.value === 'lmc';
+                  setCenter(cloud ? LARGE_MAGELLANIC_CLOUD : [266.4, -29]);
+                  setField(cloud ? 13 : 20);
+                  setShowDss(true);
+                }}
+              >
+                <option value="" disabled>
+                  Jump to a destination
+                </option>
+                <option value="lmc">Large Magellanic Cloud (LMC)</option>
+                <option value="center">Galactic center</option>
+              </select>
+            </label>
             <fieldset>
               <legend>Layers</legend>
               <label>
@@ -390,15 +436,13 @@ export function GaiaSky({controls}: {controls?: HTMLElement}) {
               </label>
             </fieldset>
             {catalogSize !== undefined && (
-              <p>{catalogSize.toLocaleString()} Gaia DR3 sources available</p>
+              <p>Gaia DR3 · {(catalogSize / 1e9).toFixed(2)} G sources</p>
             )}
-            {dss.gigapixels !== undefined && (
-              <p>
-                ≈{Math.round(dss.gigapixels).toLocaleString()} gigapixels in DSS2 at full resolution
-              </p>
+            {gigapixels !== undefined && (
+              <p>DSS2 · ≈{Math.round(gigapixels).toLocaleString()} Gpx</p>
             )}
-            {showDss && dss.frame && <small>DSS2 HiPS order {dss.frame.order}</small>}
-            {showDss && dss.status && <p role="status">{dss.status}</p>}
+            {showDss && imageOrder !== undefined && <small>DSS2 HiPS order {imageOrder}</small>}
+            {showDss && imageStatus && <p role="status">{imageStatus}</p>}
             <label>
               Field width{' '}
               <input

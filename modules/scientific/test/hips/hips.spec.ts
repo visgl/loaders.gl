@@ -13,6 +13,14 @@ describe('HiPS NESTED addressing', () => {
   ])('locates base face at %i, %i', (longitude, latitude, pixel) => {
     expect(getHiPSTile(0, longitude, latitude)).toEqual({order: 0, pixel});
   });
+  test('resolves the first polar ring at order 24', () => {
+    const north = 4 ** 24 - 1;
+    const south = 8 * 4 ** 24;
+    expect(getHiPSTileCorners({order: 24, pixel: north})[1][1]).toBeCloseTo(89.99999721158694, 11);
+    expect(getHiPSTileCorners({order: 24, pixel: south})[1][1]).toBeCloseTo(-89.99999721158694, 11);
+    expect(getHiPSTile(24, 0, 89.9999972).pixel).not.toBe(north);
+    expect(getHiPSTile(24, 0, -89.9999972).pixel).not.toBe(south);
+  });
   test('retains ancestry at high orders, across the seam and near the poles', () => {
     for (const [longitude, latitude] of [
       [-0.1, 0],
@@ -44,7 +52,7 @@ test('reads survey properties, addresses directory buckets, and handles missing 
     )
     .mockResolvedValueOnce(new Response('tile'))
     .mockResolvedValueOnce(new Response(null, {status: 404}));
-  const source = new HiPSImageSource('https://survey.test/', {core: {fetch}});
+  const source = new HiPSImageSource('https://survey.test////', {core: {fetch}});
   const metadata = await source.getMetadata();
   expect(metadata).toEqual({
     title: 'A=B',
