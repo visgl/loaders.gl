@@ -787,7 +787,9 @@ test.each([
       : undefined
   );
   const scenegraph = new GLTFScenegraph(
-    await parse(output, GLTFLoader, {gltf: {postProcess: false, loadImages: false}})
+    await parse(output, GLTFLoader, {
+      gltf: {postProcess: false, loadImages: false, repackWebGPUVertexAttributes: false}
+    })
   );
   const accessorIndex = scenegraph.json.meshes![0].primitives[0].attributes[name];
   expect(scenegraph.json.accessors![accessorIndex]).toMatchObject({
