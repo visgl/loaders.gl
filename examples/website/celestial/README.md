@@ -131,7 +131,7 @@ finishes. Partitions vary in size, so this count does not estimate bytes or time
 [MAST Gaia DR3](https://registry.opendata.aws/mast-gaia-dr3/) ·
 [CDS Gaia DR3 catalog registry](https://alasky.cds.unistra.fr/MocServer/query?ID=CDS%2FI%2F355%2Fgaiadr3&fmt=html&get=record)
 
-The **Layers** controls let you show Gaia points, DSS2 optical imagery, or
+Gaia Sky opens with DSS2 optical imagery enabled. The **Layers** controls let you show Gaia points, DSS2 optical imagery, or
 both. The image layer requests coarse HiPS tiles first, then refines the
 current field and caches decoded tiles. Small pans that select the same Gaia
 partitions retain the displayed points and reuse the current scan. The panel

@@ -41,7 +41,7 @@ export function GaiaSky({
     return () => observer.disconnect();
   }, []);
 
-  const [showDss, setShowDss] = useState(initialCloud);
+  const [showDss, setShowDss] = useState(true);
   const [showStars, setShowStars] = useState(!initialCloud);
   const [format, setFormat] = useState('hats');
   const [center, setCenter] = useState<Point>(initialCloud ? LARGE_MAGELLANIC_CLOUD : [266.4, -29]);
