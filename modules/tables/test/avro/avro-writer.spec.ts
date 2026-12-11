@@ -144,7 +144,10 @@ test('AvroWriter#encode supports Avro time and local timestamp logical types', a
   const result = await AvroLoaderWithParser.parse(output);
   {
     expect(result.getChild('time')?.get(0)).toBe(11045678000);
-    expect(result.getChild('local')?.get(0)).toBe(1234);
+    // Local timestamps read as timezone-free Arrow timestamps; get() returns milliseconds.
+    expect(result.getChild('local')?.type).toBeInstanceOf(arrow.TimestampMicrosecond);
+    expect((result.getChild('local')?.type as arrow.Timestamp).timezone).toBeFalsy();
+    expect(result.getChild('local')?.data[0].values[0]).toBe(1234n);
   }
 });
 test('AvroWriter#encode round-trips decimal bytes logical types', async () => {

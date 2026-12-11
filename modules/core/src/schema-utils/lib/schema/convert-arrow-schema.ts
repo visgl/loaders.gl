@@ -132,6 +132,15 @@ export function serializeArrowType(arrowType: arrow.DataType): DataType {
     };
   }
 
+  if (arrowType instanceof arrow.Timestamp && arrowType.timezone) {
+    return {
+      type: 'timestamp',
+      // Like the timezone-free names below, an unknown unit serializes as seconds.
+      unit: TIME_UNIT_NAMES[arrowType.unit] ?? 'second',
+      timezone: arrowType.timezone
+    };
+  }
+
   switch (arrowType.constructor) {
     case arrow.Null:
       return 'null';
@@ -317,6 +326,8 @@ export function deserializeArrowType(
     switch (dataType.type) {
       case 'decimal':
         return new arrow.Decimal(dataType.scale, dataType.precision, dataType.bitWidth);
+      case 'timestamp':
+        return deserializeArrowTimestampType(dataType.unit, dataType.timezone);
       case 'map': {
         const children = dataType.children.map(arrowField =>
           deserializeArrowField(arrowField, options)
@@ -435,6 +446,28 @@ export function deserializeArrowType(
       return new arrow.IntervalYearMonth();
     default:
       throw new Error('array type not supported');
+  }
+}
+
+/** Serialized unit names indexed by Arrow `TimeUnit`. */
+const TIME_UNIT_NAMES = ['second', 'millisecond', 'microsecond', 'nanosecond'] as const;
+
+/** Creates the unit-specific Arrow timestamp type, which `instanceof` checks rely on. */
+function deserializeArrowTimestampType(
+  unit: (typeof TIME_UNIT_NAMES)[number],
+  timezone: string
+): arrow.Timestamp {
+  switch (unit) {
+    case 'second':
+      return new arrow.TimestampSecond(timezone);
+    case 'millisecond':
+      return new arrow.TimestampMillisecond(timezone);
+    case 'microsecond':
+      return new arrow.TimestampMicrosecond(timezone);
+    case 'nanosecond':
+      return new arrow.TimestampNanosecond(timezone);
+    default:
+      throw new Error(`timestamp unit not supported: ${unit}`);
   }
 }
 

@@ -84,8 +84,6 @@ test('AvroWriter derives primitive and logical schemas from Arrow field names', 
       enabled: {type: 'Bool', value: false},
       payload: {type: 'Binary', value: new Uint8Array([1, 2])},
       day: {type: 'DateDay', value: 1},
-      milliseconds: {type: 'TimestampMillisecond', value: 2},
-      microseconds: {type: 'TimestampMicrosecond', value: 3},
       small: {type: 'Float32', value: 1.5},
       large: {type: 'Float64', value: 2.5}
     })

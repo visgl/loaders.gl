@@ -211,7 +211,9 @@ for await (const batch of source.scan({applyDeletes: true})) {
 
 Delete application is opt-in because it may materialize filtered Arrow batches. Equality deletes are
 resolved through the selected snapshot schema's field IDs, restricted to matching partitions, and
-ignored when their sequence is not newer than the data file. If a requested projection omits an
+ignored when their sequence is not newer than the data file. Timestamps are compared by their exact
+counts, in the semantics of the Iceberg field type: a `timestamptz` instant never matches a
+`timestamp` local value. If a requested projection omits an
 equality column, the source reads that column temporarily and removes it from the returned Arrow
 batches.
 

@@ -23,6 +23,33 @@ To retain HTTP range coalescing, wrap `HttpFile` in `ScheduledReadableFile`. Mov
 `schedulerProps`. Direct `HttpFile.read()` calls issue their exact ranges. See
 [ScheduledReadableFile](./modules/core/loader-utils/api-reference/scheduled-readable-file.md).
 
+Timestamp columns change Arrow type and timezone. This is a public change:
+
+- `AvroLoader` returns `timestamp-micros` fields as `Timestamp<MICROSECOND, UTC>`. Before, they
+  were `Timestamp<MILLISECOND>` rounded to whole milliseconds. `timestamp-millis` fields are now
+  `Timestamp<MILLISECOND, UTC>` and `timestamp-nanos` fields `Timestamp<NANOSECOND, UTC>`. The
+  `local-timestamp-*` types read as timestamps in their unit without a timezone. Before, the
+  nanosecond and local types were numbers or `bigint` values.
+- `ParquetLoader` and `ParquetSource` return `TIMESTAMP` columns with `isAdjustedToUTC` as
+  timestamps with timezone `UTC`. Local timestamps keep no timezone.
+- `ParquetWriter` writes a timestamp without a timezone as a local `TIMESTAMP`, which reads back
+  without a timezone. Give the Arrow type a timezone, such as `UTC`, to write an instant.
+- loaders.gl schemas describe a timestamp with a timezone as
+  `{type: 'timestamp', unit, timezone}`. Timestamps without a timezone keep the
+  `timestamp-*` names.
+
+`Vector.get()` still returns epoch milliseconds, now with any microseconds as a fraction
+(`1234.567`). `new Date(Math.floor(vector.get(index)))` gives the date that the default
+`longType` returned before. Read the column data's values for the exact `bigint` counts. Code
+that compares Arrow types by class or string must accept the unit and timezone. Check
+`arrow.DataType.isTimestamp(type)` and read `type.unit` and `type.timezone`, rather than
+`instanceof arrow.TimestampMicrosecond`: after worker transport, the type is the base
+`arrow.Timestamp` class.
+
+`AvroWriter` now throws when a timestamp conversion would lose precision or overflow, and when a
+timestamp with a timezone is written to an Avro `local-timestamp-*` type. Write to a finer unit,
+or to an Avro `timestamp-*` type.
+
 `GLBLoader` returns native Arrow tables and record batches. Replace reads of the former
 `glb.json` property with `getGLBJSONBytes(table)` from `@loaders.gl/scene/glb` followed by
 UTF-8 decoding and JSON parsing. Read raw BIN bytes from the table's `chunkData` column, using

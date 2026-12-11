@@ -344,18 +344,14 @@ function convertFieldToParquetFieldDefinition(
       return {type: 'DATE', optional: nullable};
 
     case 'date-millisecond':
-    case 'timestamp-second':
-    case 'timestamp-millisecond':
       return {type: 'TIMESTAMP_MILLIS', optional: nullable};
 
+    case 'timestamp-second':
+    case 'timestamp-millisecond':
     case 'timestamp-microsecond':
-      return {type: 'TIMESTAMP_MICROS', optional: nullable};
-
     case 'timestamp-nanosecond':
-      return {
-        type: int96AsTimestamp ? 'INT96' : 'TIMESTAMP_NANOS',
-        optional: nullable
-      };
+      // A timestamp string type has no timezone, so it is a local timestamp.
+      return getTimestampFieldDefinition(dataType, nullable, false, int96AsTimestamp);
 
     case 'time-second':
     case 'time-millisecond':
@@ -368,6 +364,15 @@ function convertFieldToParquetFieldDefinition(
       return {type: 'TIME_NANOS', optional: nullable};
 
     default:
+      if (typeof dataType === 'object' && dataType.type === 'timestamp') {
+        // A timezone marks an instant, which Parquet stores as a UTC-adjusted timestamp.
+        return getTimestampFieldDefinition(
+          `timestamp-${dataType.unit}`,
+          nullable,
+          true,
+          int96AsTimestamp
+        );
+      }
       if (typeof dataType === 'object' && dataType.type === 'decimal') {
         const physicalType =
           dataType.precision <= 9
@@ -397,6 +402,46 @@ function convertFieldToParquetFieldDefinition(
       throw new Error(
         `ParquetWriter: Unsupported field "${field.name}" with type ${formatDataType(dataType)}`
       );
+  }
+}
+
+/**
+ * Returns the Parquet field for an Arrow timestamp, following Arrow C++, which sets
+ * `isAdjustedToUTC` only when the Arrow type has a timezone. The legacy converted type is
+ * written for both kinds, as the Parquet format specification requires.
+ */
+function getTimestampFieldDefinition(
+  dataType:
+    | 'timestamp-second'
+    | 'timestamp-millisecond'
+    | 'timestamp-microsecond'
+    | 'timestamp-nanosecond',
+  nullable: boolean,
+  isAdjustedToUTC: boolean,
+  int96AsTimestamp: boolean | undefined
+): FieldDefinition {
+  switch (dataType) {
+    case 'timestamp-second':
+    case 'timestamp-millisecond':
+      return {
+        type: 'TIMESTAMP_MILLIS',
+        logicalType: {type: 'TIMESTAMP', unit: 'MILLIS', isAdjustedToUTC},
+        optional: nullable
+      };
+    case 'timestamp-microsecond':
+      return {
+        type: 'TIMESTAMP_MICROS',
+        logicalType: {type: 'TIMESTAMP', unit: 'MICROS', isAdjustedToUTC},
+        optional: nullable
+      };
+    case 'timestamp-nanosecond':
+      return int96AsTimestamp
+        ? {type: 'INT96', optional: nullable}
+        : {
+            type: 'TIMESTAMP_NANOS',
+            logicalType: {type: 'TIMESTAMP', unit: 'NANOS', isAdjustedToUTC},
+            optional: nullable
+          };
   }
 }
 

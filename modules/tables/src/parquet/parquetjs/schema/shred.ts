@@ -10,6 +10,26 @@ import {ParquetSchema} from './schema';
 import * as Types from './types';
 import {decodeVariant} from './variant';
 
+/** Options for materializing decoded Parquet values. */
+export type ParquetMaterializeOptions = {
+  /** Keep TIMESTAMP values as their stored bigint counts instead of converting them to dates. */
+  preserveTimestampCounts?: boolean;
+};
+
+/** Returns the logical conversion for a field's decoded primitive values, if it has one. */
+function getFromPrimitive(
+  field: ParquetField,
+  options?: ParquetMaterializeOptions
+): ((value: any, field?: ParquetField) => unknown) | undefined {
+  const logicalType = field.originalType || field.primitiveType!;
+  if (options?.preserveTimestampCounts && logicalType.startsWith('TIMESTAMP_')) {
+    return undefined;
+  }
+  return Types.PARQUET_LOGICAL_TYPES[logicalType].fromPrimitive as
+    | ((value: any, field?: ParquetField) => unknown)
+    | undefined;
+}
+
 export {ParquetRowGroup};
 
 export function shredBuffer(schema: ParquetSchema): ParquetRowGroup {
@@ -208,7 +228,11 @@ function normalizeMapEntries(value: unknown): Array<{key: unknown; value: unknow
  *      rowCount: X,
  *   }
  */
-export function materializeRows(schema: ParquetSchema, rowGroup: ParquetRowGroup): ParquetRow[] {
+export function materializeRows(
+  schema: ParquetSchema,
+  rowGroup: ParquetRowGroup,
+  options?: ParquetMaterializeOptions
+): ParquetRow[] {
   const rows = new Array<ParquetRow>(rowGroup.rowCount);
   for (let i = 0; i < rowGroup.rowCount; i++) {
     rows[i] = {};
@@ -216,7 +240,7 @@ export function materializeRows(schema: ParquetSchema, rowGroup: ParquetRowGroup
   for (const key in rowGroup.columnData) {
     const columnData = rowGroup.columnData[key];
     if (columnData.count) {
-      materializeColumnAsRows(schema, columnData, key, rows);
+      materializeColumnAsRows(schema, columnData, key, rows, options);
     }
   }
   decodeVariantFields(schema.fields, rows);
@@ -330,18 +354,18 @@ function materializeColumnAsRows(
   schema: ParquetSchema,
   columnData: ParquetColumnChunk,
   key: string,
-  rows: ParquetRow[]
+  rows: ParquetRow[],
+  options?: ParquetMaterializeOptions
 ): void {
   const field = schema.findField(key);
   const branch = schema.findFieldBranch(key);
 
   if (branch.length === 1 && field.repetitionType !== 'REPEATED') {
-    materializeFlatColumnAsRows(field, columnData, rows);
+    materializeFlatColumnAsRows(field, columnData, rows, options);
     return;
   }
 
-  const logicalType = field.originalType || field.primitiveType!;
-  const fromPrimitive = Types.PARQUET_LOGICAL_TYPES[logicalType].fromPrimitive;
+  const fromPrimitive = getFromPrimitive(field, options);
 
   // tslint:disable-next-line:prefer-array-literal
   const rLevels: number[] = new Array(field.rLevelMax + 1).fill(0);
@@ -419,10 +443,10 @@ function materializeColumnAsRows(
 function materializeFlatColumnAsRows(
   field: ParquetField,
   columnData: ParquetColumnChunk,
-  rows: ParquetRow[]
+  rows: ParquetRow[],
+  options?: ParquetMaterializeOptions
 ): void {
-  const logicalType = field.originalType || field.primitiveType!;
-  const fromPrimitive = Types.PARQUET_LOGICAL_TYPES[logicalType].fromPrimitive;
+  const fromPrimitive = getFromPrimitive(field, options);
   const count = Math.min(columnData.count, rows.length);
   let valueIndex = 0;
 
@@ -477,11 +501,12 @@ function materializeFlatColumnAsRows(
  */
 export function materializeColumns(
   schema: ParquetSchema,
-  rowGroup: ParquetRowGroup
+  rowGroup: ParquetRowGroup,
+  options?: ParquetMaterializeOptions
 ): Record<string, ArrayType> {
   const columns: Record<string, ArrayType> = {};
   for (const key in rowGroup.columnData) {
-    const column = materializeColumn(schema, rowGroup, key);
+    const column = materializeColumn(schema, rowGroup, key, options);
     if (column) {
       const columnName = schema.findFieldBranch(key)[0].name;
       columns[columnName] = columns[columnName]
@@ -535,7 +560,8 @@ function mergeMaterializedValue(existing: unknown, incoming: unknown): unknown {
 export function materializeColumn(
   schema: ParquetSchema,
   rowGroup: ParquetRowGroup,
-  key: string
+  key: string,
+  options?: ParquetMaterializeOptions
 ): ArrayType | undefined {
   const columnData = rowGroup.columnData[key];
   if (!columnData?.count) {
@@ -543,7 +569,7 @@ export function materializeColumn(
   }
 
   const columns: Record<string, ArrayType> = {};
-  materializeColumnAsColumnarArray(schema, columnData, rowGroup.rowCount, key, columns);
+  materializeColumnAsColumnarArray(schema, columnData, rowGroup.rowCount, key, columns, options);
   return columns[schema.findFieldBranch(key)[0].name];
 }
 
@@ -553,7 +579,8 @@ function materializeColumnAsColumnarArray(
   columnData: ParquetColumnChunk,
   rowCount: number,
   key: string,
-  columns: Record<string, ArrayType<any>>
+  columns: Record<string, ArrayType<any>>,
+  options?: ParquetMaterializeOptions
 ) {
   if (columnData.count <= 0) {
     return;
@@ -565,9 +592,11 @@ function materializeColumnAsColumnarArray(
   const columnName = branch[0].name;
 
   if (branch.length === 1 && field.repetitionType !== 'REPEATED') {
-    columns[columnName] = materializeFlatColumn(field, columnData, rowCount);
+    columns[columnName] = materializeFlatColumn(field, columnData, rowCount, options);
     return;
   }
+
+  const fromPrimitive = getFromPrimitive(field, options);
 
   const column: ArrayType = new Array(rowCount);
   for (let i = 0; i < rowCount; i++) {
@@ -615,12 +644,8 @@ function materializeColumnAsColumnarArray(
 
     // Leaf node - Add the value
     if (dLevel === field.dLevelMax) {
-      const value = Types.fromPrimitive(
-        // @ts-ignore
-        field.originalType || field.primitiveType,
-        getDecodedColumnValue(columnData, vIndex),
-        field
-      );
+      const primitiveValue = getDecodedColumnValue(columnData, vIndex);
+      const value = fromPrimitive ? fromPrimitive(primitiveValue, field) : primitiveValue;
       vIndex++;
 
       switch (field.repetitionType) {
@@ -655,10 +680,10 @@ function materializeColumnAsColumnarArray(
 function materializeFlatColumn(
   field: ParquetField,
   columnData: ParquetColumnChunk,
-  rowCount: number
+  rowCount: number,
+  options?: ParquetMaterializeOptions
 ): ArrayType {
-  const logicalType = field.originalType || field.primitiveType!;
-  const fromPrimitive = Types.PARQUET_LOGICAL_TYPES[logicalType].fromPrimitive;
+  const fromPrimitive = getFromPrimitive(field, options);
   const count = Math.min(columnData.count, rowCount);
 
   if (

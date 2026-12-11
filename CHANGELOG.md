@@ -12,6 +12,12 @@
 - Read the GDAL `_CRS` attribute in GeoZarr: `wkt`, an OGC EPSG `url`, or `projjson` only.
 - Bake `KHR_texture_transform` rotations in the direction the extension defines. Before, `GLTFLoader` turned the UVs the opposite way.
 - Bake I3S mesh writer texture rotations in the same direction as `GLTFLoader`. Before, `encodeI3SMeshLayer` and SLPK conversion turned the UVs the opposite way.
+- Read Avro `timestamp-{millis,micros,nanos}` values into Arrow timestamps of the same unit with timezone `UTC`, and `local-timestamp-{millis,micros,nanos}` values into Arrow timestamps of the same unit without a timezone, with exact counts whatever the `longType`. Before, `AvroLoader` rounded `timestamp-micros` to `TimestampMillisecond` and returned the nanosecond and local types as numbers.
+- Read Parquet `TIMESTAMP` columns with `isAdjustedToUTC` as Arrow timestamps with timezone `UTC`, and keep exact counts inside lists, maps and structs and in `ParquetSource` batches. Before, nested values and every `ParquetSource` value were rounded to milliseconds.
+- `ParquetWriter` writes an Arrow timestamp without a timezone as a local Parquet `TIMESTAMP` (`isAdjustedToUTC=false`), as Arrow C++ does. Before, every timestamp was written as UTC-adjusted.
+- Compare Iceberg equality-delete timestamps by their exact counts, so a delete removes only its own microsecond. Instants (`timestamptz`) never match local timestamps (`timestamp`).
+- `AvroWriter` writes every timestamp in Arrow columns, structs, maps, lists and large lists in the unit of the schema's Avro timestamp type. It rejects conversions that lose precision or overflow, naming the field and units, and rejects writing a timestamp with a timezone to an Avro local timestamp type. In unions it picks a timestamp branch by instant or local kind, then by unit. Before, it rounded down and wrote Arrow list columns as empty arrays.
+- Keep Arrow timestamp timezones in loaders.gl schemas, so they survive schema conversion and worker transport. The tile-converter accepts dates for these timestamp fields.
 
 ### v5.0.0
 

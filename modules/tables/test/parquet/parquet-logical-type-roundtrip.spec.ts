@@ -93,7 +93,8 @@ test('ParquetJS logical types round-trip into exact Arrow vectors', async () => 
   const timeNanosSchema = metadata.schema.find(field => field.name === 'timeNanos');
   const timestampNanosSchema = metadata.schema.find(field => field.name === 'timestampNanos');
   expect(timeNanosSchema?.logicalType?.TIME?.isAdjustedToUTC).toBe(true);
-  expect(timestampNanosSchema?.logicalType?.TIMESTAMP?.isAdjustedToUTC).toBe(true);
+  // A timestamp without a timezone is a local timestamp, as in Arrow C++.
+  expect(timestampNanosSchema?.logicalType?.TIMESTAMP?.isAdjustedToUTC).toBe(false);
 });
 
 /** Reads one little-endian signed Arrow Decimal128/256 value from its word buffer. */

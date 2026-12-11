@@ -21,7 +21,12 @@ import {
   encodePointCloudTile,
   convertFeatureAttributesToArrowBatches
 } from '@loaders.gl/tile-converter/v5/adapters';
-import {makeMeshArrowTable, convertTableToMesh} from '@loaders.gl/core/schema-utils';
+import * as arrow from 'apache-arrow';
+import {
+  convertArrowToSchema,
+  makeMeshArrowTable,
+  convertTableToMesh
+} from '@loaders.gl/core/schema-utils';
 import {parse} from '@loaders.gl/core';
 import {Tiles3DLoader} from '@loaders.gl/tiles-3d/3d-tiles/bundled';
 import {
@@ -869,4 +874,29 @@ test('tile-converter(v5)#feature attributes validate nullability, integer schema
       }
     })
   ).toThrow('unscaled bigint decimal value');
+});
+
+test('tile-converter(v5)#feature attributes accept Dates for timestamps with a timezone', () => {
+  const schema = convertArrowToSchema(
+    new arrow.Schema([
+      new arrow.Field('feature_id', new arrow.Int32(), false),
+      new arrow.Field('updated', new arrow.TimestampMillisecond('UTC'), true)
+    ])
+  );
+  const updated = new Date(Date.UTC(2024, 0, 2, 3, 4, 5, 6));
+
+  const [batch] = convertFeatureAttributesToArrowBatches(
+    [{featureId: 1, metadataClass: 'Parcels', properties: {updated}}],
+    {schema}
+  );
+  const column = batch.getChild('updated')!;
+  expect(String(column.type)).toBe('Timestamp<MILLISECOND, UTC>');
+  expect(column.get(0)).toBe(updated.getTime());
+
+  expect(() =>
+    convertFeatureAttributesToArrowBatches(
+      [{featureId: 1, metadataClass: 'Parcels', properties: {updated: '2024-01-02'}}],
+      {schema}
+    )
+  ).toThrow('a valid Date');
 });

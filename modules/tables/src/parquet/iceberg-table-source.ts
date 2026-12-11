@@ -16,6 +16,7 @@ import {
   emitQueryComplete
 } from '@loaders.gl/core/loader-utils';
 import * as arrow from 'apache-arrow';
+import {IndexedArrowTable} from '@math.gl/core/arrow';
 
 import type {
   IcebergDataFile,
@@ -48,6 +49,8 @@ import type {TableQueryExecutionSummary} from '@loaders.gl/core/loader-utils';
 type IcebergEqualityDelete = {
   /** Top-level data-column names covered by the delete. */
   readonly fields: readonly string[];
+  /** Timestamp semantics declared by the Iceberg schema for each field, when it is a timestamp. */
+  readonly timestampKinds?: readonly (IcebergTimestampKind | undefined)[];
   /** Equality key values in the same order as `fields`. */
   readonly rows: readonly (readonly unknown[])[];
   /** Partition values limiting the delete's applicability, when present. */
@@ -55,6 +58,18 @@ type IcebergEqualityDelete = {
   /** Delete sequence number used to avoid applying stale deletes. */
   readonly dataSequenceNumber?: number;
 };
+
+/** Whether an Iceberg timestamp identifies an instant (`timestamptz`) or a local date-time. */
+type IcebergTimestampKind = 'instant' | 'local';
+
+/** Exact timestamp key: the stored count in nanoseconds and its semantic domain. */
+type IcebergTimestampKey = {
+  readonly kind: IcebergTimestampKind;
+  readonly nanoseconds: bigint;
+};
+
+/** Nanoseconds per Arrow timestamp tick, indexed by `TimeUnit`. */
+const NANOSECONDS_PER_TICK = [1_000_000_000n, 1_000_000n, 1_000n, 1n];
 
 type IcebergPositionDelete = {
   readonly positions: ReadonlySet<number>;
@@ -381,6 +396,11 @@ export class IcebergTableSource
   }
 
   private async readAvroRecords<RecordT>(url: string, signal?: AbortSignal): Promise<RecordT[]> {
+    return (await this.readAvroTable(url, signal)).toArray() as RecordT[];
+  }
+
+  /** Reads an Avro object container file as Arrow, which keeps exact timestamp counts. */
+  private async readAvroTable(url: string, signal?: AbortSignal): Promise<arrow.Table> {
     const abortController = new AbortController();
     const abortSignal = combineAbortSignals(signal, this.closeController.signal, abortController);
     try {
@@ -390,8 +410,7 @@ export class IcebergTableSource
       });
       if (!response.ok)
         throw new Error(`Iceberg manifest request failed with HTTP ${response.status}`);
-      const table = await parseAvro(await response.arrayBuffer(), {longType: 'number'});
-      return table.toArray() as RecordT[];
+      return await parseAvro(await response.arrayBuffer(), {longType: 'number'});
     } finally {
       abortSignal.dispose();
     }
@@ -438,14 +457,21 @@ export class IcebergTableSource
       }
       const fieldIds = deleteFile.equalityFieldIds;
       if (!fieldIds?.length) throw new Error('Equality delete file has no field IDs');
-      const fields = resolveIcebergFieldNames(fieldIds, metadata, deleteFile.schemaId);
-      const records = await this.readAvroRecords<Record<string, unknown>>(deleteFile.data, signal);
+      const schemaFields = resolveIcebergFields(fieldIds, metadata, deleteFile.schemaId);
+      const fields = schemaFields.map(field => field.name);
+      const timestampKinds = schemaFields.map(field => getIcebergTimestampKind(field.type));
+      const table = await this.readAvroTable(deleteFile.data, signal);
+      // Columns are named by the schema, or by field ID in files written without names.
+      const columns = fields.map(
+        (field, index) => table.getChild(field) ?? table.getChild(String(fieldIds[index]))
+      );
       equalityDeletes.push({
         fields,
+        timestampKinds,
         partition: deleteFile.partition,
         dataSequenceNumber: deleteFile.dataSequenceNumber,
-        rows: records.map(record =>
-          fields.map((field, index) => getDeleteRecordValue(record, field, fieldIds[index]))
+        rows: Array.from({length: table.numRows}, (_, rowIndex) =>
+          columns.map((column, index) => getEqualityValue(column, rowIndex, timestampKinds[index]))
         )
       });
     }
@@ -510,18 +536,19 @@ function applyIcebergDeletes(
     selectedColumns.length !== allColumns.length ||
     selectedColumns.some((column, index) => column !== allColumns[index]);
   if (keptIndexes.length === batch.rowCount && !needsColumnProjection) return batch;
-  const columns: Record<string, unknown[]> = {};
   for (const columnName of selectedColumns) {
-    const column = batch.data.getChild(columnName);
-    if (!column)
+    if (!batch.data.getChild(columnName))
       throw new Error(`Equality delete column is missing from Parquet output: ${columnName}`);
-    columns[columnName] = keptIndexes.map(index => column.get(index));
   }
   const rowGroupRowIndices = keptIndexes.map(
     index => batch.rowGroupRowIndices?.[index] ?? batch.rowGroupRowOffset + index
   );
   const rowIndices = keptIndexes.map(index => batch.rowIndices?.[index] ?? batch.rowOffset + index);
-  const data = arrow.tableFromArrays(columns);
+  // Gather the kept rows from Arrow buffers, keeping each column's type and exact values.
+  const data = new IndexedArrowTable(
+    batch.data.select(selectedColumns),
+    keptIndexes
+  ).materializeArrowTable();
   return {
     ...batch,
     data,
@@ -541,11 +568,13 @@ function matchesEqualityDelete(
   if (!matchesDeletePartition(batch, deleteFile) || !matchesDeleteSequence(batch, deleteFile)) {
     return false;
   }
+  const columns = deleteFile.fields.map(field => batch.data.getChild(field));
+  if (columns.some(column => !column)) return false;
+  const rowValues = columns.map((column, index) =>
+    getEqualityValue(column, rowIndex, deleteFile.timestampKinds?.[index])
+  );
   return deleteFile.rows.some(values =>
-    deleteFile.fields.every((field, index) => {
-      const column = batch.data.getChild(field);
-      return column ? compareDeleteValues(column.get(rowIndex), values[index]) : false;
-    })
+    values.every((value, index) => compareDeleteValues(rowValues[index], value))
   );
 }
 
@@ -581,8 +610,69 @@ function isDeleteSequenceApplicable(
   return typeof dataSequenceNumber !== 'number' || deleteSequence > dataSequenceNumber;
 }
 
+/**
+ * Reads one equality-key value. Timestamps become exact keys from their stored counts, because
+ * `Vector.get()` returns fractional milliseconds that cannot tell adjacent microseconds apart.
+ * An Iceberg timestamp kind overrides the Arrow timezone, since Iceberg's Avro encoding marks
+ * both timestamp kinds `timestamp-micros`.
+ */
+function getEqualityValue(
+  column: arrow.Vector | null | undefined,
+  rowIndex: number,
+  timestampKind?: IcebergTimestampKind
+): unknown {
+  if (!column) return undefined;
+  if (!arrow.DataType.isTimestamp(column.type)) return column.get(rowIndex);
+  let chunkRowIndex = rowIndex;
+  for (const data of column.data) {
+    if (chunkRowIndex < data.length) {
+      if (!data.getValid(chunkRowIndex)) return null;
+      // Sliced Arrow data already offsets its value buffer.
+      const ticks = data.values[chunkRowIndex] as bigint;
+      return {
+        kind: timestampKind ?? (data.type.timezone ? 'instant' : 'local'),
+        nanoseconds: ticks * NANOSECONDS_PER_TICK[data.type.unit]
+      } satisfies IcebergTimestampKey;
+    }
+    chunkRowIndex -= data.length;
+  }
+  return undefined;
+}
+
+/** Maps Iceberg timestamp types to their semantics; other types have none. */
+function getIcebergTimestampKind(type: unknown): IcebergTimestampKind | undefined {
+  switch (type) {
+    case 'timestamptz':
+    case 'timestamptz_ns':
+      return 'instant';
+    case 'timestamp':
+    case 'timestamp_ns':
+      return 'local';
+    default:
+      return undefined;
+  }
+}
+
+/** Checks whether an equality value is an exact timestamp key. */
+function isTimestampKey(value: unknown): value is IcebergTimestampKey {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    typeof (value as IcebergTimestampKey).nanoseconds === 'bigint'
+  );
+}
+
 /** Compares delete-key values, including binary, date, and numeric representations. */
 function compareDeleteValues(left: unknown, right: unknown): boolean {
+  if (isTimestampKey(left) || isTimestampKey(right)) {
+    // Instants match only instants, and local timestamps only local timestamps.
+    return (
+      isTimestampKey(left) &&
+      isTimestampKey(right) &&
+      left.kind === right.kind &&
+      left.nanoseconds === right.nanoseconds
+    );
+  }
   if (left instanceof Uint8Array && right instanceof Uint8Array) {
     return left.length === right.length && left.every((value, index) => value === right[index]);
   }
@@ -597,11 +687,11 @@ function compareDeleteValues(left: unknown, right: unknown): boolean {
 }
 
 /** Resolves equality-delete field IDs through the schema selected by the snapshot. */
-function resolveIcebergFieldNames(
+function resolveIcebergFields(
   fieldIds: readonly number[],
   metadata: IcebergTableMetadata,
   schemaId?: number
-): string[] {
+): {name: string; type: unknown}[] {
   const schema = metadata.schemas?.find(
     candidate => candidate['schema-id'] === (schemaId ?? metadata['current-schema-id'])
   );
@@ -612,18 +702,8 @@ function resolveIcebergFieldNames(
         `Equality delete field ID ${fieldId} is absent from the selected Iceberg schema`
       );
     }
-    return field.name;
+    return {name: field.name, type: field.type};
   });
-}
-
-/** Reads a delete value by schema name, falling back to a numeric field-ID key. */
-function getDeleteRecordValue(
-  record: Readonly<Record<string, unknown>>,
-  fieldName: string,
-  fieldId: number
-): unknown {
-  if (Object.prototype.hasOwnProperty.call(record, fieldName)) return record[fieldName];
-  return record[String(fieldId)];
 }
 
 /** Returns the unique top-level columns required to evaluate equality deletes. */
@@ -849,7 +929,8 @@ function normalizeNumberArray(value: unknown): readonly number[] | undefined {
   if (typeof value === 'number') return [value];
   if (Array.isArray(value)) return value.map(getNumberValue).filter(isNumber);
   if (value && typeof value === 'object' && 'toArray' in value) {
-    const arrayValue = (value as {toArray: () => unknown[]}).toArray();
+    // Arrow vectors return typed arrays, whose map() cannot hold other value types.
+    const arrayValue = Array.from((value as {toArray: () => ArrayLike<unknown>}).toArray());
     return arrayValue.map(getNumberValue).filter(isNumber);
   }
   if (value && typeof value !== 'string' && Symbol.iterator in Object(value)) {
