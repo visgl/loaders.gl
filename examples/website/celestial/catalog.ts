@@ -31,6 +31,10 @@ export type Catalog = keyof typeof CATALOGS;
 export type SkyObject = {
   name: string;
   classification: string;
+  /** Data source determines the star layer independently of the displayed classification. */
+  sample?: 'overview' | 'stream';
+  /** Galaxy whose common distance was assumed for this candidate. */
+  cloudName?: string;
   catalog: Catalog;
   rightAscension: number;
   declination: number;
@@ -127,6 +131,7 @@ export async function loadOverview(signal: AbortSignal): Promise<SkyObject[]> {
     stars.push({
       name: `Gaia DR3 ${records.getBigUint64(offset, true)}`,
       classification: 'Gaia DR3 overview',
+      sample: 'overview',
       catalog: 'stars',
       rightAscension,
       declination,
@@ -139,3 +144,6 @@ export async function loadOverview(signal: AbortSignal): Promise<SkyObject[]> {
   }
   return stars;
 }
+
+/** Catalog display order shared by layer construction and the legend. */
+export const CATALOG_KEYS = Object.keys(CATALOGS) as Catalog[];

@@ -205,6 +205,23 @@
     12px / 1.4 system-ui,
     sans-serif;
 }
+.celestial-progress {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 4px 14px;
+  padding: 8px 10px;
+  font-variant-numeric: tabular-nums;
+}
+.celestial-progress span + span {
+  color: #9dd7ff;
+}
+.celestial-progress progress {
+  grid-column: 1 / -1;
+  width: 100%;
+  min-width: 0;
+  height: 6px;
+  accent-color: #80c9ff;
+}
 .celestial-spinner {
   display: inline-block;
   width: 14px;

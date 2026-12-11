@@ -169,6 +169,8 @@ export async function* readGaiaStarSector(
       if (slot >= capacity) continue;
       cell.stars[slot] = {
         name: `Gaia DR3 ${identifiers.get(row)}`,
+        sample: 'stream',
+        cloudName: cloud?.galaxy.name,
         classification: cloud
           ? `${cloud.galaxy.name} candidate · assumed distance`
           : 'Gaia DR3 source',
