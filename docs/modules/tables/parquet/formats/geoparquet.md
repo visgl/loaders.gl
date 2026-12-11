@@ -80,23 +80,23 @@ A GeoParquet file additionally follows these conventions:
 
 - Geospatial metadata describing any geospatial columns is stored in the Parquet file's schema metadata (as stringified JSON).
 - GeoParquet 2.0 geometry columns are root, non-repeated `BYTE_ARRAY` columns containing ISO WKB and annotated with Parquet's native `GEOMETRY` or `GEOGRAPHY` logical type.
-- GeoParquet 1.x also permits single-geometry encodings based on the GeoArrow specification.
+- GeoParquet 1.1 also permits single-geometry encodings based on the GeoArrow specification.
 
 ## Supported features checklist
 
-| Feature | Read | TypeScript write |
-| --- | --- | --- |
-| GeoParquet `geo` metadata | ✅ | ✅ |
-| WKB geometry columns | ✅ | ✅ |
-| Parquet `GEOMETRY` and `GEOGRAPHY` logical types | ✅ with or without `geo` metadata | ✅ GeoParquet 2.x metadata selects the annotation |
-| `SPHERICAL`, `VINCENTY`, `THOMAS`, `ANDOYER`, and `KARNEY` edges | ✅ | ✅ |
-| XY, XYZ, XYM, and XYZM geometry type codes | ✅ | ✅ |
-| Native row-group bbox and geometry-type statistics | ✅ | ✅ bbox for planar and point-only geography groups |
-| GeoParquet 1.1 single-geometry encodings | ✅ metadata/layout pass-through | ✅ metadata/layout pass-through |
-| GeoParquet 1.1 `covering.bbox` | ✅ row-group, page, and exact-row filtering | ✅ preserved when supplied |
-| CRS metadata (`PROJJSON`, omitted default, explicit `null`, and coordinate epoch) | ✅ preserved | ✅ preserved when supplied |
-| CRS coordinate transformation | ❌ metadata preservation does not transform coordinates | ❌ |
-| Ring rewinding from `orientation` | ❌ | ❌ |
+| Feature | Read | Write | Comments |
+| --- | --- | --- | --- |
+| GeoParquet `geo` metadata | ✅ | ✅ | |
+| WKB geometry columns | ✅ | ✅ | |
+| Parquet `GEOMETRY` and `GEOGRAPHY` logical types | ✅ | ✅ | Reads with or without `geo` metadata. GeoParquet 2.x metadata selects the annotation when writing. |
+| `SPHERICAL`, `VINCENTY`, `THOMAS`, `ANDOYER`, and `KARNEY` edges | ✅ | ✅ | |
+| XY, XYZ, XYM, and XYZM geometry type codes | ✅ | ✅ | |
+| Native row-group bbox and geometry-type statistics | ✅ | ✅ | The writer emits bounds for planar and point-only geography groups. |
+| GeoParquet 1.1 single-geometry encodings | ✅ | ✅ | Metadata and layout pass through in Arrow. GeoJSON conversion supports WKB geometry columns. |
+| GeoParquet 1.1 `covering.bbox` | ✅ | ✅ | Supports row-group, page, and exact-row filtering on read. The writer preserves supplied metadata. |
+| CRS metadata (`PROJJSON`, omitted default, explicit `null`, and coordinate epoch) | ✅ | ✅ | The writer preserves supplied metadata. |
+| CRS coordinate transformation | ❌ | ❌ | The loaders preserve CRS metadata. |
+| Ring rewinding from `orientation` | ❌ | ❌ | |
 
 ## Metadata behavior in Arrow output
 

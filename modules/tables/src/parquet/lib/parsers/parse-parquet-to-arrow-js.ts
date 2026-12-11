@@ -96,22 +96,24 @@ class ParquetArrowSchema extends arrow.Schema {
  * Parses a Parquet file with the TypeScript implementation directly into Arrow batches.
  * @param file readable Parquet file
  * @param options loader options applied before Arrow conversion
+ * @param onSchema inspects the full schema before column projection
  * @returns Arrow table containing the decoded rows
  */
 export async function parseParquetFileToArrowWithJs(
   file: ReadableFile,
-  options?: ParquetLoaderOptions
+  options?: ParquetLoaderOptions,
+  onSchema?: (schema: Schema) => void
 ): Promise<arrow.Table> {
   if (
     !options?.parquet?.offset &&
     options?.parquet?.limit === undefined &&
     options?.parquet?.batchSize === undefined
   ) {
-    return await parseCompleteParquetFileToArrowWithJs(file, options);
+    return await parseCompleteParquetFileToArrowWithJs(file, options, onSchema);
   }
   const recordBatches: arrow.RecordBatch[] = [];
 
-  for await (const batch of parseParquetFileToArrowInBatchesWithJs(file, options)) {
+  for await (const batch of parseParquetFileToArrowInBatchesWithJs(file, options, onSchema)) {
     recordBatches.push(...batch.batches);
   }
 
@@ -123,7 +125,8 @@ export async function parseParquetFileToArrowWithJs(
 /** Parses complete row groups directly, bypassing batch slicing. */
 async function parseCompleteParquetFileToArrowWithJs(
   file: ReadableFile,
-  options?: ParquetLoaderOptions
+  options?: ParquetLoaderOptions,
+  onSchema?: (schema: Schema) => void
 ): Promise<arrow.Table> {
   await preloadCompressions(options);
   const reader = new ParquetReader(file, {
@@ -138,7 +141,9 @@ async function parseCompleteParquetFileToArrowWithJs(
     keyRetriever: options?.parquet?.keyRetriever,
     aadPrefix: options?.parquet?.aadPrefix
   });
-  const schema = projectSchema(await getSchemaFromParquetReader(reader), options?.parquet?.columns);
+  const fullSchema = await getSchemaFromParquetReader(reader);
+  onSchema?.(fullSchema);
+  const schema = projectSchema(fullSchema, options?.parquet?.columns);
   const arrowSchema = createParquetArrowSchema(schema);
   const parquetSchema = await reader.getSchema();
   const recordBatches: arrow.RecordBatch[] = [];
@@ -184,11 +189,13 @@ async function readProjectedSchema(
  * from decoded columns whenever the selected schema is flat.
  * @param file readable Parquet file
  * @param options loader options applied before Arrow conversion
+ * @param onSchema inspects the full schema before column projection
  * @returns asynchronous Arrow table batches
  */
 export async function* parseParquetFileToArrowInBatchesWithJs(
   file: ReadableFile,
-  options?: ParquetLoaderOptions
+  options?: ParquetLoaderOptions,
+  onSchema?: (schema: Schema) => void
 ): AsyncIterable<arrow.Table> {
   await preloadCompressions(options);
 
@@ -204,7 +211,9 @@ export async function* parseParquetFileToArrowInBatchesWithJs(
     keyRetriever: options?.parquet?.keyRetriever,
     aadPrefix: options?.parquet?.aadPrefix
   });
-  const schema = projectSchema(await getSchemaFromParquetReader(reader), options?.parquet?.columns);
+  const fullSchema = await getSchemaFromParquetReader(reader);
+  onSchema?.(fullSchema);
+  const schema = projectSchema(fullSchema, options?.parquet?.columns);
   const arrowSchema = createParquetArrowSchema(schema);
   const parquetSchema = await reader.getSchema();
   const rowGroups = reader.rowGroupIterator(getParquetIterationProps(options));

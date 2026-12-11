@@ -168,11 +168,21 @@ export function applyGeoParquetToFieldMetadata(schema: Schema): Schema {
       continue;
     }
 
+    const embeddedExtensionMetadata =
+      nativeMetadata &&
+      field.metadata &&
+      getMetadataValue(field.metadata, GEOARROW_EXTENSION_METADATA_KEY);
+    const parsedEmbeddedMetadata =
+      embeddedExtensionMetadata && parseJSONStringMetadata(embeddedExtensionMetadata);
+
     field.metadata ||= {};
     setMetadataValue(field.metadata, GEOARROW_EXTENSION_NAME_KEY, extensionName);
 
     const extensionMetadata = nativeMetadata
       ? {
+          ...(parsedEmbeddedMetadata && !Array.isArray(parsedEmbeddedMetadata)
+            ? parsedEmbeddedMetadata
+            : undefined),
           ...fieldMetadata?.extensionMetadata,
           crs: nativeMetadata.crs,
           crs_type: nativeMetadata.crs_type,

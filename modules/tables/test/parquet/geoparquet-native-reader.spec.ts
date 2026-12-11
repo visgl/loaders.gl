@@ -3,10 +3,11 @@
 // Copyright (c) vis.gl contributors
 
 import {expect, test} from 'vitest';
+import * as arrow from 'apache-arrow';
 import type {Table} from 'apache-arrow';
-import {encode, load} from '@loaders.gl/core';
+import {encode, load, loadInBatches} from '@loaders.gl/core';
 import {encodeWKBGeometryValue} from '@loaders.gl/core/arrow-geometry/geometry-field';
-import type {GeoArrowMetadata, GeoMetadata, ObjectRowTable} from '@loaders.gl/core/schema';
+import type {GeoArrowMetadata, GeoJSONTable, GeoMetadata, ObjectRowTable} from '@loaders.gl/core/schema';
 import {GeoParquetLoader, ParquetLoader} from '@loaders.gl/tables/parquet';
 import {ParquetWriter} from '@loaders.gl/tables/parquet/bundled';
 import type {SchemaElement} from '../../src/parquet/parquetjs/parquet-thrift';
@@ -164,6 +165,68 @@ test('GeoParquetLoader uses native CRS in 2.0 and footer CRS in 1.1', async () =
   const nativeTable = (await load(conflictingBuffer, GeoParquetLoader)) as Table;
   expect(JSON.parse(nativeTable.schema.metadata.get('geo')!)).toEqual({...geo, version: '2.0.0'});
   expectGeometry(nativeTable, {crs: 'EPSG:3857', crs_type: 'authority_code', bbox: [1, 2, 1, 2]});
+});
+
+test('ParquetLoader preserves embedded extension metadata while applying the native CRS and edges', async () => {
+  const embeddedTable = new arrow.Table(
+    new arrow.Schema([
+      new arrow.Field('geometry', new arrow.Binary(), false, new Map([
+        ['ARROW:extension:name', 'geoarrow.wkb'],
+        ['ARROW:extension:metadata', JSON.stringify({...CRS84, edges: 'karney', epoch: 2020, custom: {value: 1}})]
+      ]))
+    ]),
+    []
+  );
+  const embeddedSchema = btoa(String.fromCharCode(...arrow.tableToIPC(embeddedTable)));
+  const buffer = await encodeWKBTable({}, {metadata: {'ARROW:schema': embeddedSchema}});
+  const table = (await load(buffer, ParquetLoader, {core: {worker: false}})) as Table;
+
+  expectGeometry(table, {epoch: 2020, custom: {value: 1}});
+});
+
+test('GeoParquetLoader converts the sole native geometry column to GeoJSON', async () => {
+  const buffer = await encodeWKBTable({});
+  const table = (await load(buffer, GeoParquetLoader, {
+    parquet: {shape: 'object-row-table'}
+  })) as GeoJSONTable;
+
+  expect(table.features).toEqual([
+    {type: 'Feature', geometry: {type: 'Point', coordinates: [1, 2]}, properties: {}}
+  ]);
+  expect(table.schema?.metadata?.geo).toBeUndefined();
+});
+
+test('GeoParquetLoader requires explicit selection for multiple native geometry columns', async () => {
+  const table: ObjectRowTable = {
+    shape: 'object-row-table',
+    schema: {
+      fields: ['footprint', 'centroid'].map(name => ({
+        name,
+        type: 'binary',
+        nullable: false,
+        metadata: {'ARROW:extension:name': 'geoarrow.wkb'}
+      }))
+    },
+    data: [{
+      footprint: POINT_WKB,
+      centroid: encodeWKBGeometryValue({type: 'Point', coordinates: [3, 4]})!
+    }]
+  };
+  const buffer = await encode(table, ParquetWriter, {parquet: {nativeGeospatialOnly: true}});
+  const shape = 'object-row-table' as const;
+  await expect(load(buffer, GeoParquetLoader, {parquet: {shape, columns: ['centroid']}}))
+    .rejects.toThrow('Multiple geometry columns (footprint, centroid). Set parquet.geometryColumn');
+  await expect(load(buffer, GeoParquetLoader, {parquet: {shape, geometryColumn: 'missing'}}))
+    .rejects.toThrow('Geometry column "missing"');
+  const options = {parquet: {shape, geometryColumn: 'centroid'}};
+  const result = (await load(buffer, GeoParquetLoader, options)) as GeoJSONTable;
+  expect(result.features[0].geometry).toEqual({type: 'Point', coordinates: [3, 4]});
+  const batches = await loadInBatches(buffer, GeoParquetLoader, options);
+  const geometries = [];
+  for await (const batch of batches) {
+    if ('features' in batch) geometries.push(...batch.features.map(feature => feature.geometry));
+  }
+  expect(geometries).toEqual([{type: 'Point', coordinates: [3, 4]}]);
 });
 
 /** Writes one point with either native-only annotations or the specified GeoParquet metadata. */
