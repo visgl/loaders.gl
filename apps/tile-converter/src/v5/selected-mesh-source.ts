@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) vis.gl contributors
 
-import {prepareMeshHierarchy} from './mesh-hierarchy.js';
+import {prepareMeshHierarchy, type MeshHierarchyLimits} from './mesh-hierarchy.js';
+import {inheritMeshSourceSpatialReference} from './spatial-conversion.js';
 import {coreApi, parse} from '@loaders.gl/core';
 import type {Loader, LoaderOptions} from '@loaders.gl/core/loader-utils';
 import {Tiles3DLoader} from '@loaders.gl/tiles-3d/3d-tiles';
@@ -30,7 +31,8 @@ import {
 } from '@loaders.gl/tile-converter/v5/adapters';
 import type {
   MeshSourceResource,
-  MeshSourceFeatureOptions
+  MeshSourceFeatureOptions,
+  MeshSourceSchemaOptions
 } from '@loaders.gl/tile-converter/v5/adapters';
 
 /** Required transport, decoded geometry, retained output, and archive budgets for this demo. */
@@ -57,8 +59,12 @@ export interface SelectedMeshSourceOptions {
   readonly preserveHierarchy?: boolean;
   /** Permit known additive parent contents in flat output; never keep source LOD. */
   readonly allowAdditiveNonLeaves?: boolean;
+  /** Node SLPK hierarchy qualification limits. */
+  readonly slpkHierarchyLimits?: MeshHierarchyLimits;
   /** Maximum selected contents and decoded primitives for a custom flat source. */
   readonly maxMeshes?: number;
+  /** Supplies the native ECEF frame to an otherwise unqualified root document. */
+  readonly sourceSpatialReference?: TilesetSpatialReference;
   /** Distinct inspected content placement identifiers. */
   readonly resourceIds: readonly string[];
   /** Cancellation across qualification, raw reads and decoding. */
@@ -73,7 +79,7 @@ export interface SelectedMeshSourceOptions {
     BrowserTilesetConversionInputResource
   >;
   /** Explicit feature mapping, or the qualified inline structural metadata profile. */
-  readonly features?: MeshSourceFeatureOptions;
+  readonly features?: MeshSourceFeatureOptions | MeshSourceSchemaOptions;
   /** Transport and decoded mesh budget. An injected source can supply a larger budget. */
   readonly maxInputBytes?: number;
 }
@@ -116,7 +122,8 @@ export async function createSelectedMeshConversionSource(
   if (
     !Number.isSafeInteger(maxMeshes) ||
     maxMeshes < 1 ||
-    ((!options.source || preserveHierarchy) && maxMeshes > SELECTED_MESH_LIMITS.maxMeshResources)
+    ((!options.source || (preserveHierarchy && !options.slpkHierarchyLimits)) &&
+      maxMeshes > SELECTED_MESH_LIMITS.maxMeshResources)
   )
     throw new TileConversionError(
       'INVALID_SELECTED_MESH_OPTIONS',
@@ -137,7 +144,13 @@ export async function createSelectedMeshConversionSource(
       'MESH_HIERARCHY_UNSUPPORTED',
       'preserveHierarchy must be a boolean'
     );
-  if (preserveHierarchy) prepareMeshHierarchy(inspection, resourceIds);
+  if (preserveHierarchy)
+    prepareMeshHierarchy(
+      inspection,
+      resourceIds,
+      options.sourceSpatialReference,
+      options.slpkHierarchyLimits
+    );
   const descriptors = inspection.resources.filter(resource =>
     resourceIds.includes(resource.resourceId)
   );
@@ -175,7 +188,8 @@ export async function createSelectedMeshConversionSource(
     signal,
     boundedFetcher,
     inspection.rootUrl,
-    dracoLibraryOptions
+    dracoLibraryOptions,
+    options.sourceSpatialReference
   );
   let spatialContext: ReturnType<typeof createTiles3DConversionSpatialContext>;
   try {
@@ -329,16 +343,13 @@ class SelectedTiles3DSource extends Tiles3DSource {
   /** Returns source metadata with the same absent-CRS inheritance used by external tilesets. */
   override getMetadata(): TilesetSourceMetadata {
     const metadata = super.getMetadata();
-    const reference = metadata.spatialReference;
-    if (
-      this.inheritedSpatialReference &&
-      reference?.crs.state === 'absent' &&
-      reference.coordinateEpoch === undefined &&
-      !reference.verticalCrs &&
-      !reference.warnings.length
-    )
-      return {...metadata, spatialReference: this.inheritedSpatialReference};
-    return metadata;
+    const spatialReference = inheritMeshSourceSpatialReference(
+      metadata.spatialReference,
+      this.inheritedSpatialReference
+    );
+    return spatialReference === metadata.spatialReference
+      ? metadata
+      : {...metadata, spatialReference};
   }
 }
 
@@ -368,16 +379,12 @@ function createSelectedRuntime(
     },
     // Reuse the full decoder already bundled for output verification.
     draco: {decoderProfile},
-    // Preserve authored UVs and the transform for the converter's qualified GLB writer.
+    // Preserve authored vertex encodings, UVs and texture transforms for the GLB writer.
     gltf: {
       loadImages: false,
       decompressMeshes: true,
-      excludeExtensions: {
-        KHR_texture_transform: false,
-        // Only Draco input compression is qualified by this conversion profile.
-        EXT_meshopt_compression: false,
-        KHR_meshopt_compression: false
-      }
+      repackWebGPUVertexAttributes: false,
+      excludeExtensions: ['KHR_texture_transform']
     },
     '3d-tiles': {loadGLTF: true}
   };

@@ -432,8 +432,15 @@ the decoded encoded-image bytes count against the input gates. External image UR
 Other data-URI encodings/MIME types,
 other UV sets, texture-info extensions other than `KHR_texture_transform`,
 texture/image/sampler extensions and other texture maps are
-rejected. I3S preserves PNG/JPEG bytes and UVs, bakes the selected UV transform, and maps wrapping. Explicit texture filtering and vertex colors remain unsupported for I3S. GLB feature output supports one inline structural metadata table and one attribute-backed feature set. Scalar integer and float32/float64 columns and UTF-8 strings are supported; exact int64/uint64 values remain binary integers. Nullable scalar/string columns use an unused `noData` sentinel, failing if no collision-free sentinel exists. Nested/boolean/enum columns remain unsupported. Stable IDs must be unique; shared vertices are expanded to preserve triangle ownership through Draco. See [I3S mesh authoring](/docs/modules/tiles-3d/i3s/api-reference/i3s-mesh-writer) for the
+rejected. I3S preserves PNG/JPEG bytes and UVs, bakes the selected UV transform, and maps wrapping. I3S output stores vertex colors as sRGB UInt8 RGBA and rejects explicit texture filtering. GLB feature output supports one inline structural metadata table and one attribute-backed feature set. Scalar integer and float32/float64 columns and UTF-8 strings are supported; exact int64/uint64 values remain binary integers. Nullable scalar/string columns use an unused `noData` sentinel, failing if no collision-free sentinel exists. Nested/boolean/enum columns remain unsupported. Stable IDs must be unique; shared vertices are expanded to preserve triangle ownership through Draco. See [I3S mesh authoring](/docs/modules/tiles-3d/i3s/api-reference/i3s-mesh-writer) for the
 precise target property/null profile.
+
+For static glTF meshes declaring `KHR_mesh_quantization`, integer POSITION components
+are read in Float64 through the glTF CPU accessor before the source node transform is applied.
+Normalized byte and short positions use the glTF component ranges. Unnormalized integers retain their numeric
+values. Signed normalized byte and short normals are decoded to unit vectors. Quantized
+UVs that require float storage are decoded while retaining the authored texture transform for
+the target codec. The same rules apply after meshopt decoding.
 
 ### Browser example
 
@@ -450,7 +457,7 @@ for limits and supported inputs. The controls accept an explicit JSON `MeshSourc
 mapping for SLPK or 3TZ output; no schema is inferred. The decoded byte gate charges geometry, encoded base-color image bytes,
 Arrow columns and triangle associations after extraction. Exact 64-bit decimal-string mappings are
 reported as diagnostics. Untextured material factors are preserved in both formats; `COLOR_0` is
-preserved for 3TZ and rejected for SLPK. PNG/JPEG base-color textures and `TEXCOORD_0` are preserved for both formats; I3S bakes UV transforms while GLB retains the extension.
+preserved for both 3TZ and SLPK. PNG/JPEG base-color textures and `TEXCOORD_0` are preserved for both formats; I3S bakes UV transforms while GLB retains the extension.
 
 ### Partial mesh collections
 

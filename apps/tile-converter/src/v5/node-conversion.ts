@@ -2,6 +2,10 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) vis.gl contributors
 
+import {
+  createTilesetSpatialReference,
+  type TilesetSpatialReference
+} from '@loaders.gl/tiles-3d/spatial';
 import {openAsBlob} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {mkdir, open, rm, link, mkdtemp} from 'node:fs/promises';
@@ -26,10 +30,11 @@ import {
 } from '@loaders.gl/tile-converter/v5/adapters';
 import type {
   I3SMeshSourceFeatureOptions,
-  MeshSourceFeatureOptions
+  MeshSourceFeatureOptions,
+  MeshSourceSchemaOptions
 } from '@loaders.gl/tile-converter/v5/adapters';
 import {createNodeTilesetConversionSource} from './node-source.js';
-import {prepareMeshHierarchy} from './mesh-hierarchy.js';
+import {prepareMeshHierarchy, type MeshHierarchyLimits} from './mesh-hierarchy.js';
 import {createNodeI3SConversionSource} from './node-i3s-source.js';
 import type {NodeTilesetConversionSourceOptions} from './node-source.js';
 
@@ -41,6 +46,8 @@ export interface NodeTileConversionOptions
   extends Omit<NodeTilesetConversionSourceOptions, 'format'> {
   /** Include portable stages and Node setup/output elapsed milliseconds in the report. */
   readonly profile?: boolean;
+  /** Declares a native ECEF frame when 3D Tiles/3TZ has no source CRS. */
+  readonly sourceCrs?: string;
   /** Omit the feature identifier attribute from SLPK output. */
   readonly omitFeatureIdAttribute?: boolean;
   /** Declare already orthometric input heights as EGM2008 in 3D Tiles/3TZ to SLPK output. */
@@ -51,6 +58,8 @@ export interface NodeTileConversionOptions
   readonly name?: string;
   /** Set to false to write raw SLPK geometry. */
   readonly draco?: boolean;
+  /** Generate flat normals for SLPK meshes without a source normal stream. */
+  readonly generateNormals?: boolean;
   /** Explicit 3D Tiles, I3S layer or indexed archive source. */
   readonly format?: '3d-tiles' | '3tz' | 'i3s' | 'slpk';
   /** Explicit I3S attribute mapping, also supplied by the CLI feature-schema file. */
@@ -69,8 +78,8 @@ export interface NodeTileConversionOptions
   readonly resourceIds: readonly string[];
   /** Select every inspected 3D Tiles placement. Supply an empty resourceIds array. */
   readonly allContents?: boolean;
-  /** Explicit feature class/schema mapping, also supplied by the CLI feature-schema file. */
-  readonly features?: MeshSourceFeatureOptions;
+  /** Feature mapping or a class selection for deriving the inline glTF schema. */
+  readonly features?: MeshSourceFeatureOptions | MeshSourceSchemaOptions;
   /** Target mesh profile, independent of output filename. */
   readonly outputFormat: NodeTileConversionOutputFormat;
   /** New destination path; omitted for profile validation without publishing a destination. */
@@ -115,6 +124,17 @@ async function convertNodeTilesetWithStorage(
       'Select a supported output profile and a positive safe integer output budget (at most 32 MiB for directory output)'
     );
   const i3s = options.format === 'i3s' || options.format === 'slpk';
+  if (options.sourceCrs !== undefined && (i3s || options.sourceCrs !== 'EPSG:4978')) {
+    throw new TileConversionError(
+      'INVALID_NODE_CONVERSION_OPTIONS',
+      'sourceCrs supports EPSG:4978 for 3D Tiles/3TZ input'
+    );
+  }
+  if (options.generateNormals && options.outputFormat !== 'slpk')
+    throw new TileConversionError(
+      'INVALID_NODE_CONVERSION_OPTIONS',
+      'generateNormals requires SLPK output'
+    );
   const maxMeshes = options.maxMeshes ?? SELECTED_MESH_LIMITS.maxMeshResources;
   if (
     options.maxMeshes !== undefined &&
@@ -216,13 +236,34 @@ async function convertNodeTilesetWithStorage(
           resource => resource.resourceId
         )
       : options.resourceIds;
-    const slpkHierarchy =
+    /** Caller-authorized ECEF fallback shared by hierarchy validation, decoding and sinks. */
+    const sourceSpatialReference =
+      options.sourceCrs === 'EPSG:4978'
+        ? createTilesetSpatialReference({
+            sourceCrs: 'EPSG:4978',
+            provenance: 'caller-override',
+            coordinateFrame: 'geocentric',
+            axisOrder: 'xyz',
+            heightReference: 'ellipsoidal'
+          })
+        : undefined;
+    const slpkHierarchyLimits =
       options.slpkLodThreshold === undefined
+        ? undefined
+        : {
+            maxMeshes,
+            maxTiles: Math.max(256, maxMeshes * 4),
+            maxDocuments: sourceOptions.maxTilesetDocuments
+          };
+    const slpkHierarchy =
+      options.slpkLodThreshold === undefined || !slpkHierarchyLimits
         ? undefined
         : {
             parents: prepareSlpkHierarchy(
               inspection as BrowserTilesetConversionInspection,
-              resourceIds
+              resourceIds,
+              slpkHierarchyLimits,
+              sourceSpatialReference
             ),
             lodThreshold: options.slpkLodThreshold
           };
@@ -249,6 +290,8 @@ async function convertNodeTilesetWithStorage(
               resourceIds,
               preserveHierarchy: options.preserveHierarchy,
               maxMeshes: options.maxMeshes,
+              slpkHierarchyLimits,
+              sourceSpatialReference,
               allowAdditiveNonLeaves: options.outputFormat === 'slpk',
               features: options.features,
               signal,
@@ -301,6 +344,7 @@ async function convertNodeTilesetWithStorage(
           egm2008Geoid,
           name: options.name,
           draco: options.draco,
+          generateNormals: options.generateNormals,
           maxResourceBytes
         }),
         measureOutputBytes: resource =>
@@ -311,6 +355,7 @@ async function convertNodeTilesetWithStorage(
       const sink = options.preserveHierarchy
         ? createMeshHierarchyTilesetSink({
             inspection: inspection as BrowserTilesetConversionInspection,
+            sourceSpatialReference,
             resourceIds,
             maxTotalBytes: maxOutputBytes,
             resourceSink,
@@ -547,9 +592,11 @@ function createNodeArchiveResourceSink(
 /** Qualifies replacement-only tiles and links each mesh to its nearest mesh ancestor. */
 function prepareSlpkHierarchy(
   inspection: BrowserTilesetConversionInspection,
-  resourceIds: readonly string[]
+  resourceIds: readonly string[],
+  limits: MeshHierarchyLimits,
+  sourceSpatialReference?: TilesetSpatialReference
 ): ReadonlyMap<string, string | null> {
-  const hierarchy = prepareMeshHierarchy(inspection, resourceIds);
+  const hierarchy = prepareMeshHierarchy(inspection, resourceIds, sourceSpatialReference, limits);
   if (
     hierarchy.coordinateEpoch !== undefined ||
     hierarchy.nodes.some(node => node.refine !== 'REPLACE' || node.resourceIds.length > 1)

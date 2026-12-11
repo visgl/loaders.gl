@@ -2,10 +2,14 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) vis.gl contributors
 
-import {Matrix4} from '@math.gl/core/matrix';
+import {Matrix3, Matrix4} from '@math.gl/core/matrix';
 import type {MeshAttribute} from '@loaders.gl/core/schema';
 import type {GLTFWithBuffers, GLTFMeshPrimitive, GLTFMaterial} from '@loaders.gl/scene/gltf';
-import {getGLTFAccessor, getGLTFAccessorValue} from '@loaders.gl/scene/api';
+import {
+  getGLTFAccessor,
+  getGLTFAccessorFloatValue,
+  getGLTFAccessorValue
+} from '@loaders.gl/scene/api';
 import type {Tileset3D, TilesetSourceMetadata} from '@loaders.gl/tiles-3d/tileset';
 import {TileConversionError} from '@loaders.gl/tile-converter/v5/core';
 import type {TileConversionSource} from '@loaders.gl/tile-converter/v5/core';
@@ -57,7 +61,7 @@ export interface MeshTilesetSourceOptions extends TilesetConversionSourceOptions
  * collection sinks accept bounded multiple placements; the compatibility single-mesh sink rejects a second resource.
  * @param tileset - Dedicated native EPSG:4978 runtime with decoded glTF content enabled.
  * @param options - Explicit feature schema/mapping and optional decoded-content cleanup.
- * @returns Portable conversion source; COLOR_0 is preserved for GLB, while I3S rejects vertex colors.
+ * @returns Portable conversion source; COLOR_0 is retained for GLB and I3S encoding.
  */
 export function createMeshTilesetConversionSource(
   tileset: Tileset3D,
@@ -81,7 +85,7 @@ export function createMeshTilesetConversionSource(
       ) {
         throw new TileConversionError(
           'MESH_SOURCE_FRAME_UNSUPPORTED',
-          'Mesh extraction requires native EPSG:4978 xyz coordinates in meters and ellipsoidal heights'
+          'Mesh extraction requires native EPSG:4978 xyz coordinates in meters and ellipsoidal heights. For 3D Tiles, declare a root region or TILESET_CRS_GEOCENTRIC, or pass --source-crs EPSG:4978 in the Node CLI when the source has no CRS.'
         );
       }
       if (
@@ -303,6 +307,7 @@ async function extractPrimitive(
       'Mesh placement requires a finite invertible affine transform with positive determinant'
     );
   const attributes: Record<string, MeshAttribute> = {};
+  const quantized = gltf.json.extensionsRequired?.includes('KHR_mesh_quantization');
   for (const [name, reference] of Object.entries(primitive.attributes)) {
     const accessor = getGLTFAccessor(gltf, reference);
     if (name === '_BATCHID' || /^_FEATURE_ID_\d+$/.test(name)) continue;
@@ -311,10 +316,31 @@ async function extractPrimitive(
         'MESH_SOURCE_ATTRIBUTE_UNSUPPORTED',
         `Unsupported mesh attribute ${name}`
       );
+    const signedInteger = accessor.componentType === 5120 || accessor.componentType === 5122;
+    const integer =
+      signedInteger || accessor.componentType === 5121 || accessor.componentType === 5123;
+    const decodeAttribute =
+      quantized &&
+      integer &&
+      (name === 'POSITION' ||
+        (name === 'NORMAL' && signedInteger && accessor.normalized) ||
+        (name === 'TEXCOORD_0' && (signedInteger || !accessor.normalized)));
+    let value: MeshAttribute['value'];
+    if (decodeAttribute) {
+      const components = getGLTFAccessorFloatValue(gltf, reference);
+      value =
+        name === 'POSITION'
+          ? components
+          : name === 'NORMAL'
+            ? normalizeQuantizedNormals(components)
+            : Float32Array.from(components);
+    } else {
+      value = getGLTFAccessorValue(gltf, reference) as MeshAttribute['value'];
+    }
     attributes[name] = {
-      value: getGLTFAccessorValue(gltf, reference) as MeshAttribute['value'],
+      value,
       size: accessor.type === 'SCALAR' ? 1 : Number(accessor.type.slice(3)),
-      ...(accessor.normalized ? {normalized: true} : {})
+      ...(accessor.normalized && !decodeAttribute ? {normalized: true} : {})
     };
   }
   const mesh = validateMeshGeometry(
@@ -343,10 +369,10 @@ async function extractPrimitive(
   mesh.attributes.POSITION = {value: positions, size: 3};
   if (mesh.attributes.NORMAL) {
     const values = mesh.attributes.NORMAL.value;
-    const normalMatrix = new Matrix4(transform).invert().transpose();
+    const normalMatrix = new Matrix3().fromMatrix4(transform).invert().transpose();
     const normals = new Float32Array(values.length);
     for (let index = 0; index < values.length; index += 3) {
-      const normal = normalMatrix.transformAsVector(Array.from(values.subarray(index, index + 3)));
+      const normal = normalMatrix.transform(values.subarray(index, index + 3));
       const length = Math.hypot(...normal);
       normals.set(
         normal.map(value => value / length),
@@ -367,6 +393,18 @@ async function extractPrimitive(
       gltf
     )
   };
+}
+
+/** Restores unit normals after component quantization and before source geometry validation. */
+function normalizeQuantizedNormals(components: Float32Array | Float64Array): Float32Array {
+  const normals = new Float32Array(components.length);
+  for (let index = 0; index < components.length; index += 3) {
+    const length = Math.hypot(components[index], components[index + 1], components[index + 2]);
+    normals[index] = components[index] / length;
+    normals[index + 1] = components[index + 1] / length;
+    normals[index + 2] = components[index + 2] / length;
+  }
+  return normals;
 }
 
 /** Maps supported PBR controls and an embedded base-color image, rejecting unmapped semantics. */

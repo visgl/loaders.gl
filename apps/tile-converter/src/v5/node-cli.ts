@@ -13,6 +13,7 @@ const CONVERTER_IDENTITY = {
   implementation: 'v5'
 };
 import {readFeatureSchema} from './node-feature-schema.js';
+import {draftFeatureSchema} from './node-schema-draft.js';
 import {TileConversionError} from '@loaders.gl/tile-converter/v5/core';
 import {createNodeTilesetConversionSource, NODE_TILESET_LIMITS} from './node-source.js';
 import type {NodeTileConversionOutputFormat} from './node-conversion.js';
@@ -28,12 +29,13 @@ export interface TileConverterCLIOutput {
 /** Usage for bounded metadata inspection and selected static mesh conversion. */
 const HELP = `Usage: tile-converter inspect|convert|validate <input path or URL> [options]
 
-  --draft-feature-schema       Inspect legacy B3DM tables and draft a feature mapping
+  --draft-feature-schema       Draft a feature mapping from inline glTF or legacy B3DM metadata
   --input-format 3d-tiles|3tz|i3s|slpk  Explicit input format (default: 3d-tiles)
+  --source-crs EPSG:4978     Declare ECEF for 3D Tiles/3TZ with no source CRS
   --geometric-error N        Required source error in meters for I3S to 3D Tiles
   --integrated-mesh-policy as-3d-object  Authorize I3S layer-type change
   --preserve-hierarchy        Retain a complete explicit 3D Tiles tree
-  --feature-schema PATH       Local JSON feature class/schema mapping (at most 64 KiB)
+  --feature-schema PATH       Local JSON class selection or explicit feature mapping (at most 64 KiB)
   --all-contents               Select every inspected 3D Tiles content placement
   --resource ID               Selected content placement; repeat for multiple selections
   --output-format 3d-tiles|3tz|slpk  Target profile (default: 3tz)
@@ -48,6 +50,7 @@ const HELP = `Usage: tile-converter inspect|convert|validate <input path or URL>
   --declare-egm2008-heights   Declare already orthometric heights for 3D Tiles/3TZ to SLPK
   --omit-feature-id           Omit the feature identifier attribute in SLPK
   --no-draco                  Write raw SLPK geometry
+  --generate-normals          Generate flat normals for SLPK meshes without normals
   --name NAME                 Set the SLPK layer name
   --profile                   Include elapsed conversion stage timings in JSON
   --help                      Show this help
@@ -58,7 +61,7 @@ Validate decodes, converts and packages the selected target profile without publ
 Output defaults to a partial flat mesh collection. --preserve-hierarchy requires every declared content.
 Remote archives require HTTP 206 ranges and a stable ETag or Last-Modified validator.
 I3S inspect lists leaf nodes; feature-bearing conversion requires --feature-schema.
-Hierarchy mode supports at most 32 document placements, 256 tiles and 64 total mesh primitive placements, including ordered 1.1 contents arrays.
+3D Tiles/3TZ hierarchy output supports 32 documents, 256 tiles and 64 meshes. SLPK hierarchy output uses the Node mesh/document budgets.
 `;
 
 /** Runs a bounded v5 operation, returning an exit code after source/output cleanup. */
@@ -78,6 +81,7 @@ export async function runTileConverterCLI(
         'declare-egm2008-heights': {type: 'boolean'},
         'omit-feature-id': {type: 'boolean'},
         'no-draco': {type: 'boolean'},
+        'generate-normals': {type: 'boolean'},
         name: {type: 'string'},
         'slpk-lod-threshold': {type: 'string'},
         'preserve-hierarchy': {type: 'boolean'},
@@ -85,6 +89,7 @@ export async function runTileConverterCLI(
         'max-input-bytes': {type: 'string', default: String(NODE_TILESET_LIMITS.maxInputBytes)},
         'max-resources': {type: 'string', default: String(NODE_TILESET_LIMITS.maxInputResources)},
         'max-documents': {type: 'string', default: '32'},
+        'source-crs': {type: 'string'},
         'max-meshes': {type: 'string'},
         'max-output-bytes': {type: 'string', default: String(32 * 1024 * 1024)},
         'output-format': {type: 'string', default: '3tz'},
@@ -124,12 +129,15 @@ export async function runTileConverterCLI(
       inspectNestedTilesets: true
     };
     if (
-      (values.name !== undefined || values['no-draco'] || values['omit-feature-id']) &&
+      (values.name !== undefined ||
+        values['no-draco'] ||
+        values['omit-feature-id'] ||
+        values['generate-normals']) &&
       (operation === 'inspect' || values['output-format'] !== 'slpk')
     ) {
       throw new TileConversionError(
         'CLI_USAGE_ERROR',
-        '--name, --no-draco and --omit-feature-id require SLPK output'
+        '--name, --no-draco, --omit-feature-id and --generate-normals require SLPK output'
       );
     }
     if (
@@ -174,11 +182,13 @@ export async function runTileConverterCLI(
         resourceIds: values.resource ?? [],
         allContents: values['all-contents'],
         profile: values.profile,
+        sourceCrs: values['source-crs'],
         egm2008Grid: values['egm2008-grid'],
         declareEgm2008Heights: values['declare-egm2008-heights'],
         omitFeatureIdAttribute: values['omit-feature-id'],
         name: values.name,
         draco: values['no-draco'] ? false : undefined,
+        generateNormals: values['generate-normals'],
         slpkLodThreshold:
           values['slpk-lod-threshold'] === undefined
             ? undefined
@@ -203,6 +213,7 @@ export async function runTileConverterCLI(
     if (
       values['egm2008-grid'] !== undefined ||
       values['declare-egm2008-heights'] !== undefined ||
+      values['source-crs'] !== undefined ||
       values.profile !== undefined ||
       values['feature-schema'] !== undefined ||
       values['slpk-lod-threshold'] !== undefined ||
@@ -221,11 +232,10 @@ export async function runTileConverterCLI(
         'Inspect does not accept conversion/output options'
       );
     if (values['draft-feature-schema'] && (format === '3d-tiles' || format === '3tz')) {
-      const {draftLegacyFeatureSchema} = await import('./node-schema-draft.js');
       const source = await createNodeTilesetConversionSource({...sourceOptions, format});
       try {
         const inspection = await source.inspect(signal);
-        const draft = await draftLegacyFeatureSchema(source, inspection, signal);
+        const draft = await draftFeatureSchema(source, inspection, signal);
         output.stdout(
           `${JSON.stringify({converter: CONVERTER_IDENTITY, operation, input: positionals[1], inputFormat: format, ...inspection, ...draft}, null, 2)}\n`
         );

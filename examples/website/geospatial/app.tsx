@@ -5,9 +5,6 @@
 import {type ReactNode, useEffect, useMemo, useRef, useState} from 'react';
 import {createRoot} from 'react-dom/client';
 
-import {Map} from 'react-map-gl/maplibre';
-import * as maplibregl from 'maplibre-gl';
-
 import {DeckGL} from '@deck.gl/react/legacy';
 import {MapController} from '@deck.gl/core';
 import {GeoJsonLayer} from '@deck.gl/layers';
@@ -15,6 +12,7 @@ import {ColumnPanel, CustomPanel} from '@deck.gl-community/panels';
 import {SidebarPanelWidget} from '@deck.gl-community/widgets';
 import {GeoArrowLayer} from '@deck.gl-community/layers/source-layers';
 import {createDeckFullscreenWidget, createDeckStatsWidget} from '../shared/create-deck-stats-widget';
+import {createOpenFreeMapBasemap, OpenFreeMapAttribution} from '../shared/openfreemap-basemap';
 import {
   createExampleSourcePanel,
   getExampleSourceFromUrl,
@@ -44,6 +42,7 @@ import {ShapefileLoader} from '@loaders.gl/geospatial/shapefile';
 import {KMLLoader} from '@loaders.gl/geospatial/kml';
 import {GPXLoader} from '@loaders.gl/geospatial/gpx';
 import {TCXLoader} from '@loaders.gl/geospatial/tcx';
+import {TopoJSONLoader} from '@loaders.gl/geospatial/topojson';
 import {CSVLoader} from '@loaders.gl/tables/csv';
 import {GeoJSONLoader} from '@loaders.gl/tables/geojson/bundled';
 import {convertWKBTableToGeoJSON} from '@loaders.gl/core/geoarrow';
@@ -54,10 +53,8 @@ import {convertArrowToSchema, convertTable, getTableLength, isArrowTable} from '
 import {ZstdCodec} from 'zstd-codec';
 import '@deck.gl/widgets/stylesheet.css';
 
-maplibregl.setWorkerUrl(new URL('maplibre-gl/dist/maplibre-gl-worker.mjs', import.meta.url).toString());
-
-export const INITIAL_MAP_STYLE =
-  'https://loaders.gl/mapstyle/deck-light.json';
+/** OpenFreeMap style for the basemap and attribution. */
+const BASEMAP_STYLE = 'deck-light';
 
 const LOADER_OPTIONS = {
   core: {
@@ -95,13 +92,16 @@ const LOADER_OPTIONS = {
   tcx: {
     shape: 'geojson-table'
   },
+  topojson: {
+    shape: 'geojson-table'
+  },
   csv: {
     shape: 'object-row-table',
     detectGeometryColumns: true
   }
 } as const;
 
-/** Pitch limit shared by the deck.gl controller and the MapLibre basemap. */
+/** Pitch limit of the deck.gl controller. */
 const MAX_PITCH = 85;
 
 type TableFormat = 'geojson' | 'geoarrow';
@@ -164,6 +164,7 @@ type AppState = {
  * A Geospatial table map viewer
  */
 export default function App(props: AppProps = {}) {
+  const basemap = useMemo(() => createOpenFreeMapBasemap(BASEMAP_STYLE), []);
   const [tableFormat, setTableFormat] = useState<TableFormat>('geoarrow');
   const [parquetLoaderName, setParquetLoaderName] = useState<ParquetLoaderName>(
     props.parquetLoaderName ?? 'parquet'
@@ -212,7 +213,7 @@ export default function App(props: AppProps = {}) {
       initialCategoryName,
       initialExampleName,
       initialExample,
-      previousTableFormat.current,
+      selectTableFormatForExample(initialExample, previousTableFormat.current),
       parquetLoaderName
     );
   }, [availableExamples, parquetLoaderName, props.format]);
@@ -293,7 +294,7 @@ export default function App(props: AppProps = {}) {
                         categoryName,
                         exampleName,
                         example,
-                        tableFormat,
+                        selectTableFormatForExample(example, tableFormat),
                         parquetLoaderName
                       );
                     }
@@ -328,18 +329,30 @@ export default function App(props: AppProps = {}) {
     <div style={{position: 'relative', height: '100%'}}>
       <DeckGL
         useDevicePixels={getExampleDevicePixelRatio()}
-        layers={renderLayer(state)}
+        layers={[basemap, ...renderLayer(state)]}
         viewState={state.viewState}
         onViewStateChange={({viewState}) => setState((state) => ({...state, viewState}))}
         controller={{type: MapController, maxPitch: MAX_PITCH} as any}
         getTooltip={({object}) => getTooltipData({object}, state)}
         widgets={widgets}
       >
-        {/* Keep the same pitch limit as the deck.gl controller. MapLibre stops at 60 by default. */}
-        <Map reuseMaps mapLib={maplibregl} mapStyle={INITIAL_MAP_STYLE} maxPitch={MAX_PITCH} />
+        <OpenFreeMapAttribution style={BASEMAP_STYLE} />
       </DeckGL>
     </div>
   );
+  /**
+   * Returns the table format for a newly selected example, and switches to the example's preferred
+   * format when it has one. The format effect does not reload, because the load below uses it.
+   */
+  function selectTableFormatForExample(example: Example, currentFormat: TableFormat): TableFormat {
+    const nextFormat = example.tableFormat ?? currentFormat;
+    if (nextFormat !== currentFormat) {
+      previousTableFormat.current = nextFormat;
+      setTableFormat(nextFormat);
+    }
+    return nextFormat;
+  }
+
   async function loadExample(
     categoryName: string,
     exampleName: string,
@@ -409,6 +422,7 @@ export default function App(props: AppProps = {}) {
       CSV: 'CSV',
       GeoArrow: 'GeoArrow',
       GeoJSON: 'GeoJSON',
+      TopoJSON: 'TopoJSON',
       GeoPackage: 'GeoPackage',
       GeoParquet: 'GeoParquet',
       FlatGeobuf: 'FlatGeobuf',
@@ -446,6 +460,8 @@ function getLoaders(
         return [TCXLoader];
       case 'geojson':
         return [GeoJSONLoader];
+      case 'topojson':
+        return [TopoJSONLoader];
       case 'csv':
         return [CSVLoader];
       case 'flatgeobuf':
@@ -472,6 +488,8 @@ function getLoaders(
       return [TCXLoader];
     case 'geojson':
       return [GeoJSONLoader];
+    case 'topojson':
+      return [TopoJSONLoader];
     case 'csv':
       return [CSVLoader];
     case 'flatgeobuf':
@@ -492,7 +510,7 @@ function getLoaderOptions(
 ): LoaderOptions {
   const nativeTableShape = tableFormat === 'geoarrow' ? 'arrow' : 'geojson-table';
 
-  return {
+  const options: Record<string, any> = {
     ...LOADER_OPTIONS,
     parquet: {
       ...LOADER_OPTIONS.parquet,
@@ -523,6 +541,10 @@ function getLoaderOptions(
       ...LOADER_OPTIONS.tcx,
       shape: nativeTableShape
     },
+    topojson: {
+      ...LOADER_OPTIONS.topojson,
+      shape: nativeTableShape
+    },
     flatgeobuf: {
       shape: nativeTableShape
     },
@@ -530,7 +552,14 @@ function getLoaderOptions(
       ...LOADER_OPTIONS.csv,
       shape: tableFormat === 'geoarrow' ? 'arrow' : 'object-row-table'
     }
-  } as unknown as LoaderOptions;
+  };
+
+  // Merge the options of the selected entry into the option groups.
+  for (const [group, groupOptions] of Object.entries(example.loaderOptions || {})) {
+    options[group] = {...options[group], ...groupOptions};
+  }
+
+  return options as LoaderOptions;
 }
 
 function normalizeLoadedTable(table: LoadedTable, example?: Example | null): LoadedTable {
@@ -573,6 +602,8 @@ function getLoaderDisplayName(
       return parquetLoaderName === 'parquet' ? 'ParquetLoader' : 'GeoParquetLoader';
     case 'GeoJSON':
       return 'GeoJSONLoader';
+    case 'TopoJSON':
+      return 'TopoJSONLoader';
     case 'CSV':
       return tableFormat === 'geoarrow' ? "CSVLoader (shape: 'arrow')" : 'CSVLoader';
     case 'GeoPackage':

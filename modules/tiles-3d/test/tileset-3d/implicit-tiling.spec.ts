@@ -215,6 +215,31 @@ test('implicit tiling treats maximumLevel as the last zero-based available level
   expect(result.root.children.every(child => !child.implicitSubtree)).toBeTruthy();
   expect(result.childSubtreeCount, 'does not create references beyond the last level').toBe(0);
 });
+test('implicit tiling retains explicit Delaware leaves beyond the declared level count', () => {
+  const descriptor = createDescriptor({
+    maximumLevel: 3,
+    subtreeLevels: 3,
+    contentUrlTemplate: 'content/{level}_{x}_{y}.glb'
+  });
+  // Delaware subtree 3_1_4 has a contentless root and four content-bearing children.
+  const result = materializeImplicitSubtree(
+    {
+      tileAvailability: {explicitBitstream: new Uint8Array([0x1f, 0, 0])},
+      contentAvailability: [{explicitBitstream: new Uint8Array([0x1e, 0, 0])}],
+      childSubtreeAvailability: {constant: 0}
+    },
+    createImplicitSubtreeReference(descriptor, {level: 3, x: 1, y: 4, z: 0})
+  );
+  expect(result.root.contentUrl).toBeUndefined();
+  expect(result.root.children.map(child => child.contentUrl)).toEqual([
+    'content/4_2_8.glb',
+    'content/4_3_8.glb',
+    'content/4_2_9.glb',
+    'content/4_3_9.glb'
+  ]);
+  expect(result.tileCount).toBe(5);
+  expect(result.childSubtreeCount).toBe(0);
+});
 test('implicit octree boundary references preserve coordinates, error and region height', () => {
   const descriptor = createDescriptor({
     subdivisionScheme: 'OCTREE',

@@ -118,7 +118,7 @@ test('LAS loader variants preload explicit parser implementations', async () => 
   expect(LAZRsLoaderWithParser.worker, 'laz-rs variant defaults to the main thread').toBeFalsy();
 });
 test('LASLoader#parse(binary)', async () => {
-  const data = await parse(fetchFile(LAS_BINARY_URL), LASLoader, {
+  const data = await parse(fetchFile(PDRF_5_LAZ_1_3_BINARY_URL), LASLoader, {
     las: {shape: 'mesh'},
     core: {worker: false}
   });
@@ -126,9 +126,7 @@ test('LASLoader#parse(binary)', async () => {
   expect(data.header?.vertexCount, 'Original header was found').toBe(data.loaderData.totalRead);
   expect(data.mode, 'mode is POINTS (0)').toBe(0);
   expect(data.indices, 'INDICES attribute was not preset').toBeFalsy();
-  expect(data.attributes.POSITION.value.length, 'POSITION attribute was found').toBe(
-    LAS_POINT_COUNT * 3
-  );
+  expect(data.attributes.POSITION.value.length, 'POSITION attribute was found').toBe(1024 * 3);
 });
 test('LASLoader#parseInBatches(mesh)', async () => {
   const response = await fetchFile(LAS_BINARY_URL);
@@ -160,10 +158,10 @@ test('LASLoader#parseInBatches(mesh)', async () => {
   expect(totalVertexCount, 'batched vertex count matches full parse').toBe(LAS_POINT_COUNT);
 });
 test('LASLoader#parseInBatches(arrow)', async () => {
-  const response = await fetchFile(LAS_BINARY_URL);
+  const response = await fetchFile(LAS_EXTRABYTES_BINARY_URL);
   const batches = await parseInBatches(makeIterator(response), LASLoader, {
     las: {shape: 'arrow'},
-    core: {worker: false, batchSize: 30000}
+    core: {worker: false, batchSize: 300}
   });
   const batchRowCounts: number[] = [];
   for await (const table of batches as AsyncIterable<any>) {
@@ -173,16 +171,13 @@ test('LASLoader#parseInBatches(arrow)', async () => {
     expect(table.getChild('classification'), 'batch includes classification column').toBeTruthy();
     batchRowCounts.push(table.numRows);
   }
-  expect(batchRowCounts, 'emits requested Arrow batches').toEqual([
-    ...new Array(26).fill(30000),
-    28042
-  ]);
+  expect(batchRowCounts, 'emits requested Arrow batches').toEqual([300, 300, 300, 165]);
 });
 test('LASLoader#parseInBatches(fp64)', async () => {
-  const response = await fetchFile(LAS_BINARY_URL);
+  const response = await fetchFile(LAS_EXTRABYTES_BINARY_URL);
   const batches = await parseInBatches(makeIterator(response), LASLoader, {
     las: {shape: 'mesh', fp64: true},
-    core: {worker: false, batchSize: 25000}
+    core: {worker: false, batchSize: 250}
   });
   for await (const batch of batches as AsyncIterable<any>) {
     expect(
@@ -1505,14 +1500,16 @@ test('LASLoader#load(worker)', async () => {
     console.log('Worker is not usable in non-browser environments');
     return;
   }
-  const data = await load(LAS_BINARY_URL, LASLoader, {las: {shape: 'mesh'}});
+  const data = await load(LAS_EXTRABYTES_BINARY_URL, LASLoader, {las: {shape: 'mesh'}});
   validateMeshCategoryData(data);
   expect(data.attributes.POSITION.value.length, 'POSITION attribute was found').toBe(
-    LAS_POINT_COUNT * 3
+    LAS_EXTRABYTES_POINT_COUNT * 3
   );
 });
 test('LASLoader#shape="mesh"', async () => {
-  const result = await parse(fetchFile(LAS_BINARY_URL), LASLoader, {las: {shape: 'mesh'}});
+  const result = await parse(fetchFile(PDRF_6_LAZ_1_4_BINARY_URL), LASLoader, {
+    las: {shape: 'mesh'}
+  });
   validateMeshCategoryData(result);
 });
 // Related code was commented due to breaking pointcloud example on the website
@@ -1750,10 +1747,10 @@ function createPointFormat0Record(): Uint8Array {
   return record;
 }
 test('LASLoader#shape="arrow"', async () => {
-  const result = await parse(fetchFile(LAS_BINARY_URL), LASLoader, {
+  const result = await parse(fetchFile(LAS_EXTRABYTES_BINARY_URL), LASLoader, {
     las: {shape: 'arrow'},
     core: {worker: false}
   });
-  expect(result, 'returns Arrow table shape').toHaveProperty('numRows');
+  expect(result.numRows, 'returns every point').toBe(LAS_EXTRABYTES_POINT_COUNT);
   expect(result.getChild('POSITION'), 'returns POSITION column').toBeTruthy();
 });

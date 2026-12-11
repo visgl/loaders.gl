@@ -4,13 +4,12 @@
 
 import React, {PureComponent} from 'react';
 import {createRoot} from 'react-dom/client';
-import {Map as BaseMap} from 'react-map-gl/maplibre';
-import * as maplibregl from 'maplibre-gl';
 import styled from 'styled-components';
 
 import {luma} from '@luma.gl/core';
 import DeckGL from '@deck.gl/react/legacy';
 import {MapController} from '@deck.gl/core';
+import {altitudeToFovy, fovyToAltitude, getMeterZoom} from '@math.gl/geospatial/web-mercator';
 import {Tile3DSourceLayer} from '@deck.gl-community/layers/source-layers';
 import {StatsWidget} from 'probe.gl/stats-widget';
 import {createDeckFullscreenWidget, createDeckStatsWidget} from '../shared/create-deck-stats-widget';
@@ -23,13 +22,17 @@ import {createCesiumIonCredential} from '@loaders.gl/services/authentication';
 
 import ControlPanel from './components/control-panel.jsx';
 import {loadExampleIndex, INITIAL_EXAMPLE_CATEGORY, INITIAL_EXAMPLE_NAME} from './examples';
+import {
+  createOpenFreeMapBasemap,
+  OpenFreeMapAttribution,
+  type OpenFreeMapStyle
+} from '../shared/openfreemap-basemap';
 import {INITIAL_MAP_STYLE} from './constants';
 import {createTilesetViewState} from './create-tileset-view-state';
+import {refineFoldSurface} from './refine-fold-surface';
 import {TileFoldExtension, type TileFoldExtensionProps} from './tile-fold-extension';
 
-maplibregl.setWorkerUrl(new URL('maplibre-gl/dist/maplibre-gl-worker.mjs', import.meta.url).toString());
-
-/** Pitch limit shared by the deck.gl controller and the MapLibre basemap. MapLibre stops at 60 by default. */
+/** Maximum camera pitch during the dream sequence. */
 const MAX_PITCH = 85;
 
 const TILESET_SERVER_URL = 'https://assets.ion.cesium.com';
@@ -222,6 +225,17 @@ type AppProps = {
 };
 
 type SelectedExample = {
+  /** Refine sparse textured ground triangles so the fold curves across tile interiors. */
+  refineFoldSurface?: boolean;
+  /** Authored camera targets and direction of travel for a strip-shaped tileset. */
+  dreamPath?: {
+    /** First camera target as longitude and latitude. */
+    start: readonly number[];
+    /** Last camera target as longitude and latitude. */
+    end: readonly number[];
+    /** Direction of the strip, clockwise from north. */
+    bearing: number;
+  };
   format?: 'i3s';
   ionAssetId?: string | number;
   ionAccessToken?: string;
@@ -247,7 +261,7 @@ type AppState = {
   viewState: any;
   tileset: any;
   error: string | null;
-  selectedMapStyle: string;
+  selectedMapStyle: OpenFreeMapStyle | 'none';
   droppedFile: File | null;
   examplesByCategory: any;
   selectedExample: SelectedExample | null;
@@ -268,6 +282,8 @@ export default class App extends PureComponent<AppProps, AppState> {
   private _deckStatsWidget: any = null;
   private _dreamAnimationFrame: number | null = null;
   private _dreamSequenceStartedAt = 0;
+  /** CSS height used by deck.gl to set the camera's distance from its target. */
+  private _viewportHeight = 1;
   /** Cached ion credential providers, keyed by asset, so endpoint tokens survive React renders. */
   private _ionCredentials = new Map<string | number, RequestCredential>();
   private _fullscreenWidget: any;
@@ -429,7 +445,7 @@ export default class App extends PureComponent<AppProps, AppState> {
   }
 
   // Called by ControlPanel when user selects a new map style
-  _onSelectMapStyle({selectedMapStyle}: {selectedMapStyle: string}) {
+  _onSelectMapStyle({selectedMapStyle}: {selectedMapStyle: AppState['selectedMapStyle']}) {
     this.setState({selectedMapStyle});
   }
 
@@ -454,22 +470,67 @@ export default class App extends PureComponent<AppProps, AppState> {
       foldGroundAltitude: cartographicCenter[2] || 0,
       sequenceBaseViewState,
       sequenceProgress: 0,
-      viewState: sequenceBaseViewState
+      viewState: this.state.selectedExample?.dreamPath
+        ? this._getDreamViewState(0, sequenceBaseViewState)
+        : sequenceBaseViewState
     });
+  }
+
+  /** Samples the camera from absolute sequence time for playback, scrubbing, and reset. */
+  _getDreamViewState(progress: number, baseViewState: AppState['viewState']) {
+    const keyframe = getDreamKeyframe(progress);
+    const path = this.state.selectedExample?.dreamPath;
+    const zoom = baseViewState.zoom + keyframe.zoomOffset;
+    if (!path) {
+      return {
+        ...baseViewState,
+        bearing: baseViewState.bearing + keyframe.bearingOffset,
+        pitch: keyframe.pitch,
+        zoom
+      };
+    }
+
+    const travel = smoothStep(progress);
+    const latitude = interpolate(path.start[1], path.end[1], travel);
+    const pitch = interpolate(keyframe.pitch, 84, keyframe.foldAmount);
+    const fovy = interpolate(altitudeToFovy(1.5), 84, keyframe.foldAmount);
+    const focalDistance = fovyToAltitude(fovy);
+    const radius = this.state.foldLength / Math.PI;
+    const eyeHeight = Math.min(120, radius / 2);
+    const eyeDistance = Math.min(
+      this.state.foldLength / 2,
+      eyeHeight / Math.cos(pitch * Math.PI / 180)
+    );
+    const minimumZoom = getMeterZoom({latitude}) +
+      Math.log2(focalDistance * this._viewportHeight / eyeDistance);
+
+    return {
+      ...baseViewState,
+      longitude: interpolate(path.start[0], path.end[0], travel),
+      latitude,
+      bearing: path.bearing,
+      pitch,
+      fovy,
+      // Move the ground target down the frame as the strip rises into the upper field of view.
+      padding: {top: this._viewportHeight * 0.85 * keyframe.foldAmount, bottom: 0, left: 0, right: 0},
+      zoom: Math.max(zoom, minimumZoom)
+    };
   }
 
   _setDreamSequenceProgress(progress: number, baseViewState = this.state.sequenceBaseViewState) {
     const keyframe = getDreamKeyframe(progress);
     this.setState({
       foldAmount: keyframe.foldAmount,
-      foldBearing: baseViewState.bearing + 8,
+      foldBearing: this.state.selectedExample?.dreamPath?.bearing ?? baseViewState.bearing + 8,
       sequenceProgress: progress,
-      viewState: {
-        ...baseViewState,
-        bearing: baseViewState.bearing + keyframe.bearingOffset,
-        pitch: keyframe.pitch,
-        zoom: baseViewState.zoom + keyframe.zoomOffset
-      }
+      viewState: this._getDreamViewState(progress, baseViewState)
+    });
+  }
+
+  /** Reframes the current sequence pose after a viewport or fold-length change. */
+  _updateDreamCamera() {
+    this.setState({
+      viewState: this._getDreamViewState(this.state.sequenceProgress, this.state.sequenceBaseViewState)
     });
   }
 
@@ -480,13 +541,17 @@ export default class App extends PureComponent<AppProps, AppState> {
     }
 
     const {transitionDuration, transitionInterpolator, ...viewState} = this.state.viewState;
-    const sequenceBaseViewState = {
-      ...viewState,
-      bearing: viewState.bearing - getDreamKeyframe(this.state.sequenceProgress).bearingOffset,
-      pitch: INITIAL_VIEW_STATE.pitch,
-      zoom: viewState.zoom - getDreamKeyframe(this.state.sequenceProgress).zoomOffset
-    };
-    this._dreamSequenceStartedAt = performance.now() - this.state.sequenceProgress * DREAM_SEQUENCE_DURATION;
+    const resumeProgress = this.state.sequenceProgress === 1 ? 0 : this.state.sequenceProgress;
+    const currentKeyframe = getDreamKeyframe(this.state.sequenceProgress);
+    const sequenceBaseViewState = this.state.selectedExample?.dreamPath
+      ? this.state.sequenceBaseViewState
+      : {
+          ...viewState,
+          bearing: viewState.bearing - currentKeyframe.bearingOffset,
+          pitch: INITIAL_VIEW_STATE.pitch,
+          zoom: viewState.zoom - currentKeyframe.zoomOffset
+        };
+    this._dreamSequenceStartedAt = performance.now() - resumeProgress * DREAM_SEQUENCE_DURATION;
     this.setState({isDreamSequencePlaying: true, sequenceBaseViewState});
 
     const animate = (time: number) => {
@@ -647,7 +712,11 @@ export default class App extends PureComponent<AppProps, AppState> {
               max="6000"
               step="10"
               value={foldLength}
-              onChange={(event) => this.setState({foldLength: Number(event.target.value)})}
+              onChange={(event) => this.setState({foldLength: Number(event.target.value)}, () => {
+                if (this.state.selectedExample?.dreamPath) {
+                  this._updateDreamCamera();
+                }
+              })}
             />
           </FoldControl>
           <FoldControl>
@@ -704,16 +773,8 @@ export default class App extends PureComponent<AppProps, AppState> {
     return widgets;
   }
 
-  _renderTile3DLayer() {
-    const {
-      selectedExample,
-      viewState,
-      foldAmount,
-      foldBearing,
-      foldGroundAltitude,
-      foldHinge,
-      foldLength
-    } = this.state;
+  _renderTile3DLayer(tileFoldProps: TileFoldExtensionProps) {
+    const {selectedExample} = this.state;
     if (!selectedExample) {
       return null;
     }
@@ -725,14 +786,6 @@ export default class App extends PureComponent<AppProps, AppState> {
       return null;
     }
     const layerKey = `${format || ''}|${dataUrl}|${ionAccessToken || ''}|${maximumScreenSpaceError || ''}`;
-    const tileFoldProps: TileFoldExtensionProps = {
-      tileFoldCenter: [viewState.longitude, viewState.latitude, foldGroundAltitude],
-      tileFoldAmount: foldAmount,
-      tileFoldBearing: foldBearing,
-      tileFoldHinge: foldHinge,
-      tileFoldLength: foldLength,
-      tileFoldShape: 'fold'
-    };
     if (!this._tile3dLayer || this._tile3dLayerKey !== layerKey) {
       const loadOptions: any = {};
       if (ionAssetId && ionAccessToken) {
@@ -765,7 +818,12 @@ export default class App extends PureComponent<AppProps, AppState> {
         pointSize: 2,
         getPointColor: [115, 112, 202],
         onTilesetLoad: this._onTilesetLoad,
-        onTileLoad: this._onTilesetChange,
+        onTileLoad: tile => {
+          if (selectedExample.refineFoldSurface && tile.content?.gltf?.json) {
+            refineFoldSurface(tile.content.gltf);
+          }
+          this._onTilesetChange(tile);
+        },
         onTileUnload: this._onTilesetChange,
         onTileError: this._onTilesetError
       });
@@ -784,8 +842,31 @@ export default class App extends PureComponent<AppProps, AppState> {
   }
 
   render() {
-    const {foldAmount, isFullscreen, sequenceProgress, viewState, selectedMapStyle} = this.state;
-    const tile3DLayer = this._renderTile3DLayer();
+    const {
+      foldAmount,
+      foldBearing,
+      foldGroundAltitude,
+      foldHinge,
+      foldLength,
+      isFullscreen,
+      viewState,
+      selectedMapStyle
+    } = this.state;
+    const tileFoldProps: TileFoldExtensionProps = {
+      tileFoldCenter: [viewState.longitude, viewState.latitude, foldGroundAltitude],
+      tileFoldAmount: foldAmount,
+      tileFoldBearing: foldBearing,
+      tileFoldHinge: foldHinge,
+      tileFoldLength: foldLength,
+      tileFoldShape: 'fold'
+    };
+    const basemap = selectedMapStyle === 'none'
+      ? null
+      : createOpenFreeMapBasemap(selectedMapStyle).clone({
+          extensions: [TILE_FOLD_EXTENSION],
+          ...tileFoldProps
+        });
+    const tile3DLayer = this._renderTile3DLayer(tileFoldProps);
     const controller = this.props.hideChrome && !isFullscreen
       ? false
       : {type: MapController, maxPitch: MAX_PITCH, inertia: true};
@@ -795,24 +876,21 @@ export default class App extends PureComponent<AppProps, AppState> {
         {!this.props.hideChrome && this._renderStats()}
         {!this.props.hideChrome && this._renderControlPanel()}
         <DeckGL
-          layers={[tile3DLayer]}
+          layers={[basemap, tile3DLayer]}
           viewState={viewState}
+          onResize={({height}) => {
+            if (height === this._viewportHeight || height <= 0) return;
+            this._viewportHeight = height;
+            if (this.state.selectedExample?.dreamPath && this.state.tileset) {
+              this._updateDreamCamera();
+            }
+          }}
           onViewStateChange={this._onViewStateChange.bind(this)}
           controller={controller}
           widgets={this.props.hideChrome ? [] : this._getDeckWidgets()}
           onAfterRender={() => this._updateStatWidgets()}
-        >
-          <BaseMap
-            reuseMaps
-            mapLib={maplibregl}
-            mapStyle={selectedMapStyle}
-            maxPitch={MAX_PITCH}
-            style={{
-              opacity: foldAmount > 0.02 || sequenceProgress > 0.14 ? 0 : 1,
-              transition: 'opacity 500ms ease'
-            }}
-          />
-        </DeckGL>
+        />
+        {selectedMapStyle !== 'none' && <OpenFreeMapAttribution style={selectedMapStyle} />}
         {this._renderError()}
       </div>
     );

@@ -101,6 +101,7 @@ export const FORMAT_METADATA: ReadonlyArray<FormatMetadata> = [
   {slug: 'shapefile', label: 'Shapefile', mark: 'SHP', tags: ['geospatial']},
   {slug: 'stac', label: 'STAC', logo: 'stac-logo.png', logoText: 'STAC', tags: ['geospatial', 'services']},
   {slug: 'tcx', label: 'TCX', mark: 'TCX', tags: ['geospatial']},
+  {slug: 'topojson', label: 'TopoJSON', mark: 'TopoJSON', tags: ['geospatial']},
   {slug: 'tilejson', label: 'TileJSON', mark: 'TileJSON', tags: ['geospatial', 'services']},
   {slug: 'usd', label: 'OpenUSD', logo: 'openusd-logo.svg', logoText: 'OpenUSD', tags: ['meshes']},
   {slug: 'wkb', label: 'WKB', ogc: true, tags: ['geospatial']},

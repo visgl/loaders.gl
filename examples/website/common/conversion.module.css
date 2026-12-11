@@ -2,6 +2,8 @@
   --border: var(--ifm-color-emphasis-300, #cbd5e1);
   box-sizing: border-box;
   container-type: inline-size;
+  /* Inline-size containment makes the intrinsic width zero, so a flex parent would shrink this to its padding. */
+  width: 100%;
   max-width: 1200px;
   margin: 0 auto;
   padding: 16px;

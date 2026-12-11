@@ -76,7 +76,9 @@ test('Coveralls runs after Required CI and cannot block it', () => {
   const coveralls = jobs.coveralls;
   expect(gate.needs).not.toContain('coveralls');
   expect(coveralls.needs).toBe('required-ci');
-  expect(coveralls.if).toBe("${{ !cancelled() && needs.required-ci.result == 'success' }}");
+  expect(coveralls.if).toBe(
+    "${{ github.event_name != 'merge_group' && !cancelled() && needs.required-ci.result == 'success' }}"
+  );
   expect(coveralls['continue-on-error']).toBe(true);
   expect(coveralls['timeout-minutes']).toBe(3);
 });
@@ -105,4 +107,33 @@ test('stable workflow artifact names can be reused on job retries', () => {
       expect.objectContaining({overwrite: true})
     ]);
   }
+});
+
+test('coverage merging requires a blob from each coverage producer', () => {
+  const expected = jobs.test.strategy.matrix.include
+    .filter((entry: {coverage: boolean}) => entry.coverage)
+    .map((entry: {'coverage-flag': string}) => `blob-${entry['coverage-flag']}.json`);
+  const verify = gate.steps.find(
+    (step: {name: string}) => step.name === 'Verify required coverage blobs'
+  );
+  expect(verify.env.EXPECTED_COVERAGE_BLOBS.trim().split(/\s+/).sort()).toEqual(
+    [...expected, 'blob-slow.json'].sort()
+  );
+  expect(gate.steps.indexOf(verify)).toBeLessThan(
+    gate.steps.findIndex((step: {name: string}) => step.name === 'Merge coverage reports')
+  );
+});
+
+test('the focused coverage installer uses the same Vitest and Vite versions as the test jobs', () => {
+  const rootManifest = JSON.parse(
+    readFileSync(new URL('../package.json', import.meta.url), 'utf8')
+  );
+  const coverageManifest = JSON.parse(
+    readFileSync(new URL('./ci-coverage-tools/package.json', import.meta.url), 'utf8')
+  );
+  expect(coverageManifest.dependencies).toEqual({
+    '@vitest/coverage-v8': rootManifest.devDependencies['@vitest/coverage-v8'],
+    vite: rootManifest.devDependencies.vite,
+    vitest: rootManifest.devDependencies.vitest
+  });
 });

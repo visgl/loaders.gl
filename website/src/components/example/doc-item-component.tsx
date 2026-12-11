@@ -11,6 +11,11 @@ right: 0;
 top: 0;
 bottom: 0;
 
+/* The container is full-bleed for the demo canvas, so inset the page title from the edge. */
+> header,
+> h1 {
+  padding: 0 1rem;
+}
 `
 
 /** Passed to @docusaurus/plugin-content-docs to render the mdx content */
