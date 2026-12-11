@@ -29,6 +29,7 @@ import {getTypedArrayForBufferView} from '../gltf-utils/get-typed-array';
 import {preprocessExtensions, decodeExtensions} from '../api/gltf-extensions';
 import {getDDSLoader} from '../extensions/MSFT_texture_dds';
 import {normalizeGLTFV1WithDeferredBuffers} from '../api/normalize-gltf-v1';
+import {repackWebGPUVertexAttributes} from '../api/repack-webgpu-vertex-attributes';
 
 /**  */
 export type ParseGLTFOptions = ParseGLBOptions & {
@@ -53,6 +54,8 @@ export type ParseGLTFOptions = ParseGLBOptions & {
   loadExternalAssets?: boolean;
   /** Decompress Draco, `EXT_meshopt_compression`, and `KHR_meshopt_compression` data. @default true */
   decompressMeshes?: boolean;
+  /** Widen three-component 8- and 16-bit mesh attributes to WebGPU-bindable floats. @default true */
+  repackWebGPUVertexAttributes?: boolean;
   /** Interpret missing metadata in legacy SPZ2 Gaussian primitives using this assumed color space. */
   legacyGaussianSplatColorSpace?: 'srgb_rec709_display' | 'lin_rec709_display';
   /** Optional decoder for embedded SPZ2 Gaussian payloads; bytes are explicitly in LUF coordinates. */
@@ -328,6 +331,10 @@ async function parseGLTFWithExternalAssets(
   signal?.throwIfAborted();
   await decodeExtensions(gltf, options, context);
   signal?.throwIfAborted();
+
+  if (options.gltf?.loadBuffers && options.gltf.repackWebGPUVertexAttributes !== false) {
+    repackWebGPUVertexAttributes(gltf);
+  }
   return gltf;
 }
 

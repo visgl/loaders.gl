@@ -379,10 +379,11 @@ function createSelectedRuntime(
     },
     // Reuse the full decoder already bundled for output verification.
     draco: {decoderProfile},
-    // Preserve authored UVs and the transform for the converter's qualified GLB writer.
+    // Preserve authored vertex encodings, UVs and texture transforms for the GLB writer.
     gltf: {
       loadImages: false,
       decompressMeshes: true,
+      repackWebGPUVertexAttributes: false,
       excludeExtensions: ['KHR_texture_transform']
     },
     '3d-tiles': {loadGLTF: true}

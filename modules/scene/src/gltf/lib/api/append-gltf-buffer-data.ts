@@ -6,7 +6,7 @@ import {encodeArrayBufferToBase64, padToNBytes} from '@loaders.gl/core/loader-ut
 import type {GLTFWithBuffers} from '../types/gltf-types';
 
 /** A validated payload and its deferred metadata update. */
-export type GLTFV1BufferAppend = {
+export type GLTFBufferAppend = {
   /** Loaded source buffer to copy and extend. */
   readonly bufferIndex: number;
   /** Converted payload, including any element/column padding. */
@@ -20,9 +20,9 @@ export type GLTFV1BufferAppend = {
 };
 
 /** Append validated data to aligned copies, preserving borrowed bytes and original views. */
-export function appendGLTFV1BufferData(gltf: GLTFWithBuffers, plans: GLTFV1BufferAppend[]): void {
+export function appendGLTFBufferData(gltf: GLTFWithBuffers, plans: GLTFBufferAppend[]): void {
   if (!plans.length) return;
-  const groups = new Map<number, GLTFV1BufferAppend[]>();
+  const groups = new Map<number, GLTFBufferAppend[]>();
   for (const plan of plans) {
     const group = groups.get(plan.bufferIndex) || [];
     group.push(plan);

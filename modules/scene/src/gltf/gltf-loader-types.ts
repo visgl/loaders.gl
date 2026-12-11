@@ -55,7 +55,8 @@ export const GLTFLoader = {
       loadImages: true, // Create image objects
       maxTextureDimension: undefined,
       loadAudio: true, // Load encoded KHR_audio_emitter clips
-      decompressMeshes: true // Decompress Draco and KHR/EXT meshopt encoded data
+      decompressMeshes: true, // Decompress Draco and KHR/EXT meshopt encoded data
+      repackWebGPUVertexAttributes: true
     }
   }
 } as const satisfies Loader<GLTFWithBuffers, never, GLTFLoaderOptions>;
