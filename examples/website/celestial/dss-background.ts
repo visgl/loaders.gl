@@ -89,7 +89,7 @@ export function useDssBackground(
           if (image && !signal.aborted)
             setFrame({key, field, longitude, latitude, aspect, image, order: level});
         }
-        if(!preview && !signal.aborted) setStatus("No DSS2 coverage");
+        if (!preview && !signal.aborted) setStatus('No DSS2 coverage');
       } catch (error) {
         if (!signal.aborted) setStatus(String(error));
       }
