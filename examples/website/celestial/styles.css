@@ -1,0 +1,396 @@
+.celestial-explorer {
+  position: relative;
+  height: min(82vh, 800px);
+  min-height: 460px;
+  background: #090e1a;
+  color: #dce8f7;
+  font:
+    14px / 1.45 "Inter",
+    system-ui,
+    sans-serif;
+  border: 1px solid #304054;
+  border-radius: 10px;
+  overflow: hidden;
+}
+.celestial-map {
+  height: 100%;
+  width: 100%;
+  position: relative;
+  min-width: 0;
+  background: radial-gradient(ellipse at center, #111e33, #060b14 84%);
+}
+.celestial-explorer aside {
+  background: transparent;
+  padding: 0 10px 12px;
+  font:
+    13px / 1.5 system-ui,
+    sans-serif;
+  color-scheme: dark;
+  accent-color: #80c9ff;
+  color: #dce8f7;
+  overflow: auto;
+  font-variant-numeric: tabular-nums;
+}
+.celestial-explorer h2,
+.celestial-explorer h3 {
+  color: #f1f5ff;
+  margin: 0 0 8px;
+}
+.celestial-explorer h3 {
+  margin-top: 16px;
+}
+.celestial-explorer p,
+.celestial-explorer small {
+  color: #b2c2d5;
+}
+.celestial-explorer aside button,
+.celestial-explorer aside select {
+  color: #e4edff;
+  background: transparent;
+  color: #92d6ff;
+  border: none;
+  padding: 5px 0;
+  cursor: pointer;
+  font: inherit;
+}
+.celestial-explorer label {
+  display: block;
+  margin: 6px 0;
+}
+.celestial-explorer select,
+.celestial-explorer input[type="range"] {
+  width: 100%;
+  display: block;
+}
+.celestial-explorer fieldset {
+  padding: 6px 0;
+  margin: 12px 0;
+  border: none;
+  border-block: 1px solid #344151;
+}
+.celestial-explorer fieldset label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.celestial-explorer fieldset small {
+  margin-left: auto;
+}
+.celestial-explorer i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+}
+.celestial-scale {
+  pointer-events: none;
+  position: absolute;
+  bottom: 14px;
+  right: 16px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.celestial-scale div {
+  width: 100px;
+  border: 1px solid #cbd9e8;
+  border-top: 0;
+  height: 5px;
+}
+.celestial-image {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 1;
+  background: #060b14;
+  text-align: center;
+  margin-top: 5px;
+}
+.celestial-image img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.celestial-survey a {
+  color: #9ec8fa;
+}
+.celestial-detail {
+  position: absolute;
+  z-index: 2;
+  box-sizing: border-box;
+  max-height: 90%;
+  overflow: auto;
+  padding: 10px;
+  border-radius: 6px;
+  background: #111a28f2;
+  border: 1px solid #42536b;
+  font-size: 12px;
+}
+.celestial-explorer .celestial-detail h3 {
+  margin: 0 18px 4px 0;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.celestial-detail p {
+  margin: 0 0 8px;
+}
+.celestial-explorer .celestial-close {
+  float: right;
+  line-height: 1;
+  padding: 2px 5px;
+}
+.celestial-portrait {
+  margin: 0 0 8px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #a9bcd1;
+}
+.celestial-portrait img {
+  width: 70px;
+  height: 70px;
+}
+.celestial-legend-model {
+  width: 16px;
+  height: 16px;
+  object-fit: contain;
+}
+
+.celestial-explorer .celestial-star-colors {
+  width: 16px;
+  background: linear-gradient(90deg, #93b8ff, #fff6de, #df6c52);
+}
+
+.celestial-hover-tooltip {
+  position: absolute;
+  z-index: 3;
+  width: 190px;
+  padding: 6px 9px;
+  box-sizing: border-box;
+  background: #111a28f5;
+  border: 1px solid #526680;
+  border-radius: 5px;
+  color: #eff6ff;
+  font:
+    12px / 1.35 system-ui,
+    sans-serif;
+  pointer-events: none;
+}
+
+.celestial-workspace,
+.gaia-sky,
+.celestial-sky-map {
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+}
+
+.celestial-sky-map {
+  position: relative;
+}
+.celestial-map-status {
+  position: absolute;
+  bottom: 14px;
+  left: 12px;
+  max-width: calc(100% - 130px);
+  z-index: 1;
+  pointer-events: none;
+}
+.celestial-loading {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 8px;
+  border-radius: 5px;
+  background: #111a28ed;
+  color: #e4edff;
+  font:
+    12px / 1.4 system-ui,
+    sans-serif;
+}
+.celestial-spinner {
+  display: inline-block;
+  width: 14px;
+  height: 14px;
+  flex: 0 0 14px;
+  border: 2px solid #3c526a;
+  border-top-color: #a7ceff;
+  border-radius: 50%;
+  animation: celestial-spin 0.8s linear infinite;
+}
+@keyframes celestial-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .celestial-spinner {
+    animation: none;
+  }
+}
+.celestial-stream-stats {
+  margin: 14px 0;
+  padding-top: 12px;
+  border-top: 1px solid #344151;
+}
+.celestial-explorer .celestial-stream-toggle {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 0;
+  font-weight: 600;
+}
+.celestial-stream-toggle input {
+  appearance: none;
+  background: #42536b;
+  width: 30px;
+  border-radius: 12px;
+  padding: 3px;
+  cursor: pointer;
+}
+.celestial-stream-toggle input::after {
+  display: block;
+  content: "";
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: white;
+}
+.celestial-stream-toggle input:checked {
+  background: #2185bd;
+}
+.celestial-stream-toggle input:checked::after {
+  transform: translateX(12px);
+}
+.celestial-stream-stats output {
+  display: flex;
+  gap: 24px;
+  margin: 9px 0;
+  font-size: 11px;
+  color: #aabdd2;
+}
+.celestial-stream-stats strong {
+  display: block;
+  color: #dff3ff;
+  font-size: 20px;
+  font-weight: 500;
+  line-height: 1.2;
+}
+.celestial-explorer summary {
+  cursor: pointer;
+  color: #91cff5;
+}
+.celestial-explorer details {
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.celestial-explorer aside label {
+  cursor: pointer;
+}
+.celestial-explorer aside select:hover,
+.celestial-explorer aside button:hover {
+  color: white;
+}
+.celestial-explorer aside option {
+  background: #101925;
+}
+.celestial-explorer aside legend,
+.celestial-destination span {
+  color: #9eb4cf;
+  text-transform: uppercase;
+  font-size: 10px;
+  font-weight: 650;
+  letter-spacing: 1.5px;
+}
+
+/* Override the community layout's inline dock cap only for this atlas. */
+.celestial-explorer .deck-panel-layout-edge[data-side="left"]
+  .deck-panel-chrome[data-docked="true"] {
+  width: var(--gaia-dock-width) !important;
+  max-width: none !important;
+}
+.gaia-resize {
+  display: none;
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 7px;
+  z-index: 5;
+  touch-action: none;
+  cursor: col-resize;
+  border-left: 1px solid #33465d;
+}
+.celestial-explorer:has(.deck-panel-layout-edge [data-docked="true"]) .gaia-resize {
+  display: block;
+}
+.gaia-resize:is(:hover, :focus-visible, :active) {
+  border-color: #80c9ff;
+  background: #80c9ff33;
+}
+.gaia-about {
+  padding: 0 14px 24px;
+  font: 13px / 1.55 system-ui;
+  color: #bfd0e2;
+  overflow: auto;
+  max-height: calc(100dvh - 108px);
+}
+.gaia-about h3 {
+  font-size: 15px;
+  color: white;
+  margin: 18px 0 6px;
+}
+.gaia-about p {
+  margin: 6px 0 12px;
+}
+.gaia-about a {
+  color: #8ed6ff;
+}
+.celestial-portrait canvas {
+  width: 100%;
+  display: block;
+}
+.gaia-actions {
+  display: flex;
+  gap: 5px;
+  align-items: center;
+  margin: 6px 0;
+}
+.celestial-explorer aside .gaia-actions button {
+  flex: 1;
+  min-width: 0;
+  background: #182b40;
+  color: #cee5ff;
+  border: 0;
+  border-radius: 5px;
+  padding: 5px;
+  cursor: pointer;
+}
+.celestial-explorer aside .gaia-actions button:hover,
+.gaia-actions button[aria-pressed="true"] {
+  background: #286399;
+}
+.gaia-actions img {
+  width: 100%;
+  display: block;
+  aspect-ratio: 1.55;
+  object-fit: cover;
+  margin-bottom: 3px;
+}
+.gaia-density {
+  position: absolute;
+  inset: 0;
+  z-index: 8;
+  background: #030814;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  color: #d4eaff;
+  text-align: center;
+  padding: 10px;
+  font: 14px system-ui;
+}
+.gaia-density canvas {
+  width: min(100%, 65vh);
+  image-rendering: pixelated;
+}
+.gaia-density small {
+  max-width: 410px;
+}

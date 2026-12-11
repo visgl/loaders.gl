@@ -1,0 +1,45 @@
+---
+title: Celestial atlas
+hide_title: true
+---
+
+import {ClientExample} from '../components';
+
+<ClientExample kind="celestial" />
+
+Use the dockable panel to switch between **Gaia Sky** and **3D Atlas**.
+Gaia Sky reads the published Gaia DR3 HATS Parquet partitions and can overlay
+progressive DSS2 optical imagery. The panel reports catalog and survey size
+separately from the tiles and points loaded for the current view. The 3D Atlas automatically streams finer samples as you pan and zoom.
+Open **About** to see how loaders.gl reads selected Parquet columns and HiPS tiles
+and how deck.gl draws them. The tab includes survey credits and selection limits.
+
+**Start tour** travels from nearby stars to Andromeda. Double-click an object to fly to it.
+In the Magellanic Clouds, candidate stars share their galaxy's assumed distance.
+DSS2 photographs show the view from Earth, projected onto the galaxy's tangent plane.
+
+**Face-on** and **Edge-on** show the fixed all-sky sample in 40 pc bins around the Sun.
+Counts exclude live partitions and the separate nearby sample. Selection favors reliable parallaxes.
+Click the active projection again to return to the starfield.
+The browser converts reliable parallaxes to Cartesian positions and preserves
+Gaia color and brightness measurements.
+
+The four catalog layers share a heliocentric Cartesian frame measured in parsecs. Drag to orbit,
+scroll to zoom, or choose a scale. Select a point to assemble a north-up Digitized Sky Survey image centered on it.
+The [HiPS image source](/docs/modules/scientific/hips) reads the DSS survey. Tile order controls angular detail independently of the 3D camera. Galaxy symbols use catalog morphology, diameter and apparent flattening. Gas giants and
+black-hole silhouettes are illustrative. The Galactic pole axis extends in both directions
+through Sagittarius A*. Choose **Center on Sagittarius A*** to orbit its anchor.
+
+The nearby-star sample fills a sphere of radius 20 pc around the Sun. Its markers shrink with the projected extent of that sphere as you zoom out. Star hue follows Gaia BP−RP. Star size shows intrinsic G-band brightness by default; choose **From Earth** to see apparent brightness. Hover for a quick reading or click to pin its measurements and imagery beside the star. Press Escape to dismiss.
+
+The snapshots include Gaia DR3 stars within 20 pc with parallax signal-to-noise above 20,
+869 galaxies from Karachentsev et al. (2013), three confirmed exoplanet hosts, and Gaia DR4
+confidence-level-1 black-hole binaries. Planet and binary markers locate the stellar system.
+The optical images show the surrounding sky. Distances from Gaia parallaxes are approximate.
+
+[Gaia archive](https://gea.esac.esa.int/archive/) ·
+[Nearby galaxy catalog](https://cdsarc.cds.unistra.fr/viz-bin/cat/J/AJ/145/101) ·
+[NASA Exoplanet Archive](https://exoplanetarchive.ipac.caltech.edu/docs/GaiaMission.html) ·
+[DSS survey credits](https://alasky.cds.unistra.fr/DSS/DSSColor/properties)
+
+At a given zoom, black-hole marker diameter scales linearly with Gaia DR4’s estimated dark-companion mass (`m2`, in solar masses). The bright approaching limb and lensed far side of the disk are illustrative, including for dormant systems.
