@@ -2,6 +2,13 @@
 
 ## v5.0
 
+### v5.0.7
+
+- Decode all six GeoParquet 1.1 single-geometry encodings in GeoJSON output. Read native Parquet `GEOMETRY` and `GEOGRAPHY` columns as GeoArrow WKB without a `geo` footer entry (#4793, #4800).
+- Repack glTF vertex attributes that WebGPU cannot bind directly (#4801).
+- Preserve feature identity across tile material parts, select the referenced metadata table, support draft text mappings, and add opt-in flat normals for SLPK (#4780–#4782, #4785).
+- Repair responsive website navigation, examples, and styles (#4786, #4787, #4789, #4792, #4797–#4799).
+
 ### v5.0.6
 
 - Add a conservative culling box to TileMatrix traversal and preserve explicit leaves beyond understated implicit depth (#4738, #4740).
