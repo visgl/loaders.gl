@@ -1518,6 +1518,11 @@
           },
           {
             "type": "doc",
+            "id": "modules/scientific/hips/README",
+            "label": "@loaders.gl/scientific/hips"
+          },
+          {
+            "type": "doc",
             "id": "modules/scientific/fits/README",
             "label": "@loaders.gl/scientific/fits"
           },
