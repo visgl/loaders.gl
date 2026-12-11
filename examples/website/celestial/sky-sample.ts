@@ -5,7 +5,16 @@ import type {RecordBatch} from 'apache-arrow';
 export class SkySample {
   /** Bounded angular positions, in degrees. */
   readonly points: [number, number][] = [];
+  /** Number of eligible rows before reservoir sampling. */
   private seen = 0;
+  /** Number of rows examined, including positions outside the sampled field. */
+  private rows = 0;
+
+  /** Only a finished scan with no clipped rows can be reused across arbitrary pans. */
+  get includesAllDirections(): boolean {
+    return this.rows === this.seen;
+  }
+
   private readonly sine: number;
   private readonly cosine: number;
   private readonly halfWidth: number;
@@ -25,6 +34,7 @@ export class SkySample {
 
   /** Clip before sampling, giving late batches the same eligibility as early ones. */
   add(batch: RecordBatch) {
+    this.rows += batch.numRows;
     const longitudes = batch.getChild('ra')!;
     const latitudes = batch.getChild('dec')!;
     for (let row = 0; row < batch.numRows; row++) {

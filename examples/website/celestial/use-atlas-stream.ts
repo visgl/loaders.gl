@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import type {LoadProgress} from './loading-status';
 import React, {useEffect, useRef, useState} from 'react';
 import type {OrbitViewState} from '@deck.gl/core';
 import type {Catalog, SkyObject} from './catalog';
@@ -42,6 +43,7 @@ export function useAtlasStream({
   );
   const [sectors, setSectors] = useState<GaiaStarSector[]>([]);
   const [hatsStatus, setHatsStatus] = useState('');
+  const [progress, setProgress] = useState<LoadProgress>();
   const [hatsLoading, setHatsLoading] = useState(false);
   const [hatsSource, setHatsSource] = useState<GaiaHatsSource>();
   const prefix = cloud ? cloud.galaxy.name + ':' : '';
@@ -130,6 +132,13 @@ export function useAtlasStream({
     /** Keep partially read partitions on screen while adjacent scans are scheduled. */
     function publish() {
       setSectors(requested.flatMap((url) => cache.get(url) || samples.get(url) || []));
+      const total = requested.length;
+      const completed = requested.filter((url) => cache.has(url)).length;
+      setProgress((previous) =>
+        previous?.total === total && previous.completed === completed
+          ? previous
+          : {completed, total}
+      );
       setHatsLoading(Boolean(active.size || queue.current.length));
     }
     /** Fill free slots without restarting overlapping scans after a camera change. */
@@ -187,5 +196,13 @@ export function useAtlasStream({
     [liveGaia, hatsStars, overviewNames, cloud]
   );
 
-  return {sectors, hatsStatus, hatsLoading, sectorKey, detailStars, openingIndex: !hatsSource};
+  return {
+    sectors,
+    progress,
+    hatsStatus,
+    hatsLoading,
+    sectorKey,
+    detailStars,
+    openingIndex: !hatsSource
+  };
 }

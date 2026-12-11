@@ -4,12 +4,7 @@ import {tableFromArrays} from 'apache-arrow';
 import {SkySample} from '../../../../examples/website/celestial/sky-sample';
 import {countStars} from '../../../../examples/website/celestial/density';
 import type {SkyObject} from '../../../../examples/website/celestial/catalog';
-import {getHiPSTile} from '../../src/hips';
-import {
-  coversSkyField,
-  coversPartition,
-  padSkyField
-} from '../../../../examples/website/celestial/sky-coverage';
+import {coversSkyField, padSkyField} from '../../../../examples/website/celestial/sky-coverage';
 
 test('caps Gaia stars after clipping across the RA seam and later batches', () => {
   const sample = new SkySample(0, 0, 2, 1, 1500);
@@ -51,9 +46,15 @@ test('Gaia Sky reuses nearby fields across RA zero but rejects stale coverage an
   expect(coversSkyField(field, [179, 0, 20, 0.75])).toBe(false);
 });
 
-test('Gaia Sky distinguishes complete HATS cells from clipped edge samples', () => {
-  const {pixel} = getHiPSTile(7, 266, -29);
-  const url = `/Norder=7/Dir=0/Npix=${pixel}.parquet`;
-  expect(coversPartition(url, [266, -29, 20, 1])).toBe(true);
-  expect(coversPartition(url, [266, -29, 0.01, 1])).toBe(false);
+test('Gaia Sky detects a clipped polar row even after filling the reservoir', () => {
+  const sample = new SkySample(0, 90, 83, 1, 1);
+  sample.add(tableFromArrays({ra: [0, 90], dec: [85, 80]}).batches[0]);
+  expect(sample.points).toHaveLength(1);
+  expect(sample.includesAllDirections).toBe(true);
+
+  // The curved edge falls outside the tangent plane in a later batch.
+  sample.add(tableFromArrays({ra: [0], dec: [44]}).batches[0]);
+  expect(sample.includesAllDirections).toBe(false);
+  sample.add(tableFromArrays({ra: [0], dec: [89]}).batches[0]);
+  expect(sample.includesAllDirections).toBe(false);
 });

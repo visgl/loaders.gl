@@ -122,7 +122,11 @@ the latest 48 tiles. Each HATS scan samples a region 50% wider and taller
 than the viewport. Panning reuses matching partitions and pending reads when
 the padded field still covers the visible corners. Zooming in requests a finer
 sample when the cached field is more than twice the visible width or height.
-The loaded point counter includes the offscreen margin. The TSV path also limits the response bytes it decodes.
+The loaded point counter includes the offscreen margin.
+
+In both views the progress bar counts completed partitions in the current
+selection, including cache hits. Partial batches can add stars before a partition
+finishes. Partitions vary in size, so this count does not estimate bytes or time. The TSV path also limits the response bytes it decodes.
 
 [MAST Gaia DR3](https://registry.opendata.aws/mast-gaia-dr3/) ·
 [CDS Gaia DR3 catalog registry](https://alasky.cds.unistra.fr/MocServer/query?ID=CDS%2FI%2F355%2Fgaiadr3&fmt=html&get=record)

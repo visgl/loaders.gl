@@ -104,7 +104,14 @@ export function Atlas({controls, assetPath}: {controls?: HTMLElement; assetPath:
         )}
         {(loadingMessage || waitingForImage) && (
           <div className="celestial-map-status">
-            <LoadingStatus>{loadingMessage || 'Loading DSS2 imagery…'}</LoadingStatus>
+            <LoadingStatus
+              progress={
+                state.liveGaia && state.stream.hatsLoading ? state.stream.progress : undefined
+              }
+              unit="sectors"
+            >
+              {loadingMessage || 'Loading DSS2 imagery…'}
+            </LoadingStatus>
           </div>
         )}
         {density && <Density edgeOn={density === 'Edge-on'} stars={overview} />}

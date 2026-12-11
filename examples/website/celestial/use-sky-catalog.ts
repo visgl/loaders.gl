@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: MIT
+import type {LoadProgress} from './loading-status';
 import {useEffect, useRef, useState} from 'react';
 import {SkySample} from './sky-sample';
 import {openGaia, type GaiaHatsSource} from './gaia-hats';
 import {getHiPSTile} from '@loaders.gl/scientific/hips';
 import {getSkyDirection} from './hips-layer';
-import {coversSkyField, coversPartition, padSkyField, type SkyField} from './sky-coverage';
+import {coversSkyField, padSkyField, type SkyField} from './sky-coverage';
 
 const ROOT = 'https://hipscat.cds.unistra.fr/HiPSCatService/I/355/gaiadr3';
 const POINTS_PER_TILE = 1500;
@@ -115,6 +116,9 @@ async function readSkyTile(url: string, tile: PendingTile, source?: GaiaHatsSour
       tile.publish();
     }
   }
+  // Curved polar edges can extend beyond all four HEALPix corners.
+  // Decide coverage from the rows, and only after the last batch.
+  tile.whole = sample.includesAllDirections;
   tile.points = sample.points;
 }
 
@@ -193,6 +197,7 @@ export function useSkyCatalog(
   }, []);
   const [tiles, setTiles] = useState<Point[][]>([]);
   const [status, setStatus] = useState('');
+  const [progress, setProgress] = useState<LoadProgress>();
   const [loading, setLoading] = useState(true);
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
@@ -282,6 +287,10 @@ export function useSkyCatalog(
       } else queue.push(url);
     }
 
+    const total = urls.length;
+    let completed = total - queue.length;
+    setProgress({completed, total});
+
     /** Attach to a retained scan or start a new reader for an uncovered tile. */
     async function scan(url: string) {
       let tile = active.get(url);
@@ -289,7 +298,7 @@ export function useSkyCatalog(
         const field = padSkyField(footprint);
         tile = {
           field,
-          whole: !url.endsWith('.parquet') || coversPartition(url, field),
+          whole: !url.endsWith('.parquet'),
           points: [],
           controller: new AbortController(),
           done: Promise.resolve(),
@@ -309,6 +318,8 @@ export function useSkyCatalog(
         await sample.done;
         if (!current || sample.controller.signal.aborted) return;
         skyCache.delete(url);
+        completed++;
+        setProgress({completed, total});
         skyCache.set(url, {field: sample.field, whole: sample.whole, points: sample.points});
         if (skyCache.size > CACHE_LIMIT) skyCache.delete(skyCache.keys().next().value!);
         displayed.set(url, sample.points);
@@ -338,5 +349,12 @@ export function useSkyCatalog(
     };
   }, [selection, hatsSource, attempt, showStars]);
 
-  return {tiles, loading, status, catalogSize, retry: () => setAttempt((previous) => previous + 1)};
+  return {
+    tiles,
+    progress,
+    loading,
+    status,
+    catalogSize,
+    retry: () => setAttempt((previous) => previous + 1)
+  };
 }

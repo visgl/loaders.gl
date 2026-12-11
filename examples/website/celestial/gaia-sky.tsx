@@ -49,7 +49,7 @@ export function GaiaSky({
   const [longitude, latitude] = center;
   const fieldHeight = (field * size.height) / size.width;
 
-  const {tiles, loading, status, catalogSize, retry} = useSkyCatalog(
+  const {tiles, progress, loading, status, catalogSize, retry} = useSkyCatalog(
     center,
     field,
     fieldHeight,
@@ -157,10 +157,8 @@ export function GaiaSky({
         />
         {((showStars && loading) || (showDss && imageOrder === undefined && !imageStatus)) && (
           <div className="celestial-map-status">
-            <LoadingStatus>
-              {showDss && imageOrder === undefined && !imageStatus
-                ? 'Loading DSS2 imagery…'
-                : 'Loading Gaia catalog tiles…'}
+            <LoadingStatus progress={showStars && loading ? progress : undefined}>
+              {showStars && loading ? 'Streaming Gaia stars…' : 'Loading DSS2 imagery…'}
             </LoadingStatus>
           </div>
         )}
