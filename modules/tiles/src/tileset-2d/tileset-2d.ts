@@ -549,8 +549,9 @@ export class Tileset2D<DataT = any, ViewStateT = unknown> {
       throw new RangeError('Expected finite levels with fallbackZoom <= coverageZoom.');
     }
     const minimum = this._minZoom ?? 0;
-    const coverage = Math.max(minimum, coverageZoom);
-    const fallback = Math.max(minimum, fallbackZoom);
+    const maximum = this._maxZoom ?? Infinity;
+    const coverage = Math.max(minimum, Math.min(maximum, coverageZoom));
+    const fallback = Math.max(minimum, Math.min(maximum, fallbackZoom));
     const selectedIds = new Set(selectedTiles.map(tile => tile.id));
     const candidates = new Map<string, {index: TileIndex; rank: number}>();
 
@@ -578,7 +579,7 @@ export class Tileset2D<DataT = any, ViewStateT = unknown> {
         }
         zoom = parentZoom;
         immediate = false;
-        if (rank === null || zoom > (this._maxZoom ?? Infinity)) continue;
+        if (rank === null || zoom > maximum) continue;
         const id = this.getTileId(index);
         if (!selectedIds.has(id) && rank < (candidates.get(id)?.rank ?? Infinity)) {
           candidates.set(id, {index, rank});

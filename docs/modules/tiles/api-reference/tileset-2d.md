@@ -308,7 +308,7 @@ tileset.updateConsumer(viewId, selectedTiles, visibleTiles, {
 
 Only immediate parents at or above `coverageZoom` receive rank 0. Omit `fallbackZoom` to
 request a single coarse level. Both levels must be finite, with `fallbackZoom <= coverageZoom`.
-Levels below `minZoom` are raised to that minimum (default 0). Each coarse target uses
+Targets are clamped to `minZoom` (default 0) and `maxZoom` before traversal. Each coarse target uses
 the first ancestor at or below that level, within the source zoom limits. For example, a
 9 → 5 → 3 hierarchy with targets 6 and 4 uses levels 5 and 3. Fractional targets work the same way.
 Traversal follows the adapter hierarchy and stops at a null parent. Shared ancestors receive

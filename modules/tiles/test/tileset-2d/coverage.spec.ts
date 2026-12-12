@@ -139,3 +139,13 @@ test('Tileset2D#rejects invalid floors and non-decreasing parents before loading
   expect(tileset.getTile({x: 0, y: 0, z: 2})).toBeUndefined();
   tileset.finalize();
 });
+
+test('Tileset2D#clamps overzoomed coverage and fallback targets before traversal', () => {
+  const tileset = createTileset({}, 0, 6);
+  const tile = tileset.getTile({x: 0, y: 0, z: 10}, true);
+  const coverage = tileset.getCoverageTiles([tile], {coverageZoom: 9, fallbackZoom: 8});
+  expect([...coverage].map(([ancestor, rank]) => [ancestor.zoom, rank])).toEqual([[6, 1]]);
+  expect(tileset.getTile({x: 0, y: 0, z: 9})).toBeUndefined();
+  expect(tileset.getTile({x: 0, y: 0, z: 8})).toBeUndefined();
+  tileset.finalize();
+});
