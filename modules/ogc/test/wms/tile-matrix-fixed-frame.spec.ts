@@ -56,7 +56,7 @@ test('shared Tileset2D requests canonical native tiles through the actual OGC so
   const tileset = Tileset2D.fromTileSource(source, {adapter});
   const indices = tileset.getTileIndices({viewState: FRAME, zRange: null});
   const tiles = indices.map(index => tileset.getTile(index, true));
-  const content = await Promise.all(tiles.map(tile => tile.data));
+  const content = await Promise.all(tiles.map(tile => tile.whenReady()));
   const tileRequests = fetcher.mock.calls.filter(([url]) => String(url).includes('/ogc/tiles/'));
   expect(tileRequests.map(([url]) => String(url))).toEqual([
     'https://example.invalid/ogc/tiles/survey%3Adetail/1/0',
@@ -124,7 +124,7 @@ test.each([
   try {
     const [oldIndex] = tileset.getTileIndices({viewState: FRAME, zRange: null});
     const oldTile = tileset.getTile(oldIndex, true);
-    const oldLoad = oldTile.data;
+    const oldLoad = oldTile.whenReady();
     const {signal} = await firstRequest;
     tileset.prepareTiles();
     expect(tileset.tiles).toEqual([oldTile]);
@@ -158,7 +158,7 @@ test.each([
     const newTile = tileset.getTile(newIndex, true);
     expect(newTile).not.toBe(oldTile);
     expect(newTile.bbox).toMatchObject({left: changed === 'grid' ? 500016 : 500000});
-    expect(new Uint8Array((await newTile.data) as ArrayBuffer)).toEqual(new Uint8Array([2]));
+    expect(new Uint8Array((await newTile.whenReady()) as ArrayBuffer)).toEqual(new Uint8Array([2]));
     completeFirstRequest(new Response(new Uint8Array([1])));
     await oldLoad;
     expect(discarded).toHaveBeenCalledTimes(1);

@@ -34,7 +34,7 @@ test('TerrainSource shares decoded terrain through one tileset across consumers'
   const first = tileset.getTile(index, true);
   const second = tileset.getTile(index, true);
   expect(first).toBe(second);
-  const content = await first.data;
+  const content = await first.whenReady();
   expect(content).not.toBeNull();
   expect(loadTile).toHaveBeenCalledTimes(1);
   expect(loadTile).toHaveBeenCalledWith(
