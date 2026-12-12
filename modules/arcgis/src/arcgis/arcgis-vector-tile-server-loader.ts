@@ -20,6 +20,12 @@ import type {
   VectorTileSource
 } from '@loaders.gl/core/loader-utils';
 import {DataSource, getTileGridMatrixId} from '@loaders.gl/core/loader-utils';
+import {
+  getVectorAvailability,
+  readTilemap,
+  validateTileAddresses,
+  type TileAddress
+} from './arcgis-tilemap';
 import {createArcGISTileGrid} from './arcgis-tile-grid';
 import {MVTLoader, type MVTLoaderOptions} from '@loaders.gl/tiles/mvt';
 import type {Schema} from '@loaders.gl/core/schema';
@@ -85,6 +91,22 @@ export class ArcGISVectorTileServerSource
         spriteURL: this.getSpriteURL()
       }
     };
+  }
+
+  /** Read a single VectorTileServer quadtree for a batch, preserving unknown external subtrees. */
+  async getTileAvailability(
+    tiles: readonly TileAddress[],
+    signal?: AbortSignal
+  ): Promise<(boolean | undefined)[]> {
+    signal?.throwIfAborted();
+    validateTileAddresses(tiles);
+    if (!tiles.length) return [];
+    const levels = tiles.map(tile => Number(getTileGridMatrixId(this.tileGrid, tile)));
+    const url = new URL(this.getResourceURL('/tilemap'));
+    url.searchParams.set('f', 'json');
+    const map = await readTilemap(await this.fetch(url.toString(), {signal}));
+    if (map === null) return tiles.map(() => false);
+    return tiles.map(({x, y}, i) => getVectorAvailability(map?.index, levels[i], x, y));
   }
 
   /** Fetches one raw PBF tile from the ArcGIS tile endpoint. */
