@@ -25,6 +25,9 @@ import {Tile2D, Tile2DCache, Tileset2D, STRATEGY_DEFAULT, STRATEGY_NEVER} from '
 | `Tileset2DBaseProps` | Type |
 | `Tileset2DProps` | Type |
 | `Tile2DListener` | Type |
+| `Tile2DRequest` | Type |
+| `Tile2DRequestScheduler` | Interface |
+| `Tileset2DViewOptions` | Type |
 | `Tile2D` | Class |
 | `Tile2DHeader` | Type |
 | `Tile2DContentState` | Type |
