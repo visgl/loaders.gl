@@ -12,6 +12,12 @@ Update package imports first, then check the source APIs, output shapes, and cod
 
 ## Updating from 5.0.0[​](#updating-from-500 "Direct link to Updating from 5.0.0")
 
+In [Tileset2D](https://loaders.gl/next/docs/modules/tiles/api-reference/tileset-2d.md), replace the runtime `Tile2DHeader<T>` with `Tile2D<T>`. `Tile2DHeader` now describes only `tile.header`.
+
+* Replace `tile.data` with `tile.content` for synchronous access or `await tile.whenReady()` to wait.
+* Replace `tile.isLoaded` with `tile.isSettled` for completion or `tile.contentReady` for success. Use `tile.contentState` for loading and failure checks.
+* Replace `tile.setNeedsReload()` with `tileset.invalidateTile(tile)`. The tileset handles loading and cancellation. Use `tileset.getTile(index, true)` to request content and configure `getTileData` on the tileset. Direct `loadData`, `abort`, `Tile2DLoadDataProps` and assignment to `tile.content` are no longer supported.
+
 To retain HTTP range coalescing, wrap `HttpFile` in `ScheduledReadableFile`. Move `rangeScheduler` to the wrapper’s `scheduler` option and `rangeSchedulerProps` to `schedulerProps`. Direct `HttpFile.read()` calls issue their exact ranges. See [ScheduledReadableFile](https://loaders.gl/next/docs/modules/core/loader-utils/api-reference/scheduled-readable-file.md).
 
 `GLBLoader` returns native Arrow tables and record batches. Replace reads of the former `glb.json` property with `getGLBJSONBytes(table)` from `@loaders.gl/scene/glb` followed by UTF-8 decoding and JSON parsing. Read raw BIN bytes from the table's `chunkData` column, using `chunkType` and `chunkIndex` to identify the chunk. Use `GLTFLoader` for the decoded scene.

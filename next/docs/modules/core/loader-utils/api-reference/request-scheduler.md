@@ -117,7 +117,7 @@ const bytes = await scheduler.scheduleTask(async signal => {
 
 Aborting queued work removes it immediately. An active callback receives the same signal and keeps its slot until it settles, so canceling a wait cannot start a replacement while the transfer is still active. Schedule the network transfer itself, including consumption of the response body.
 
-### `scheduleRequest(handle: any, getPriority?: () => number): Promise<{done: () => any)}>`[​](#schedulerequesthandle-any-getpriority---number-promisedone---any "Direct link to schedulerequesthandle-any-getpriority---number-promisedone---any")
+### `scheduleRequest<T>(handle: T, getPriority?: (handle: T) => number): Promise<{done: () => void} | null>`[​](#schedulerequestthandle-t-getpriority-handle-t--number-promisedone---void--null "Direct link to schedulerequestthandle-t-getpriority-handle-t--number-promisedone---void--null")
 
 Called by an application that wants to issue a request, without having it deeply queued by the browser
 
@@ -126,7 +126,7 @@ When the returned promise resolved, it is OK for the application to issue a requ
 Parameters
 
 * `handle` an arbitrary handle to identify the request, e.g. a URL string
-* `getPriority` will be called when request "slots" open up, allowing the caller to update priority or cancel the request Highest priority executes first, priority < 0 cancels the request
+* `getPriority` will be called when request "slots" open up, allowing the caller to update priority or cancel the request The callback receives the original handle. Lower values run first. A negative value cancels the queued request.
 
 Returns a promise that
 

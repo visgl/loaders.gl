@@ -84,13 +84,19 @@ const tileset = new Tileset2D({
 You can also construct it directly from a loaders.gl `TileSource`.
 
 ```
-import {Tileset2D} from '@loaders.gl/tiles/tileset-2d';
+import {Tileset2D, Tile2DCache} from '@loaders.gl/tiles/tileset-2d';
 
 
 
-const tileset = Tileset2D.fromTileSource(tileSource, {
+const tileset = new Tileset2D({
 
-  maxCacheByteSize: 32 * 1024 * 1024
+  source,
+
+  adapter,
+
+  requestScheduler,
+
+  cache: new Tile2DCache({maxEntries: 500, maxBytes: 256 * 1024 * 1024})
 
 });
 ```
@@ -117,7 +123,8 @@ Key options:
 * `tileSize`: tile size in pixels
 * `maxCacheSize`: tile-count high-water mark, default `100`
 * `maxCacheByteSize`: retained-byte high-water mark, unlimited by default
-* `maxRequests`: concurrent request limit
+* `requestScheduler` accepts a shared `RequestScheduler` or an object implementing its `scheduleRequest` method. Set it to `null` to restore the local scheduler. Changes apply to future requests. Each load uses a distinct handle containing `tile` and `loaderId`.
+* `maxRequests` limits local concurrency and controls pruning of unused requests. A shared scheduler owns its concurrency and debounce settings.
 * `debounceTime`: request scheduling debounce in milliseconds
 * `zoomOffset`: integer zoom adjustment
 * `onTileLoad`: callback after a tile loads successfully
@@ -131,21 +138,33 @@ Key options:
 * `selectedTiles`: selected tiles across attached views
 * `visibleTiles`: visible tiles across attached views
 * `loadingTiles`: cache entries with in-flight requests
-* `unloadedTiles`: cache entries whose `isLoaded` flag is false (pending, canceled, or stale)
+* `unloadedTiles`: pending, canceled or stale tiles
 * `stats`: live counters for cache and consumer state
 
 ## Methods[​](#methods "Direct link to Methods")
 
 * `attachConsumer(id)`: register a consumer identified by a symbol
-* `updateConsumer(id, selectedTiles, visibleTiles)`: update a consumer's retained tiles
+* `updateConsumer(id, selectedTiles, visibleTiles, options?)`: update a consumer's retained tiles
 * `detachConsumer(id)`: remove a consumer and prune unused requests and cache entries
 * `getTileIndices(context)`: select indices through the configured traversal adapter
 * `getTile(index, create?)`: access a tile, optionally creating and loading it
+* `invalidateTile(tile)`: mark one cached tile stale and cancel its pending request
 * `prepareTiles()`: rebuild cached parent/child links and the sorted `tiles` list
 * `setOptions(options)`: update runtime options
 * `reloadAll()`: mark selected and visible fallback tiles stale and evict unused entries
 * `subscribe(listener)`: observe tile and metadata events
 * `finalize()`: abort requests and clear the cache
+
+## Tile2DCache[​](#tile2dcache "Direct link to Tile2DCache")
+
+Pass `source` or use the existing `tileSource` alias or `Tileset2D.fromTileSource(source, options)`. When both names occur in the same call, `source` wins.
+
+Each tileset has one `tileset.cache`. Supply it at construction to replace the default storage. Its `maxEntries` and `maxBytes` override the `maxCacheSize` and `maxCacheByteSize` shorthands. The defaults are 100 entries and unlimited bytes. Share the tileset among views. Calling `finalize()` empties and detaches its cache so a new tileset can use it.
+
+* `getStats()` returns a snapshot of `size`, `byteLength`, `maxEntries` and `maxBytes`. Pending tiles count toward the entry limit.
+* `getTile(id)` refreshes recency. `hasTile(id)` and `getTiles()` inspect entries without refreshing them.
+* `trimToBudget()` evicts eligible entries to meet the limits. Selected tiles and visible placeholders stay resident.
+* `clearTiles()` clears all selections, aborts pending loads and releases every entry. Traverse again before requesting tiles.
 
 ## Retention and ownership[​](#retention-and-ownership "Direct link to Retention and ownership")
 
@@ -173,14 +192,31 @@ The `stats` property is a probe.gl `Stats` object with these counters:
 
 Subscribe with `subscribe({onStatsChange})` and call the returned function to unsubscribe. Direct tile requests update cache and loading counts immediately; synchronous request notifications are coalesced into one microtask. Consumer updates, reload, detach, load/error completion, and finalization publish refreshed counters. Eviction emits `onTileUnload` for each removed tile, then publishes one consistent statistics snapshot for the batch. Read batch totals in `onStatsChange` rather than in individual unload callbacks.
 
-## Failed tile caching[​](#failed-tile-caching "Direct link to Failed tile caching")
+## Tile2D[​](#tile2d "Direct link to Tile2D")
 
-Failed tile requests are cached as settled tile entries with:
+Each cached `Tile2D` has a stable `header` with the resolved index, ID, zoom, bounds and adapter metadata. Views share the tile and track selection and visibility independently.
 
-* `content = null`
-* `error` set on the corresponding `Tile2DHeader`
+```
+const tile = tileset.getTile(index, true);
 
-This prevents repeated requests for the same failing tile until the tileset is explicitly reloaded, for example with `reloadAll()`.
+const current = tile.content; // Available immediately, even during a refresh
+
+const result = await tile.whenReady();
+
+if (tile.contentState === 'failed') console.warn(tile.error);
+```
+
+`whenReady()` waits for pending work and returns the available payload. It never starts a request. Read `contentState` to distinguish a successful empty response from a failure.
+
+| State      | Meaning                                              |
+| ---------- | ---------------------------------------------------- |
+| `unloaded` | No current request or payload                        |
+| `loading`  | Queued or fetching, possibly with a previous payload |
+| `ready`    | Successful response, including `null`                |
+| `expired`  | Marked for refresh                                   |
+| `failed`   | Cached failure with an `error` and null content      |
+
+`contentReady` indicates success. `isSettled` includes failed requests so a view can finish loading even if a tile fails. To retry a failed tile, call `tileset.invalidateTile(tile)` then `tileset.getTile(tile.index, true)`. The tile retains its identity until eviction.
 
 ## Traversal adapter and native identity[​](#traversal-adapter-and-native-identity "Direct link to Traversal adapter and native identity")
 
@@ -197,3 +233,59 @@ This prevents repeated requests for the same failing tile until the tileset is e
 When these hooks are omitted, identity and parents retain their existing XYZ behavior. Custom non-quadtree adapters should explicitly return `null` for an unknown parent. Changing the source or adapter clears cache entries and consumer selections, aborts pending requests, and prevents late metadata from the previous source from replacing the new metadata. Consumers must reselect.
 
 For an example of these hooks in a native-frame integration, see the [TileMatrix adapter](https://loaders.gl/next/docs/modules/tiles/api-reference/tile-matrix.md#tilematrix-traversal-in-tileset2d).
+
+## Sharing request slots and retaining fallback tiles[​](#sharing-request-slots-and-retaining-fallback-tiles "Direct link to Sharing request slots and retaining fallback tiles")
+
+```
+import {RequestScheduler} from '@loaders.gl/core/loader-utils';
+
+
+
+const requestScheduler = new RequestScheduler({maxConcurrency: 8});
+
+imagery.setOptions({requestScheduler});
+
+elevation.setOptions({requestScheduler});
+```
+
+After traversal, pass a map of fallback tiles to nonnegative ranks as `coverageTiles` and an ordered list of destination tile indices as `preloadIndices`. Lower ranks run first. The scheduler prioritizes destinations, then ordinary requests, then coverage. These extra tiles do not change selection or visibility. Pass only the first three arguments on the next update to release both groups. Other consumers retain their own requests.
+
+Selected and visible tiles take precedence over speculative loads. Coverage takes precedence over destinations during eviction. With a finite byte budget, one destination can load before the first successful response. A missing or zero `byteLength` counts as zero bytes. The entry limit still applies. Subsequent updates reserve the largest observed payload size for each pending request. When data arrives, the cache uses actual byte lengths and evicts lower-priority entries as needed. Clearing the cache or replacing the source resets the estimate.
+
+```
+tileset.updateConsumer(viewId, selectedTiles, visibleTiles, {
+
+  coverageTiles: new Map([[parentTile, 0]]),
+
+  preloadIndices: destinationIndices
+
+});
+```
+
+## Sharing request results across tilesets[​](#sharing-request-results-across-tilesets "Direct link to Sharing request results across tilesets")
+
+Use a single tileset for views that share a tile hierarchy. For independent tilesets that read the same immutable data, compose a source-scoped `RequestCache` with `getTileData`. Each tileset keeps its own tiles and eviction policy.
+
+```
+import {RequestCache} from '@loaders.gl/core/loader-utils';
+
+import {Tileset2D, type TileLoadProps} from '@loaders.gl/tiles/tileset-2d';
+
+
+
+const cache = new RequestCache<ArrayBuffer>({maxEntries: 128});
+
+const getTileData = ({id, index, signal}: TileLoadProps) =>
+
+  cache.getOrLoad(id, sharedSignal => fetchTileBytes(index, sharedSignal), signal);
+
+
+
+const first = new Tileset2D({adapter, getTileData});
+
+const second = new Tileset2D({adapter, getTileData});
+```
+
+Use a separate cache per source and revision, or include the source, revision and decoding options in the key. Pass the cache's signal to the transport so one view can cancel without interrupting other readers. The owner invalidates stale entries before `reloadAll()` and clears the request cache after its last user releases it. Only share payloads that remain valid when another consumer unloads its tile.
+
+A scheduler attached to the tileset covers the full tile load. If the source already acquires a slot from the same scheduler, attach it at the source only. Nested requests can otherwise wait for a slot held by their own outer request.
