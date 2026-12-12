@@ -1,4 +1,4 @@
-import {customizeColors} from '@loaders.gl/tiles-3d/api';
+import {customizeColors, getI3STileAttributeInfo} from '@loaders.gl/tiles-3d/api';
 import {createFloat16Array, getFloat16Value, setFloat16Value} from '@loaders.gl/core/schema';
 import type {LoaderOptions} from '@loaders.gl/core/loader-utils';
 import type {Tile3D} from '@loaders.gl/tiles-3d/tileset';
@@ -16,6 +16,8 @@ export async function colorizeTile(
 
   if ((tile.content as any).customColors !== colorsByAttribute) {
     if (tile.content && colorsByAttribute) {
+      const info = getI3STileAttributeInfo(tile);
+      if (!info) return result;
       if (!(tile.content as any).originalColorsAttributes) {
         const colors = tile.content.attributes.colors;
         const originalValue = createColorCopy(colors);
@@ -36,9 +38,9 @@ export async function colorizeTile(
       const newColors = await customizeColors(
         tile.content.attributes.colors,
         tile.content.featureIds,
-        tile.header.attributeUrls,
-        tile.tileset.tileset.fields,
-        tile.tileset.tileset.attributeStorageInfo,
+        info.attributeUrls,
+        info.fields,
+        info.attributeStorageInfo,
         colorsByAttribute,
         loadOptions.i3s?.token,
         loadOptions

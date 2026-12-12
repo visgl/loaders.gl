@@ -72,7 +72,11 @@ export type {
   ImplicitTileCoordinates
 } from './tileset-3d/format-3d-tiles/implicit-tiling';
 export {I3S_CONFORMANCE_PROFILES} from './i3s/i3s-conformance';
-export {loadFeatureAttributes} from './i3s/i3s-attribute-loader-with-parser';
+export {
+  loadFeatureAttributes,
+  getI3STileAttributeInfo,
+  type I3STileAttributeInfo
+} from './i3s/i3s-attribute-loader-with-parser';
 export {I3SLEPCCDecoder} from './i3s/i3s-lepcc';
 export {
   createI3SLayerSource,

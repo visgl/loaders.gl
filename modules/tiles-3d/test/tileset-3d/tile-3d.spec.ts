@@ -6,6 +6,7 @@
 // See LICENSE.md and https://github.com/AnalyticalGraphicsInc/cesium/blob/master/LICENSE.md
 
 import {expect, test, vi} from 'vitest';
+import {getI3STileAttributeInfo} from '@loaders.gl/tiles-3d/api';
 import {Matrix4} from '@math.gl/core/matrix';
 import {TILE_CONTENT_STATE, Tile3D} from '@loaders.gl/tiles-3d/tileset';
 // @ts-ignore
@@ -112,6 +113,30 @@ const MOCK_TILESET = {
 //   const transformMatrix = Transforms.headingPitchRollToFixedFrame(transformCenter, hpr);
 //   return Matrix4.pack(transformMatrix, new Array(16));
 // }
+test('I3S attribute resources remain accessible alongside the legacy tile header', () => {
+  const attributeUrls = ['attributes/f_0/0'];
+  const attributeStorageInfo = [{key: 'f_0', name: 'OID'}];
+  const fields = [{name: 'OID', type: 'esriFieldTypeOID'}];
+  const header = {...TILE_HEADER_WITH_BOUNDING_SPHERE, attributeUrls};
+  const layer = {attributeStorageInfo, fields};
+  const tile = new Tile3D({...MOCK_TILESET, tileset: layer} as any, header);
+  expect(tile.header).toBe(header);
+  const info = getI3STileAttributeInfo(tile);
+  expect(info?.attributeUrls).toBe(attributeUrls);
+  expect(info?.attributeStorageInfo).toBe(attributeStorageInfo);
+  expect(info?.fields).toBe(fields);
+  tile.destroy();
+  expect(getI3STileAttributeInfo(tile)).toBeNull();
+});
+
+test('I3S attribute resources tolerate missing fields and require storage and URLs', () => {
+  const header = {...TILE_HEADER_WITH_BOUNDING_SPHERE, attributeUrls: ['attributes/f_0/0']};
+  const tileset = {...MOCK_TILESET, tileset: {attributeStorageInfo: [{key: 'f_0'}]}} as any;
+  expect(getI3STileAttributeInfo(new Tile3D(tileset, header))?.fields).toEqual([]);
+  expect(getI3STileAttributeInfo(new Tile3D(tileset, TILE_HEADER_WITH_BOUNDING_SPHERE))).toBeNull();
+  expect(getI3STileAttributeInfo(new Tile3D({...tileset, tileset: {}}, header))).toBeNull();
+});
+
 test('Tile3D#destroys', () => {
   // @ts-ignore
   const tile = new Tile3D(MOCK_TILESET, TILE_HEADER_WITH_BOUNDING_SPHERE);
