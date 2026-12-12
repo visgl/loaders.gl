@@ -84,7 +84,9 @@ export type Tileset2DProps<DataT = any, ViewStateT = unknown> = Omit<
 > & {
   /** Optional tile loader used when not sourcing data from a loaders.gl TileSource. */
   getTileData?: (props: TileLoadProps) => Promise<DataT | null> | DataT | null;
-  /** Optional loaders.gl TileSource backing this shared tileset. */
+  /** Source supplying metadata and tile payloads. Takes precedence over tileSource. */
+  source?: TileSource | null;
+  /** Compatibility alias for source. */
   tileSource?: TileSource | null;
 };
 
@@ -141,6 +143,7 @@ const DEFAULT_TILESET2D_PROPS: Omit<Required<Tileset2DProps>, 'getTileData'> = {
   onTileDiscard: () => {},
   onTileUnload: () => {},
   onTileError: () => {},
+  source: null,
   tileSource: null
 };
 
@@ -192,7 +195,7 @@ export class Tileset2D<DataT = any, ViewStateT = unknown> {
       ...DEFAULT_TILESET2D_PROPS,
       ...opts,
       getTileData: opts.getTileData || (() => null),
-      tileSource: opts.tileSource
+      tileSource: opts.source !== undefined ? opts.source : opts.tileSource
     } as Required<Tileset2DProps<DataT, ViewStateT>>;
 
     this._requestScheduler = this._createRequestScheduler();
@@ -204,7 +207,7 @@ export class Tileset2D<DataT = any, ViewStateT = unknown> {
     this._unloadedTileCount = 0;
 
     if (!this.opts.tileSource && !opts.getTileData) {
-      throw new Error('Tileset2D requires either `getTileData` or `tileSource`.');
+      throw new Error('Tileset2D requires either `getTileData` or `source`.');
     }
 
     this.setOptions(opts);
@@ -218,9 +221,14 @@ export class Tileset2D<DataT = any, ViewStateT = unknown> {
   /** Convenience factory for wrapping a loaders.gl `TileSource`. */
   static fromTileSource<DataT = any, ViewStateT = unknown>(
     tileSource: TileSource,
-    opts: Omit<Tileset2DProps<DataT, ViewStateT>, 'tileSource' | 'getTileData'> = {}
+    opts: Omit<Tileset2DProps<DataT, ViewStateT>, 'source' | 'tileSource' | 'getTileData'> = {}
   ): Tileset2D<DataT, ViewStateT> {
-    return new Tileset2D<DataT, ViewStateT>({...opts, tileSource});
+    return new Tileset2D<DataT, ViewStateT>({...opts, source: tileSource});
+  }
+
+  /** Current backing source, or null for callback-based loading. */
+  get source(): TileSource | null {
+    return this.opts.tileSource ?? null;
   }
 
   /** All tiles currently present in the shared cache. */
@@ -317,6 +325,7 @@ export class Tileset2D<DataT = any, ViewStateT = unknown> {
 
   /** Updates tileset options and reapplies TileSource metadata overrides. */
   setOptions(opts: Partial<Tileset2DProps<DataT, ViewStateT>>): void {
+    if (opts.source !== undefined) opts = {...opts, tileSource: opts.source};
     const previousSource = this.opts.tileSource ?? null;
     const previousAdapter = this.opts.adapter ?? null;
     const previousOnTileUnload = this.opts.onTileUnload;
@@ -585,6 +594,7 @@ export class Tileset2D<DataT = any, ViewStateT = unknown> {
       ...this._baseOpts
     } as Required<Tileset2DProps<DataT, ViewStateT>>;
 
+    resolvedOpts.source = resolvedOpts.tileSource;
     if (resolvedOpts.tileSource) {
       const tileSource = resolvedOpts.tileSource;
       resolvedOpts.getTileData = (loadProps: TileLoadProps) =>

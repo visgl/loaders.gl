@@ -464,3 +464,19 @@ test('a source request cache survives one tileset finalizing during a shared loa
   expect(cache.size).toBe(1);
   cache.clear();
 });
+
+test('source takes precedence and either name can replace it', async () => {
+  const source = {getMetadata: async () => ({}), getTileData: async () => [1]} as any;
+  const other = {...source, getTileData: async () => [2]};
+  const tileset = new Tileset2D({source, tileSource: other, adapter: TEST_ADAPTER});
+  const [index] = tileset.getTileIndices({viewState: null, zRange: null});
+  expect(await tileset.getTile(index, true).data).toEqual([1]);
+  tileset.setOptions({tileSource: other});
+  expect(tileset.source).toBe(other);
+  expect(tileset.tiles).toHaveLength(0);
+  tileset.getTileIndices({viewState: null, zRange: null});
+  expect(await tileset.getTile(index, true).data).toEqual([2]);
+  tileset.setOptions({source});
+  expect(tileset.source).toBe(source);
+  tileset.finalize();
+});
