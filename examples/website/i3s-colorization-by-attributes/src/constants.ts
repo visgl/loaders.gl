@@ -1,5 +1,5 @@
 import {MapController} from '@deck.gl/core';
-import {COLOR} from './types';
+import type {Color} from './types';
 
 export const EXAMPLES = {
   'New York': {
@@ -35,11 +35,11 @@ export const COLORIZE_MODES = ['replace', 'multiply', 'none'];
 export const COLORS_BY_ATTRIBUTE: {
   min: {
     hex: string;
-    rgba: COLOR;
+    rgba: Color;
   };
   max: {
     hex: string;
-    rgba: COLOR;
+    rgba: Color;
   };
 } = {
   min: {

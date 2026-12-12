@@ -1,4 +1,5 @@
-import Color from '@deck.gl/core';
+/** RGBA values passed to the I3S color ramp. */
+export type Color = [number, number, number, number];
 
 export type ColorsByAttribute = {
   attributeName: string;
