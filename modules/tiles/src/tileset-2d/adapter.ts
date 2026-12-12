@@ -18,6 +18,10 @@ export type Tileset2DTraversalContext<ViewStateT> = {
   maxZoom?: number;
   /** Integer zoom offset applied during tile selection. */
   zoomOffset?: number;
+  /** Minimum view zoom at which the adapter should select tiles. */
+  visibleMinZoom?: number | null;
+  /** Maximum view zoom at which the adapter should select tiles. */
+  visibleMaxZoom?: number | null;
   /** Elevation range used during geospatial tile selection. */
   zRange?: ZRange | null;
   /** Optional model matrix applied by the surrounding layer stack. */
