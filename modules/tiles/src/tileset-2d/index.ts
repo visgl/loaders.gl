@@ -29,6 +29,7 @@ export type {
   Tileset2DBaseProps,
   Tileset2DViewOptions,
   Tileset2DConsumerOptions,
+  Tileset2DCoverageOptions,
   Tileset2DProps,
   Tile2DListener
 } from './tileset-2d';

@@ -139,6 +139,14 @@ export type Tile2DListener<DataT = any> = {
   onStatsChange?: (stats: Stats) => void;
 };
 
+/** Coarse levels requested for one view, in the same units as getTileZoom. */
+export type Tileset2DCoverageOptions = {
+  /** Lowest level for immediate parent requests and the preferred coarse ancestor. */
+  coverageZoom: number;
+  /** Optional last-resort level at or below coverageZoom. Defaults to coverageZoom. */
+  fallbackZoom?: number;
+};
+
 /** Optional requests a view retains in addition to its selected and visible tiles. */
 export type Tileset2DConsumerOptions<DataT = any> = {
   /** Loaded or requested fallback tiles mapped to nonnegative priority ranks. */
@@ -522,6 +530,69 @@ export class Tileset2D<DataT = any, ViewStateT = unknown> {
     this._pruneRequests(previous);
     this._resizeCache();
     this._updateStats();
+  }
+
+  /**
+   * Request immediate parents and specified coarse ancestors, keeping the best rank per tile.
+   * Call before prepareTiles and pass the result as coverageTiles to updateConsumer.
+   * Use the first ancestor at or below each coarse target. Selection and visibility remain under the caller's control.
+   */
+  getCoverageTiles(
+    selectedTiles: readonly Tile2D<DataT>[],
+    {coverageZoom, fallbackZoom = coverageZoom}: Tileset2DCoverageOptions
+  ): Map<Tile2D<DataT>, number> {
+    if (
+      !Number.isFinite(coverageZoom) ||
+      !Number.isFinite(fallbackZoom) ||
+      fallbackZoom > coverageZoom
+    ) {
+      throw new RangeError('Expected finite levels with fallbackZoom <= coverageZoom.');
+    }
+    const minimum = this._minZoom ?? 0;
+    const maximum = this._maxZoom ?? Infinity;
+    const coverage = Math.max(minimum, Math.min(maximum, coverageZoom));
+    const fallback = Math.max(minimum, Math.min(maximum, fallbackZoom));
+    const selectedIds = new Set(selectedTiles.map(tile => tile.id));
+    const candidates = new Map<string, {index: TileIndex; rank: number}>();
+
+    for (const tile of selectedTiles) {
+      let index = tile.index;
+      let zoom = tile.zoom;
+      let immediate = true;
+      while (zoom > fallback) {
+        const parent = this.getParentIndex(index);
+        if (!parent) break;
+        index = this.opts.adapter?.resolveTileIndex?.(parent) ?? parent;
+        const parentZoom = this.getTileZoom(index);
+        if (!Number.isFinite(parentZoom) || parentZoom >= zoom) {
+          throw new RangeError('A tile parent must have a lower level index.');
+        }
+        if (parentZoom < minimum) break;
+        // Detect crossings so sparse hierarchies and fractional targets retain coverage.
+        let rank: number | null = null;
+        if (immediate && parentZoom >= coverage) {
+          rank = 0;
+        } else if (zoom > coverage && parentZoom <= coverage) {
+          rank = 1;
+        } else if (parentZoom <= fallback) {
+          rank = 2;
+        }
+        zoom = parentZoom;
+        immediate = false;
+        if (rank === null || zoom > maximum) continue;
+        const id = this.getTileId(index);
+        if (!selectedIds.has(id) && rank < (candidates.get(id)?.rank ?? Infinity)) {
+          candidates.set(id, {index, rank});
+        }
+      }
+    }
+
+    // Start higher priority loads first, even before the consumer registers its ranks.
+    const tiles = new Map<Tile2D<DataT>, number>();
+    for (const {index, rank} of [...candidates.values()].sort((a, b) => a.rank - b.rank)) {
+      tiles.set(this.getTile(index, true), rank);
+    }
+    return tiles;
   }
 
   /** Rebuilds parent/child links if the cache changed since the last traversal. */
