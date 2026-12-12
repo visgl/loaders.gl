@@ -106,6 +106,14 @@ export type Tile2DListener<DataT = any> = {
   onStatsChange?: (stats: Stats) => void;
 };
 
+/** Optional requests a view retains in addition to its selected and visible tiles. */
+export type Tileset2DConsumerOptions<DataT = any> = {
+  /** Loaded or requested fallback headers mapped to nonnegative priority ranks. */
+  coverageTiles?: ReadonlyMap<Tile2DHeader<DataT>, number>;
+  /** Destination indices in preferred request order. */
+  preloadIndices?: readonly TileIndex[];
+};
+
 type ConsumerState<DataT = any> = {
   selectedTiles: Set<Tile2DHeader<DataT>>;
   visibleTiles: Set<Tile2DHeader<DataT>>;
@@ -378,20 +386,19 @@ export class Tileset2D<DataT = any, ViewStateT = unknown> {
   /**
    * Replaces a consumer's selection, visible placeholders and optional speculative requests.
    * Coverage maps fallback headers to ranks. Destination indices load in the supplied order.
-   * Omit either optional argument to release that group for this consumer.
+   * Omit either option to release that group for this consumer.
    */
   updateConsumer(
     id: symbol,
     selectedTiles: Tile2DHeader<DataT>[],
     visibleTiles: Tile2DHeader<DataT>[],
-    coverage: ReadonlyMap<Tile2DHeader<DataT>, number> = new Map(),
-    preloadIndices: readonly TileIndex[] = []
+    {coverageTiles, preloadIndices = []}: Tileset2DConsumerOptions<DataT> = {}
   ): void {
     const previous = this._consumers.get(id);
     const consumer: ConsumerState<DataT> = {
       selectedTiles: new Set(selectedTiles),
       visibleTiles: new Set(visibleTiles),
-      coverage: new Map(coverage),
+      coverage: new Map(coverageTiles),
       preloads: new Map()
     };
     this._consumers.set(id, consumer);

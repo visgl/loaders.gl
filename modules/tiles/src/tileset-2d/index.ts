@@ -22,6 +22,7 @@ export type {
   RefinementStrategy,
   RefinementStrategyFunction,
   Tileset2DBaseProps,
+  Tileset2DConsumerOptions,
   Tileset2DProps,
   Tile2DListener
 } from './tileset-2d';

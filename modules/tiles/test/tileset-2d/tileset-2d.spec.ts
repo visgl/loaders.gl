@@ -1,6 +1,6 @@
-import {RequestScheduler} from '@loaders.gl/core/loader-utils';
+import {RequestCache, RequestScheduler} from '@loaders.gl/core/loader-utils';
 import {expect, test} from 'vitest';
-import {Tileset2D, type Tileset2DAdapter} from '@loaders.gl/tiles/tileset-2d';
+import {Tileset2D, type Tileset2DAdapter, type TileLoadProps} from '@loaders.gl/tiles/tileset-2d';
 const TEST_ADAPTER: Tileset2DAdapter<null> = {
   getTileIndices: () => [
     {x: 0, y: 0, z: 0},
@@ -279,10 +279,10 @@ test('Tileset2D shares a scheduler across consumers and ranks destinations befor
   const other = second.getTile(current, true);
   const view = Symbol();
   const destination = {...current, x: 2};
-  tileset.updateConsumer(view, [selected], [], new Map([[fallback, 0]]), [
-    destination,
-    destination
-  ]);
+  tileset.updateConsumer(view, [selected], [], {
+    coverageTiles: new Map([[fallback, 0]]),
+    preloadIndices: [destination, destination]
+  });
   expect(tileset.selectedTiles).toEqual([selected]);
   expect(tileset.visibleTiles).toEqual([selected]);
   await Promise.all([fallback.data, selected.data, other.data, tileset.getTile(destination)!.data]);
@@ -312,11 +312,14 @@ test('Tileset2D limits destination retention and releases only the last consumer
     {...a, x: 2},
     {...a, x: 3}
   ];
-  tileset.updateConsumer(first, [selected], [], new Map([[fallback, 0]]), targets);
+  tileset.updateConsumer(first, [selected], [], {
+    coverageTiles: new Map([[fallback, 0]]),
+    preloadIndices: targets
+  });
   const destination = tileset.getTile(targets[0])!;
   expect(destination.isLoading).toBe(true);
   expect(tileset.getTile(targets[1])).toBeUndefined();
-  tileset.updateConsumer(second, [selected], [], new Map(), targets);
+  tileset.updateConsumer(second, [selected], [], {preloadIndices: targets});
   tileset.detachConsumer(first);
   expect(destination.isLoading).toBe(true);
   tileset.updateConsumer(second, [selected], []);
@@ -338,14 +341,14 @@ test('Tileset2D byte budgets skip speculative loads and stale coverage does not 
   const coverage = tileset.getTile(b, true);
   const view = Symbol();
   const target = {...a, x: 2};
-  tileset.updateConsumer(view, [current], [], new Map([[coverage, 0]]));
+  tileset.updateConsumer(view, [current], [], {coverageTiles: new Map([[coverage, 0]])});
   expect(tileset.getTile(b)).toBeUndefined();
   tileset.setOptions({maxCacheSize: 2});
   const moving = Symbol();
-  tileset.updateConsumer(moving, [], [], new Map(), [target]);
+  tileset.updateConsumer(moving, [], [], {preloadIndices: [target]});
   expect(tileset.getTile(target)).toBeUndefined();
   tileset.setOptions({maxCacheByteSize: null});
-  tileset.updateConsumer(moving, [], [], new Map(), [target]);
+  tileset.updateConsumer(moving, [], [], {preloadIndices: [target]});
   expect(tileset.getTile(target)).toBeDefined();
   tileset.finalize();
 });
@@ -384,7 +387,10 @@ test('Tileset2D keeps higher-ranked destinations as another view claims cache sl
     {...a, x: 2},
     {...a, x: 3}
   ];
-  tileset.updateConsumer(Symbol(), [selected], [], new Map([[fallback, 0]]), targets);
+  tileset.updateConsumer(Symbol(), [selected], [], {
+    coverageTiles: new Map([[fallback, 0]]),
+    preloadIndices: targets
+  });
   const other = tileset.getTile({...a, x: 4}, true);
   tileset.updateConsumer(Symbol(), [other], []);
   expect(tileset.getTile(targets[1])).toBeUndefined();
@@ -417,4 +423,44 @@ test('Tileset2D reports scheduler rejection and can retry through the local queu
   await tileset.getTile(index, true).data;
   expect(tile.content).toEqual([1]);
   tileset.finalize();
+});
+
+test('a source request cache survives one tileset finalizing during a shared load', async () => {
+  const cache = new RequestCache<number[]>({maxEntries: 2});
+  let starts = 0;
+  let finish!: (data: number[]) => void;
+  const pending = new Promise<number[]>(resolve => {
+    finish = resolve;
+  });
+  const options = {
+    adapter: TEST_ADAPTER,
+    maxRequests: 0,
+    getTileData: ({id, signal}: TileLoadProps) =>
+      cache.getOrLoad(
+        id,
+        async requestSignal => {
+          starts++;
+          const data = await pending;
+          expect(requestSignal.aborted).toBe(false);
+          return data;
+        },
+        signal
+      )
+  };
+  const first = new Tileset2D(options);
+  const second = new Tileset2D(options);
+  const [index] = first.getTileIndices({viewState: null, zRange: null});
+  second.getTileIndices({viewState: null, zRange: null});
+  first.getTile(index, true);
+  const tile = second.getTile(index, true);
+  await Promise.resolve();
+  expect(cache.pendingSize).toBe(1);
+  first.finalize();
+  finish([42]);
+  await tile.data;
+  expect(tile.content).toEqual([42]);
+  expect(starts).toBe(1);
+  second.finalize();
+  expect(cache.size).toBe(1);
+  cache.clear();
 });

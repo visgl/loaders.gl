@@ -118,7 +118,7 @@ Key options:
 ## Methods
 
 - `attachConsumer(id)`: register a consumer identified by a symbol
-- `updateConsumer(id, selectedTiles, visibleTiles, coverage?, preloadIndices?)`: update a consumer's retained tiles
+- `updateConsumer(id, selectedTiles, visibleTiles, options?)`: update a consumer's retained tiles
 - `detachConsumer(id)`: remove a consumer and prune unused requests and cache entries
 - `getTileIndices(context)`: select indices through the configured traversal adapter
 - `getTile(index, create?)`: access a tile, optionally creating and loading it
@@ -214,7 +214,7 @@ late metadata from the previous source from replacing the new metadata. Consumer
 For an example of these hooks in a native-frame integration, see the [TileMatrix adapter](/docs/modules/tiles/api-reference/tile-matrix#tilematrix-traversal-in-tileset2d).
 
 
-### Sharing request slots and retaining fallback tiles
+## Sharing request slots and retaining fallback tiles
 
 ```ts
 import {RequestScheduler} from '@loaders.gl/core/loader-utils';
@@ -224,6 +224,34 @@ imagery.setOptions({requestScheduler});
 elevation.setOptions({requestScheduler});
 ```
 
-After traversal, pass a map of fallback tile headers to nonnegative ranks as `coverage` and an ordered list of destination tile indices as `preloadIndices`. Lower ranks run first. The scheduler prioritizes destinations, then ordinary requests, then coverage. These extra tiles do not change selection or visibility. Pass only the first three arguments on the next update to release both groups. Other consumers retain their own requests.
+After traversal, pass a map of fallback tile headers to nonnegative ranks as `coverageTiles` and an ordered list of destination tile indices as `preloadIndices`. Lower ranks run first. The scheduler prioritizes destinations, then ordinary requests, then coverage. These extra tiles do not change selection or visibility. Pass only the first three arguments on the next update to release both groups. Other consumers retain their own requests.
 
 Selected and visible tiles take precedence over speculative loads. Coverage takes precedence over destinations during eviction. With a finite byte budget, only tiles already retained by a view can receive destination priority because new payload sizes are unknown.
+
+
+```ts
+tileset.updateConsumer(viewId, selectedTiles, visibleTiles, {
+  coverageTiles: new Map([[parentTile, 0]]),
+  preloadIndices: destinationIndices
+});
+```
+
+## Sharing request results across tilesets
+
+Use a single tileset for views that share a tile hierarchy. For independent tilesets that read the same immutable data, compose a source-scoped `RequestCache` with `getTileData`. Each tileset keeps its own headers and eviction policy.
+
+```ts
+import {RequestCache} from '@loaders.gl/core/loader-utils';
+import {Tileset2D, type TileLoadProps} from '@loaders.gl/tiles/tileset-2d';
+
+const cache = new RequestCache<ArrayBuffer>({maxEntries: 128});
+const getTileData = ({id, index, signal}: TileLoadProps) =>
+  cache.getOrLoad(id, sharedSignal => fetchTileBytes(index, sharedSignal), signal);
+
+const first = new Tileset2D({adapter, getTileData});
+const second = new Tileset2D({adapter, getTileData});
+```
+
+Use a separate cache per source and revision, or include the source, revision and decoding options in the key. Pass the cache's signal to the transport so one view can cancel without interrupting other readers. The owner invalidates stale entries before `reloadAll()` and clears the request cache after its last user releases it. Only share payloads that remain valid when another consumer unloads its tile.
+
+A scheduler attached to the tileset covers the full tile load. If the source already acquires a slot from the same scheduler, attach it at the source only. Nested requests can otherwise wait for a slot held by their own outer request.

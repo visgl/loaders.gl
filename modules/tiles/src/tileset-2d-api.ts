@@ -15,6 +15,7 @@ export type {Tileset2DTraversalContext} from './tileset-2d/adapter';
 export type {RefinementStrategy} from './tileset-2d/tileset-2d';
 export type {RefinementStrategyFunction} from './tileset-2d/tileset-2d';
 export type {Tileset2DBaseProps} from './tileset-2d/tileset-2d';
+export type {Tileset2DConsumerOptions} from './tileset-2d/tileset-2d';
 export type {Tileset2DProps} from './tileset-2d/tileset-2d';
 export type {Tile2DListener} from './tileset-2d/tileset-2d';
 export type {Tile2DLoadDataProps} from './tileset-2d/tile-2d-header';
