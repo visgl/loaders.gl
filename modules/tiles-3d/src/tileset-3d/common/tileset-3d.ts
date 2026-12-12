@@ -878,12 +878,34 @@ export class Tileset3D {
           this._heldTiles.delete(tile);
         }
       }
-      if (omittedTiles.size > 0) {
-        // Prefer the finest drawn coverage regardless of insertion order. An ancestor
-        // remains eligible if its visible descendant leaves the view next frame.
+      if (!hasUndrawnTiles && omittedTiles.size > 0) {
+        // Only prune redundant coverage during an omission-only hold. Ordinary draw
+        // transitions still need their ancestors until all replacements have drawn.
+        const coveredAncestors = new Set<Tile3D>();
         for (const tile of fallbacks) {
           for (let ancestor = tile.parent; ancestor; ancestor = ancestor.parent) {
-            if (ancestor.refine === TILE_REFINEMENT.REPLACE) fallbacks.delete(ancestor);
+            if (coveredAncestors.has(ancestor)) break;
+            coveredAncestors.add(ancestor);
+          }
+        }
+        // A sibling with no finer coverage still needs its nearest available fallback.
+        const requiredFallbacks = new Set<Tile3D>();
+        for (const tile of omittedTiles) {
+          if (coveredAncestors.has(tile) || descendantReadiness.get(tile)) continue;
+          for (let ancestor = tile.parent; ancestor; ancestor = ancestor.parent) {
+            if (fallbacks.has(ancestor)) {
+              requiredFallbacks.add(ancestor);
+              break;
+            }
+          }
+        }
+        for (const tile of fallbacks) {
+          if (
+            tile.refine === TILE_REFINEMENT.REPLACE &&
+            coveredAncestors.has(tile) &&
+            !requiredFallbacks.has(tile)
+          ) {
+            fallbacks.delete(tile);
           }
         }
       }

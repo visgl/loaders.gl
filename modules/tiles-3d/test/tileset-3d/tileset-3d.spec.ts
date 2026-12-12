@@ -773,6 +773,15 @@ test('Tileset3D#keeps eligible coverage only in the omitted branch without polli
     expect(tileset.selectedTiles).toEqual([child]);
     expect(vi.getTimerCount()).toBe(0);
 
+    // A second omitted branch has no finer fallback, so it still needs the root.
+    unrelated.refine = TILE_REFINEMENT.REPLACE;
+    unrelated._screenSpaceError = 100;
+    unrelated.children.push(new Tile3D(tileset, {...unrelated.header, id: 'pending'}, unrelated));
+    frame.selectedTiles = [parent, unrelated];
+    tileset._updateTiles();
+    expect(tileset.selectedTiles).toEqual([root, child]);
+    frame.selectedTiles = [parent];
+
     Object.assign(child, {_visible: false});
     tileset._updateTiles();
     expect(tileset.selectedTiles).toEqual([root]);
