@@ -16,8 +16,8 @@ export type {
   Tileset2DTileContext,
   Tileset2DTraversalContext
 } from './adapter';
-export type {Tile2DLoadDataProps} from './tile-2d-header';
-export {Tile2DHeader} from './tile-2d-header';
+export type {Tile2DHeader, Tile2DContentState} from './tile-2d';
+export {Tile2D} from './tile-2d';
 export type {
   RefinementStrategy,
   RefinementStrategyFunction,

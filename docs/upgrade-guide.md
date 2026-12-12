@@ -18,6 +18,17 @@ import {DocPageHeader} from '@site/src/components/docs/doc-page-header';
 
 ## Updating from 5.0.0
 
+In [Tileset2D](./modules/tiles/api-reference/tileset-2d.md), replace the runtime
+`Tile2DHeader<T>` with `Tile2D<T>`. `Tile2DHeader` now describes only `tile.header`.
+
+- Replace `tile.data` with `tile.content` for synchronous access or `await tile.whenReady()` to wait.
+- Replace `tile.isLoaded` with `tile.isSettled` for completion or `tile.contentReady` for success.
+  Use `tile.contentState` for loading and failure checks.
+- Replace `tile.setNeedsReload()` with `tileset.invalidateTile(tile)`. The tileset handles
+  loading and cancellation. Use `tileset.getTile(index, true)` to request content and
+  configure `getTileData` on the tileset. Direct `loadData`, `abort`, `Tile2DLoadDataProps`
+  and assignment to `tile.content` are no longer supported.
+
 To retain HTTP range coalescing, wrap `HttpFile` in `ScheduledReadableFile`. Move
 `rangeScheduler` to the wrapper’s `scheduler` option and `rangeSchedulerProps` to
 `schedulerProps`. Direct `HttpFile.read()` calls issue their exact ranges. See

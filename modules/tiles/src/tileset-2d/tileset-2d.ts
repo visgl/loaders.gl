@@ -9,7 +9,14 @@ import {
 } from '@loaders.gl/core/loader-utils';
 import {Stats} from 'probe.gl/stats';
 import {Tile2DCache, type Tile2DCacheStore} from './tile-2d-cache';
-import {Tile2DHeader} from './tile-2d-header';
+import {
+  Tile2D,
+  type Tile2DHeader,
+  cancelTileLoad,
+  loadTileContent,
+  resetTileLinks,
+  linkTile
+} from './tile-2d';
 import type {Tileset2DAdapter, Tileset2DTileContext} from './adapter';
 import type {TileIndex, TileLoadProps, ZRange} from './types';
 
@@ -27,8 +34,8 @@ export const STRATEGY_DEFAULT = 'best-available';
  * to control placeholder visibility for individual tiles.
  */
 export type RefinementStrategyFunction = (
-  tiles: Tile2DHeader[],
-  setVisible: (tile: Tile2DHeader, isVisible: boolean) => void
+  tiles: Tile2D[],
+  setVisible: (tile: Tile2D, isVisible: boolean) => void
 ) => void;
 
 /** Strategy controlling how parent and child placeholder tiles are displayed while content loads. */
@@ -69,13 +76,13 @@ export type Tileset2DBaseProps<DataT = any, ViewStateT = unknown> = {
   /** Integer zoom offset applied when choosing tile levels. */
   zoomOffset?: number;
   /** Callback fired when a tile loads successfully. */
-  onTileLoad?: (tile: Tile2DHeader<DataT>) => void;
+  onTileLoad?: (tile: Tile2D<DataT>) => void;
   /** Callback for a late payload discarded after cancellation or supersession. */
-  onTileDiscard?: (tile: Tile2DHeader<DataT>, content: DataT) => void;
+  onTileDiscard?: (tile: Tile2D<DataT>, content: DataT) => void;
   /** Callback fired when a tile is evicted from cache. */
-  onTileUnload?: (tile: Tile2DHeader<DataT>) => void;
+  onTileUnload?: (tile: Tile2D<DataT>) => void;
   /** Callback fired when a tile request fails. */
-  onTileError?: (err: any, tile: Tile2DHeader<DataT>) => void;
+  onTileError?: (err: any, tile: Tile2D<DataT>) => void;
 };
 
 /** Options for creating a shared tile cache that can be reused by multiple layers and views. */
@@ -96,13 +103,13 @@ export type Tileset2DProps<DataT = any, ViewStateT = unknown> = Omit<
 /** Subscription callbacks emitted by {@link Tileset2D}. */
 export type Tile2DListener<DataT = any> = {
   /** Fired after a tile loads successfully. */
-  onTileLoad?: (tile: Tile2DHeader<DataT>) => void;
+  onTileLoad?: (tile: Tile2D<DataT>) => void;
   /** Fired after a tile request fails. */
-  onTileError?: (error: any, tile: Tile2DHeader<DataT>) => void;
+  onTileError?: (error: any, tile: Tile2D<DataT>) => void;
   /** Fired when canceled or superseded work returns a non-null payload. */
-  onTileDiscard?: (tile: Tile2DHeader<DataT>, content: DataT) => void;
+  onTileDiscard?: (tile: Tile2D<DataT>, content: DataT) => void;
   /** Fired after a tile is evicted from cache. */
-  onTileUnload?: (tile: Tile2DHeader<DataT>) => void;
+  onTileUnload?: (tile: Tile2D<DataT>) => void;
   /** Fired when metadata or effective configuration changes. */
   onUpdate?: () => void;
   /** Fired when asynchronous metadata initialization fails. */
@@ -113,19 +120,19 @@ export type Tile2DListener<DataT = any> = {
 
 /** Optional requests a view retains in addition to its selected and visible tiles. */
 export type Tileset2DConsumerOptions<DataT = any> = {
-  /** Loaded or requested fallback headers mapped to nonnegative priority ranks. */
-  coverageTiles?: ReadonlyMap<Tile2DHeader<DataT>, number>;
+  /** Loaded or requested fallback tiles mapped to nonnegative priority ranks. */
+  coverageTiles?: ReadonlyMap<Tile2D<DataT>, number>;
   /** Destination indices in preferred request order. */
   preloadIndices?: readonly TileIndex[];
 };
 
 type ConsumerState<DataT = any> = {
-  selectedTiles: Set<Tile2DHeader<DataT>>;
-  visibleTiles: Set<Tile2DHeader<DataT>>;
+  selectedTiles: Set<Tile2D<DataT>>;
+  visibleTiles: Set<Tile2D<DataT>>;
   /** Fallback tiles ranked by consumer preference. */
-  coverage: Map<Tile2DHeader<DataT>, number>;
+  coverage: Map<Tile2D<DataT>, number>;
   /** Destination tiles ranked in traversal order. */
-  preloads: Map<Tile2DHeader<DataT>, number>;
+  preloads: Map<Tile2D<DataT>, number>;
 };
 
 const DEFAULT_TILESET2D_PROPS: Omit<Required<Tileset2DProps>, 'getTileData' | 'cache'> = {
@@ -167,7 +174,7 @@ export class Tileset2D<DataT = any, ViewStateT = unknown> {
   /** Finalization releases the exclusive cache attachment. */
   private _finalized = false;
   private _dirty: boolean;
-  private _tiles: Tile2DHeader<DataT>[];
+  private _tiles: Tile2D<DataT>[];
 
   private _unloadedTileCount: number;
   private _listeners = new Set<Tile2DListener<DataT>>();
@@ -255,7 +262,7 @@ export class Tileset2D<DataT = any, ViewStateT = unknown> {
   }
 
   /** All tiles currently present in the shared cache. */
-  get tiles(): Tile2DHeader<DataT>[] {
+  get tiles(): Tile2D<DataT>[] {
     return this._tiles;
   }
 
@@ -265,12 +272,12 @@ export class Tileset2D<DataT = any, ViewStateT = unknown> {
   }
 
   /** Union of tiles selected by all attached consumers. */
-  get selectedTiles(): Tile2DHeader<DataT>[] {
+  get selectedTiles(): Tile2D<DataT>[] {
     return Array.from(this._getSelectedTilesUnion());
   }
 
   /** Union of tiles contributing to the visible result across all consumers and views. */
-  get visibleTiles(): Tile2DHeader<DataT>[] {
+  get visibleTiles(): Tile2D<DataT>[] {
     const union = this._getVisibleTilesUnion();
     for (const tile of this._getSelectedTilesUnion()) {
       union.add(tile);
@@ -279,13 +286,13 @@ export class Tileset2D<DataT = any, ViewStateT = unknown> {
   }
 
   /** Tiles currently loading anywhere in the shared cache. */
-  get loadingTiles(): Tile2DHeader<DataT>[] {
-    return Array.from(this._cache.getTiles()).filter(tile => tile.isLoading);
+  get loadingTiles(): Tile2D<DataT>[] {
+    return Array.from(this._cache.getTiles()).filter(tile => tile.contentState === 'loading');
   }
 
   /** Pending, canceled, or stale cached tiles; settled failures are excluded until reloaded. */
-  get unloadedTiles(): Tile2DHeader<DataT>[] {
-    return Array.from(this._cache.getTiles()).filter(tile => !tile.isLoaded);
+  get unloadedTiles(): Tile2D<DataT>[] {
+    return Array.from(this._cache.getTiles()).filter(tile => !tile.isSettled);
   }
 
   /** Maximum resolved zoom level after applying metadata and explicit options. */
@@ -410,6 +417,14 @@ export class Tileset2D<DataT = any, ViewStateT = unknown> {
     this._updateStats();
   }
 
+  /** Marks a cached tile stale for the next traversal, retaining its current payload. */
+  invalidateTile(tile: Tile2D<DataT>): void {
+    if (this._cache.peekTile(tile.id) !== tile) return;
+    if (tile.contentState === 'loading') this.stats.get('Loading Tiles').decrementCount();
+    cancelTileLoad(tile, true);
+    this._scheduleStatsUpdate();
+  }
+
   /** Marks selected and visible fallback tiles stale and drops unused cached tiles. */
   reloadAll(): void {
     const selectedTiles = this._getSelectedTilesUnion();
@@ -421,7 +436,7 @@ export class Tileset2D<DataT = any, ViewStateT = unknown> {
         this._handleTileUnload(tile);
         this._dirty = true;
       } else {
-        tile.setNeedsReload();
+        this.invalidateTile(tile);
       }
     }
     this.prepareTiles();
@@ -430,13 +445,13 @@ export class Tileset2D<DataT = any, ViewStateT = unknown> {
 
   /**
    * Replaces a consumer's selection, visible placeholders and optional speculative requests.
-   * Coverage maps fallback headers to ranks. Destination indices load in the supplied order.
+   * Coverage maps fallback tiles to ranks. Destination indices load in the supplied order.
    * Omit either option to release that group for this consumer.
    */
   updateConsumer(
     id: symbol,
-    selectedTiles: Tile2DHeader<DataT>[],
-    visibleTiles: Tile2DHeader<DataT>[],
+    selectedTiles: Tile2D<DataT>[],
+    visibleTiles: Tile2D<DataT>[],
     {coverageTiles, preloadIndices = []}: Tileset2DConsumerOptions<DataT> = {}
   ): void {
     const previous = this._consumers.get(id);
@@ -510,7 +525,7 @@ export class Tileset2D<DataT = any, ViewStateT = unknown> {
   }
 
   /** Returns derived metadata used to initialize a tile header. */
-  getTileMetadata(index: TileIndex): Record<string, any> {
+  getTileMetadata(index: TileIndex): Omit<Tile2DHeader, 'index' | 'id' | 'zoom'> {
     if (!this._lastTileContext) {
       throw new Error('Tileset2D metadata requested before traversal context was set.');
     }
@@ -533,9 +548,9 @@ export class Tileset2D<DataT = any, ViewStateT = unknown> {
    * Returns a cached tile, updating its LRU recency, and optionally creates and loads it.
    * Cache/loading counters update immediately; request statistics notifications are coalesced.
    */
-  getTile(index: TileIndex, create: true): Tile2DHeader<DataT>;
-  getTile(index: TileIndex, create?: false): Tile2DHeader<DataT> | undefined;
-  getTile(index: TileIndex, create?: boolean): Tile2DHeader<DataT> | undefined {
+  getTile(index: TileIndex, create: true): Tile2D<DataT>;
+  getTile(index: TileIndex, create?: false): Tile2D<DataT> | undefined;
+  getTile(index: TileIndex, create?: boolean): Tile2D<DataT> | undefined {
     if (this._finalized && create) throw new Error('Cannot load tiles after finalization');
     index = this.opts.adapter?.resolveTileIndex?.(index) ?? index;
     const id = this.getTileId(index);
@@ -543,9 +558,12 @@ export class Tileset2D<DataT = any, ViewStateT = unknown> {
     let needsReload = false;
 
     if (!tile && create) {
-      tile = new Tile2DHeader(index);
-      Object.assign(tile, this.getTileMetadata(tile.index));
-      Object.assign(tile, {id, zoom: this.getTileZoom(tile.index)});
+      tile = new Tile2D<DataT>({
+        ...this.getTileMetadata(index),
+        index,
+        id,
+        zoom: this.getTileZoom(index)
+      });
       needsReload = true;
       this._dirty = true;
       this._cache.touchTile(tile);
@@ -557,25 +575,19 @@ export class Tileset2D<DataT = any, ViewStateT = unknown> {
     }
 
     if (tile && needsReload && create) {
-      const wasLoading = tile.isLoading;
       const onTileDiscard = this.opts.onTileDiscard;
-      tile
-        .loadData({
-          getData: this.opts.getTileData,
-          requestScheduler: this._requestScheduler,
-          getPriority: () => this._getRequestPriority(tile),
-          onLoad: this._handleTileLoad.bind(this),
-          onDiscard: (content, discardedTile) => {
-            onTileDiscard?.(discardedTile, content);
-            for (const listener of this._listeners)
-              listener.onTileDiscard?.(discardedTile, content);
-          },
-          onError: this._handleTileError.bind(this)
-        })
-        .catch(() => {});
-      if (!wasLoading) {
-        this.stats.get('Loading Tiles').incrementCount();
-      }
+      loadTileContent(tile, {
+        getData: this.opts.getTileData,
+        requestScheduler: this._requestScheduler,
+        getPriority: () => this._getRequestPriority(tile),
+        onLoad: this._handleTileLoad.bind(this),
+        onDiscard: (content, discardedTile) => {
+          onTileDiscard?.(discardedTile, content);
+          for (const listener of this._listeners) listener.onTileDiscard?.(discardedTile, content);
+        },
+        onError: this._handleTileError.bind(this)
+      }).catch(() => {});
+      this.stats.get('Loading Tiles').incrementCount();
       this._scheduleStatsUpdate();
     }
 
@@ -672,7 +684,7 @@ export class Tileset2D<DataT = any, ViewStateT = unknown> {
   }
 
   /** Handles successful tile loads. */
-  private _handleTileLoad(tile: Tile2DHeader<DataT>): void {
+  private _handleTileLoad(tile: Tile2D<DataT>): void {
     const lifecycleVersion = this._lifecycleVersion;
     if (this._cache.peekTile(tile.id) !== tile) {
       return;
@@ -693,7 +705,7 @@ export class Tileset2D<DataT = any, ViewStateT = unknown> {
   }
 
   /** Handles tile load failures. */
-  private _handleTileError(error: any, tile: Tile2DHeader<DataT>): void {
+  private _handleTileError(error: any, tile: Tile2D<DataT>): void {
     const lifecycleVersion = this._lifecycleVersion;
     if (this._cache.peekTile(tile.id) !== tile) {
       return;
@@ -715,10 +727,10 @@ export class Tileset2D<DataT = any, ViewStateT = unknown> {
 
   /** Handles tile eviction from cache. */
   private _handleTileUnload(
-    tile: Tile2DHeader<DataT>,
-    onTileUnload: (tile: Tile2DHeader<DataT>) => void = this.opts.onTileUnload
+    tile: Tile2D<DataT>,
+    onTileUnload: (tile: Tile2D<DataT>) => void = this.opts.onTileUnload
   ): void {
-    tile.abort();
+    cancelTileLoad(tile);
     for (const consumer of this._consumers.values()) {
       consumer.coverage.delete(tile);
       consumer.preloads.delete(tile);
@@ -779,8 +791,8 @@ export class Tileset2D<DataT = any, ViewStateT = unknown> {
   }
 
   /** Returns the union of selected tiles across all consumers. */
-  private _getSelectedTilesUnion(): Set<Tile2DHeader<DataT>> {
-    const union = new Set<Tile2DHeader<DataT>>();
+  private _getSelectedTilesUnion(): Set<Tile2D<DataT>> {
+    const union = new Set<Tile2D<DataT>>();
     for (const consumer of this._consumers.values()) {
       for (const tile of consumer.selectedTiles) {
         union.add(tile);
@@ -790,8 +802,8 @@ export class Tileset2D<DataT = any, ViewStateT = unknown> {
   }
 
   /** Returns the union of visible tiles across all consumers. */
-  private _getVisibleTilesUnion(): Set<Tile2DHeader<DataT>> {
-    const union = new Set<Tile2DHeader<DataT>>();
+  private _getVisibleTilesUnion(): Set<Tile2D<DataT>> {
+    const union = new Set<Tile2D<DataT>>();
     for (const consumer of this._consumers.values()) {
       for (const tile of consumer.visibleTiles) {
         union.add(tile);
@@ -800,9 +812,9 @@ export class Tileset2D<DataT = any, ViewStateT = unknown> {
     return union;
   }
 
-  /** Collects only live requests. An evicted header cannot reserve a slot for a later load. */
-  private _retainedTiles(kind: 'coverage' | 'preloads'): Set<Tile2DHeader<DataT>> {
-    const tiles = new Set<Tile2DHeader<DataT>>();
+  /** Collects only live requests. An evicted tile cannot reserve a slot for a later load. */
+  private _retainedTiles(kind: 'coverage' | 'preloads'): Set<Tile2D<DataT>> {
+    const tiles = new Set<Tile2D<DataT>>();
     for (const consumer of this._consumers.values()) {
       for (const tile of consumer[kind].keys()) {
         if (this._cache.peekTile(tile.id) === tile) tiles.add(tile);
@@ -825,7 +837,10 @@ export class Tileset2D<DataT = any, ViewStateT = unknown> {
     let remaining = maxBytes;
     if (Number.isFinite(maxBytes)) {
       for (const tile of retained) {
-        remaining -= tile.isLoading ? Math.max(tile.byteLength, largestTileBytes) : tile.byteLength;
+        remaining -=
+          tile.contentState === 'loading'
+            ? Math.max(tile.byteLength, largestTileBytes)
+            : tile.byteLength;
       }
       if (!largestTileBytes && this._retainedTiles('preloads').size) remaining = 0;
     }
@@ -836,7 +851,7 @@ export class Tileset2D<DataT = any, ViewStateT = unknown> {
       if (!cached || !retained.has(cached)) {
         if (retained.size >= maxEntries) continue;
         if (Number.isFinite(maxBytes)) {
-          const cost = cached?.isLoaded ? cached.byteLength : largestTileBytes || maxBytes;
+          const cost = cached?.isSettled ? cached.byteLength : largestTileBytes || maxBytes;
           if (remaining <= 0 || cost > remaining) continue;
           remaining -= cost;
         }
@@ -848,7 +863,7 @@ export class Tileset2D<DataT = any, ViewStateT = unknown> {
   }
 
   /** Destination requests precede normal loads. Coverage follows current view requests. */
-  private _getRequestPriority(tile: Tile2DHeader<DataT>): number {
+  private _getRequestPriority(tile: Tile2D<DataT>): number {
     let preload = Infinity;
     let coverage = Infinity;
     let current = false;
@@ -868,11 +883,11 @@ export class Tileset2D<DataT = any, ViewStateT = unknown> {
     const visibleTiles = this._getVisibleTilesUnion();
     const coverage = this._retainedTiles('coverage');
     const preloads = this._retainedTiles('preloads');
-    const abortCandidates: Tile2DHeader<DataT>[] = [];
+    const abortCandidates: Tile2D<DataT>[] = [];
     let ongoingRequestCount = 0;
 
     for (const tile of this._cache.getTiles()) {
-      if (tile.isLoading) {
+      if (tile.contentState === 'loading') {
         ongoingRequestCount++;
         if (
           !selectedTiles.has(tile) &&
@@ -881,7 +896,7 @@ export class Tileset2D<DataT = any, ViewStateT = unknown> {
           !preloads.has(tile)
         ) {
           if (previous?.preloads.has(tile) || previous?.coverage.has(tile)) {
-            tile.abort();
+            cancelTileLoad(tile);
             ongoingRequestCount--;
           } else {
             abortCandidates.push(tile);
@@ -893,14 +908,14 @@ export class Tileset2D<DataT = any, ViewStateT = unknown> {
     while (maxRequests > 0 && ongoingRequestCount > maxRequests && abortCandidates.length > 0) {
       const tile = abortCandidates.shift();
       if (tile) {
-        tile.abort();
+        cancelTileLoad(tile);
       }
       ongoingRequestCount--;
     }
   }
 
   /** Clears source-dependent cache entries and consumer selections when identity changes. */
-  private _clearTileCache(onTileUnload: (tile: Tile2DHeader<DataT>) => void): void {
+  private _clearTileCache(onTileUnload: (tile: Tile2D<DataT>) => void): void {
     const discardedTiles = Array.from(this._cache.getTiles());
     this._cache.resetStorage();
     this._tiles = [];
@@ -922,17 +937,10 @@ export class Tileset2D<DataT = any, ViewStateT = unknown> {
   /** Rebuilds parent and child links for all cached tiles. */
   private _rebuildTree(): void {
     for (const tile of this._cache.getTiles()) {
-      tile.parent = null;
-      if (tile.children) {
-        tile.children.length = 0;
-      }
+      resetTileLinks(tile);
     }
     for (const tile of this._cache.getTiles()) {
-      const parent = this._getNearestAncestor(tile);
-      tile.parent = parent;
-      if (parent?.children) {
-        parent.children.push(tile);
-      }
+      linkTile(tile, this._getNearestAncestor(tile));
     }
   }
 
@@ -970,7 +978,7 @@ export class Tileset2D<DataT = any, ViewStateT = unknown> {
   }
 
   /** Finds the nearest cached ancestor tile for placeholder rendering. */
-  private _getNearestAncestor(tile: Tile2DHeader<DataT>): Tile2DHeader<DataT> | null {
+  private _getNearestAncestor(tile: Tile2D<DataT>): Tile2D<DataT> | null {
     const {_minZoom = 0} = this;
     let index = tile.index;
     while (this.getTileZoom(index) > _minZoom) {

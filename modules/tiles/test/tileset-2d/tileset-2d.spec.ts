@@ -1,6 +1,11 @@
 import {RequestCache, RequestScheduler} from '@loaders.gl/core/loader-utils';
 import {expect, test} from 'vitest';
-import {Tileset2D, type Tileset2DAdapter, type TileLoadProps} from '@loaders.gl/tiles/tileset-2d';
+import {
+  Tile2D,
+  Tileset2D,
+  type Tileset2DAdapter,
+  type TileLoadProps
+} from '@loaders.gl/tiles/tileset-2d';
 const TEST_ADAPTER: Tileset2DAdapter<null> = {
   getTileIndices: () => [
     {x: 0, y: 0, z: 0},
@@ -47,7 +52,7 @@ test('Tileset2D#tracks consumer visibility unions', async () => {
   const indices = tileset.getTileIndices({viewState: null, zRange: null});
   const firstTile = tileset.getTile(indices[0], true);
   const secondTile = tileset.getTile(indices[1], true);
-  await Promise.all([firstTile.data, secondTile.data]);
+  await Promise.all([firstTile.whenReady(), secondTile.whenReady()]);
   tileset.prepareTiles();
   const firstConsumer = Symbol('first');
   const secondConsumer = Symbol('second');
@@ -70,7 +75,7 @@ test('Tileset2D#reloadAll keeps selected tiles and drops unused cached tiles', a
   const indices = tileset.getTileIndices({viewState: null, zRange: null});
   const firstTile = tileset.getTile(indices[0], true);
   const secondTile = tileset.getTile(indices[1], true);
-  await Promise.all([firstTile.data, secondTile.data]);
+  await Promise.all([firstTile.whenReady(), secondTile.whenReady()]);
   tileset.prepareTiles();
   const consumerId = Symbol('consumer');
   tileset.attachConsumer(consumerId);
@@ -121,18 +126,18 @@ test('Tileset2D#caches failed tiles until reloadAll', async () => {
   });
   const [firstIndex] = tileset.getTileIndices({viewState: null, zRange: null});
   const failedTile = tileset.getTile(firstIndex, true);
-  await failedTile.data;
+  await failedTile.whenReady();
   expect(requestCount, 'first request failed once').toBe(1);
-  expect(failedTile.hasError, 'failed tile stores its error').toBeTruthy();
+  expect(failedTile.contentState === 'failed', 'failed tile stores its error').toBeTruthy();
   expect(failedTile.error?.message, 'failed tile stores the error message').toBe('boom');
   expect(failedTile.content, 'failed tile keeps null content').toBe(null);
   const cachedTile = tileset.getTile(firstIndex, true);
-  await cachedTile.data;
+  await cachedTile.whenReady();
   expect(requestCount, 'cached failed tile is not re-requested immediately').toBe(1);
-  expect(cachedTile.hasError, 'cached failed tile remains failed').toBeTruthy();
+  expect(cachedTile.contentState === 'failed', 'cached failed tile remains failed').toBeTruthy();
   tileset.reloadAll();
   const reloadedTile = tileset.getTile(firstIndex, true);
-  await reloadedTile.data;
+  await reloadedTile.whenReady();
   expect(requestCount, 'reloadAll allows failed tiles to be requested again').toBe(2);
   tileset.finalize();
 });
@@ -205,7 +210,7 @@ test('Tileset2D emits listener callbacks and honors explicit metadata overrides'
 
   const [index] = tileset.getTileIndices({viewState: null, zRange: null});
   const tile = tileset.getTile(index, true);
-  await tile.data;
+  await tile.whenReady();
   expect(events).toContain('load');
   (tileset as any)._resizeCache();
   expect(events).toContain('unload');
@@ -240,7 +245,7 @@ test('Tileset2D reports non-Error metadata failures and rebuilds ancestor links'
   const parent = tileset.getTile({x: 0, y: 0, z: 0}, true);
   const child = tileset.getTile({x: 1, y: 1, z: 1}, true);
   const grandchild = tileset.getTile({x: 3, y: 3, z: 2}, true);
-  await Promise.all([parent.data, child.data, grandchild.data]);
+  await Promise.all([parent.whenReady(), child.whenReady(), grandchild.whenReady()]);
   tileset.prepareTiles();
   expect(child.parent).toBe(parent);
   expect(grandchild.parent).toBe(child);
@@ -285,7 +290,12 @@ test('Tileset2D shares a scheduler across consumers and ranks destinations befor
   });
   expect(tileset.selectedTiles).toEqual([selected]);
   expect(tileset.visibleTiles).toEqual([selected]);
-  await Promise.all([fallback.data, selected.data, other.data, tileset.getTile(destination)!.data]);
+  await Promise.all([
+    fallback.whenReady(),
+    selected.whenReady(),
+    other.whenReady(),
+    tileset.getTile(destination)!.whenReady()
+  ]);
   expect(order).toEqual([2, 0, 10, 1]);
   expect(scheduler.activeRequestCount).toBe(0);
   tileset.finalize();
@@ -317,15 +327,15 @@ test('Tileset2D limits destination retention and releases only the last consumer
     preloadIndices: targets
   });
   const destination = tileset.getTile(targets[0])!;
-  expect(destination.isLoading).toBe(true);
+  expect(destination.contentState === 'loading').toBe(true);
   expect(tileset.getTile(targets[1])).toBeUndefined();
   tileset.updateConsumer(second, [selected], [], {preloadIndices: targets});
   tileset.detachConsumer(first);
-  expect(destination.isLoading).toBe(true);
+  expect(destination.contentState === 'loading').toBe(true);
   tileset.updateConsumer(second, [selected], []);
-  await selected.data;
+  await selected.whenReady();
   expect(loaded).toEqual([0]);
-  expect(destination.isLoading).toBe(false);
+  expect(destination.contentState === 'loading').toBe(false);
   tileset.finalize();
 });
 
@@ -367,9 +377,9 @@ test('Tileset2D restores local scheduling after a shared scheduler is removed', 
     getTileData: () => []
   });
   const [a, b] = tileset.getTileIndices({viewState: null, zRange: null});
-  await tileset.getTile(a, true).data;
+  await tileset.getTile(a, true).whenReady();
   tileset.setOptions({requestScheduler: null});
-  await tileset.getTile(b, true).data;
+  await tileset.getTile(b, true).whenReady();
   expect(calls).toBe(1);
   tileset.finalize();
 });
@@ -415,12 +425,12 @@ test('Tileset2D reports scheduler rejection and can retry through the local queu
   });
   const [index] = tileset.getTileIndices({viewState: null, zRange: null});
   const tile = tileset.getTile(index, true);
-  await tile.data;
+  await tile.whenReady();
   expect(failures).toEqual([error]);
-  expect(tile.isLoading).toBe(false);
+  expect(tile.contentState === 'loading').toBe(false);
   tileset.setOptions({requestScheduler: null});
-  tile.setNeedsReload();
-  await tileset.getTile(index, true).data;
+  tileset.invalidateTile(tile);
+  await tileset.getTile(index, true).whenReady();
   expect(tile.content).toEqual([1]);
   tileset.finalize();
 });
@@ -457,7 +467,7 @@ test('a source request cache survives one tileset finalizing during a shared loa
   expect(cache.pendingSize).toBe(1);
   first.finalize();
   finish([42]);
-  await tile.data;
+  await tile.whenReady();
   expect(tile.content).toEqual([42]);
   expect(starts).toBe(1);
   second.finalize();
@@ -470,12 +480,12 @@ test('source takes precedence and either name can replace it', async () => {
   const other = {...source, getTileData: async () => [2]};
   const tileset = new Tileset2D({source, tileSource: other, adapter: TEST_ADAPTER});
   const [index] = tileset.getTileIndices({viewState: null, zRange: null});
-  expect(await tileset.getTile(index, true).data).toEqual([1]);
+  expect(await tileset.getTile(index, true).whenReady()).toEqual([1]);
   tileset.setOptions({tileSource: other});
   expect(tileset.source).toBe(other);
   expect(tileset.tiles).toHaveLength(0);
   tileset.getTileIndices({viewState: null, zRange: null});
-  expect(await tileset.getTile(index, true).data).toEqual([2]);
+  expect(await tileset.getTile(index, true).whenReady()).toEqual([2]);
   tileset.setOptions({source});
   expect(tileset.source).toBe(source);
   tileset.finalize();
@@ -496,13 +506,13 @@ test('destination admission reserves bytes across consumers and evicts oversized
   tileset.updateConsumer(first, [selected], [], {preloadIndices: targets});
   tileset.updateConsumer(second, [], [], {preloadIndices: targets.slice(1)});
   expect(tileset.cache.getStats().size).toBe(2);
-  await Promise.all([selected.data, tileset.getTile(targets[0])!.data]);
+  await Promise.all([selected.whenReady(), tileset.getTile(targets[0])!.whenReady()]);
   tileset.updateConsumer(second, [], [], {preloadIndices: targets.slice(1)});
   expect(tileset.getTile(targets[2])).toBeUndefined();
-  await tileset.getTile(targets[1])!.data;
+  await tileset.getTile(targets[1])!.whenReady();
   expect(tileset.cache.getStats().byteLength).toBe(12);
   tileset.updateConsumer(second, [], [], {preloadIndices: [targets[2]]});
-  await tileset.getTile(targets[2])!.data;
+  await tileset.getTile(targets[2])!.whenReady();
   expect(tileset.getTile(targets[2])).toBeUndefined();
   expect(tileset.cache.getStats().byteLength).toBe(12);
   expect(tileset.getTile(targets[0])).toBeDefined();
@@ -510,5 +520,44 @@ test('destination admission reserves bytes across consumers and evicts oversized
   expect(tileset.selectedTiles).toEqual([selected]);
   tileset.updateConsumer(second, [], [], {preloadIndices: [targets[2]]});
   expect(tileset.getTile(targets[2])).toBeUndefined();
+  tileset.finalize();
+});
+
+test('Tile2D separates stable metadata, empty success and failed reloads', async () => {
+  let attempt = 0;
+  const tileset = new Tileset2D({
+    adapter: TEST_ADAPTER,
+    getTileData: () => {
+      if (++attempt === 1) return new Uint8Array(3);
+      if (attempt === 2) throw new Error('offline');
+      return null;
+    }
+  });
+  const [index] = tileset.getTileIndices({viewState: null, zRange: null});
+  const tile = tileset.getTile(index, true);
+  expect(tile).toBeInstanceOf(Tile2D);
+  const {header} = tile;
+  expect(header).toMatchObject({index, id: tile.id, zoom: tile.zoom, bbox: tile.bbox});
+  expect(tile.contentState).toBe('loading');
+  const payload = await tile.whenReady();
+  expect(tile.whenReady()).toBeInstanceOf(Promise);
+  expect(tile.contentReady).toBe(true);
+  expect(Reflect.set(tile, 'content', null)).toBe(false);
+  expect(tileset.cacheByteSize).toBe(3);
+  tileset.invalidateTile(tile);
+  expect(tile.contentState).toBe('expired');
+  expect(tileset.getTile(index, true)).toBe(tile);
+  expect(tile.content).toBe(payload);
+  expect(await tile.whenReady()).toBeNull();
+  expect(tile.contentState).toBe('failed');
+  expect(tile.contentReady).toBe(false);
+  expect(tile.isSettled).toBe(true);
+  expect(tile.error?.message).toBe('offline');
+  expect(tileset.cacheByteSize).toBe(0);
+  tileset.invalidateTile(tile);
+  expect(await tileset.getTile(index, true).whenReady()).toBeNull();
+  expect(tile.header).toBe(header);
+  expect(tile.contentState).toBe('ready');
+  expect(tile.error).toBeNull();
   tileset.finalize();
 });

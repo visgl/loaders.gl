@@ -115,7 +115,7 @@ Key options:
 - `selectedTiles`: selected tiles across attached views
 - `visibleTiles`: visible tiles across attached views
 - `loadingTiles`: cache entries with in-flight requests
-- `unloadedTiles`: cache entries whose `isLoaded` flag is false (pending, canceled, or stale)
+- `unloadedTiles`: pending, canceled or stale tiles
 - `stats`: live counters for cache and consumer state
 
 ## Methods
@@ -125,6 +125,7 @@ Key options:
 - `detachConsumer(id)`: remove a consumer and prune unused requests and cache entries
 - `getTileIndices(context)`: select indices through the configured traversal adapter
 - `getTile(index, create?)`: access a tile, optionally creating and loading it
+- `invalidateTile(tile)`: mark one cached tile stale and cancel its pending request
 - `prepareTiles()`: rebuild cached parent/child links and the sorted `tiles` list
 - `setOptions(options)`: update runtime options
 - `reloadAll()`: mark selected and visible fallback tiles stale and evict unused entries
@@ -182,15 +183,32 @@ publish refreshed counters. Eviction emits `onTileUnload` for each removed tile,
 consistent statistics snapshot for the batch. Read batch totals in `onStatsChange` rather than in
 individual unload callbacks.
 
-## Failed tile caching
+## Tile2D
 
-Failed tile requests are cached as settled tile entries with:
+Each cached `Tile2D` has a stable `header` with the resolved index, ID, zoom, bounds and
+adapter metadata. Views share the tile and track selection and visibility independently.
 
-- `content = null`
-- `error` set on the corresponding `Tile2DHeader`
+```ts
+const tile = tileset.getTile(index, true);
+const current = tile.content; // Available immediately, even during a refresh
+const result = await tile.whenReady();
+if (tile.contentState === 'failed') console.warn(tile.error);
+```
 
-This prevents repeated requests for the same failing tile until the tileset is explicitly reloaded,
-for example with `reloadAll()`.
+`whenReady()` waits for pending work and returns the available payload. It never starts a
+request. Read `contentState` to distinguish a successful empty response from a failure.
+
+| State | Meaning |
+| --- | --- |
+| `unloaded` | No current request or payload |
+| `loading` | Queued or fetching, possibly with a previous payload |
+| `ready` | Successful response, including `null` |
+| `expired` | Marked for refresh |
+| `failed` | Cached failure with an `error` and null content |
+
+`contentReady` indicates success. `isSettled` includes failed requests so a view can finish
+loading even if a tile fails. To retry a failed tile, call `tileset.invalidateTile(tile)`
+then `tileset.getTile(tile.index, true)`. The tile retains its identity until eviction.
 
 ## Traversal adapter and native identity
 
@@ -238,7 +256,7 @@ imagery.setOptions({requestScheduler});
 elevation.setOptions({requestScheduler});
 ```
 
-After traversal, pass a map of fallback tile headers to nonnegative ranks as `coverageTiles` and an ordered list of destination tile indices as `preloadIndices`. Lower ranks run first. The scheduler prioritizes destinations, then ordinary requests, then coverage. These extra tiles do not change selection or visibility. Pass only the first three arguments on the next update to release both groups. Other consumers retain their own requests.
+After traversal, pass a map of fallback tiles to nonnegative ranks as `coverageTiles` and an ordered list of destination tile indices as `preloadIndices`. Lower ranks run first. The scheduler prioritizes destinations, then ordinary requests, then coverage. These extra tiles do not change selection or visibility. Pass only the first three arguments on the next update to release both groups. Other consumers retain their own requests.
 
 Selected and visible tiles take precedence over speculative loads. Coverage takes precedence over destinations during eviction. With a finite byte budget, one destination can load before the first size measurement. Subsequent updates reserve the largest observed payload size for each pending request. When data arrives, the cache uses actual byte lengths and evicts lower-priority entries as needed. Clearing the cache or replacing the source resets the estimate.
 
@@ -252,7 +270,7 @@ tileset.updateConsumer(viewId, selectedTiles, visibleTiles, {
 
 ## Sharing request results across tilesets
 
-Use a single tileset for views that share a tile hierarchy. For independent tilesets that read the same immutable data, compose a source-scoped `RequestCache` with `getTileData`. Each tileset keeps its own headers and eviction policy.
+Use a single tileset for views that share a tile hierarchy. For independent tilesets that read the same immutable data, compose a source-scoped `RequestCache` with `getTileData`. Each tileset keeps its own tiles and eviction policy.
 
 ```ts
 import {RequestCache} from '@loaders.gl/core/loader-utils';
