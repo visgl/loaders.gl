@@ -848,8 +848,11 @@ export class Tileset3D {
         }
       }
       // A drawn sibling cannot replace coverage for an omitted branch.
-      for (const ancestor of omittedAncestors) {
-        descendantReadiness.set(ancestor, false);
+      const uncoveredOmissions = [...omittedTiles].filter(tile => !descendantReadiness.get(tile));
+      for (const tile of uncoveredOmissions) {
+        for (let ancestor = tile.parent; ancestor; ancestor = ancestor.parent) {
+          descendantReadiness.set(ancestor, false);
+        }
       }
       // Drawing can finish between traversals. Promote only previously selected
       // geometry that actually drew; pending tiles cannot provide visible fallback.
