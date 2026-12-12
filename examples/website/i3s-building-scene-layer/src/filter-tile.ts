@@ -1,6 +1,6 @@
+import {getI3STileAttributeInfo} from '@loaders.gl/tiles-3d/api';
 import {load} from '@loaders.gl/core';
-import {I3SAttributeLoader, type AttributeStorageInfo} from '@loaders.gl/tiles-3d/i3s';
-import type {TypedArray} from '@loaders.gl/core/schema';
+import {I3SAttributeLoader, type AttributeStorageInfo, type I3STileAttributes} from '@loaders.gl/tiles-3d/i3s';
 import {Tile3D} from '@loaders.gl/tiles-3d/tileset';
 
 type FiltersByAttribute = {
@@ -8,7 +8,6 @@ type FiltersByAttribute = {
   value: number;
 };
 
-type I3STileAttributes = Record<string, string[] | TypedArray | null>;
 type NumericAttributeValueMap = Record<number, string | number>;
 
 /**
@@ -56,7 +55,9 @@ async function filterTileIndices(
     return {success: false};
   }
 
-  const filterAttributeField = tile.tileset.tileset.fields.find(
+  const info = getI3STileAttributeInfo(tile);
+  if (!info) return {success: false};
+  const filterAttributeField = info.fields.find(
     ({name}) => name === filtersByAttribute.attributeName
   );
 
@@ -71,23 +72,23 @@ async function filterTileIndices(
 
   const tileFilterAttributeData = await loadFeatureAttributeData(
     filterAttributeField.name,
-    tile.header.attributeUrls,
-    tile.tileset.tileset.attributeStorageInfo,
+    info.attributeUrls,
+    info.attributeStorageInfo,
     token
   );
   if (!tileFilterAttributeData) {
     return {success: false};
   }
 
-  const objectIdField = tile.tileset.tileset.fields.find(({type}) => type === 'esriFieldTypeOID');
+  const objectIdField = info.fields.find(({type}) => type === 'esriFieldTypeOID');
   if (!objectIdField) {
     return {success: false};
   }
 
   const objectIdAttributeData = await loadFeatureAttributeData(
     objectIdField.name,
-    tile.header.attributeUrls,
-    tile.tileset.tileset.attributeStorageInfo,
+    info.attributeUrls,
+    info.attributeStorageInfo,
     token
   );
   if (!objectIdAttributeData) {
@@ -162,7 +163,7 @@ async function loadFeatureAttributeData(
     attributeType
   });
 
-  return objectIdAttributeData;
+  return objectIdAttributeData as I3STileAttributes;
 }
 
 function getUrlWithToken(url: string, token: string | null = null): string {
