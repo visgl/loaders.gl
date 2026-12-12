@@ -8,6 +8,7 @@ import {
   type TileSourceMetadata
 } from '@loaders.gl/core/loader-utils';
 import {Stats} from 'probe.gl/stats';
+import {Tile2DCache, type Tile2DCacheStore} from './tile-2d-cache';
 import {Tile2DHeader} from './tile-2d-header';
 import type {Tileset2DAdapter, Tileset2DTileContext} from './adapter';
 import type {TileIndex, TileLoadProps, ZRange} from './types';
@@ -84,6 +85,8 @@ export type Tileset2DProps<DataT = any, ViewStateT = unknown> = Omit<
 > & {
   /** Optional tile loader used when not sourcing data from a loaders.gl TileSource. */
   getTileData?: (props: TileLoadProps) => Promise<DataT | null> | DataT | null;
+  /** Exclusive cache supplied at construction. Its limits override the shorthand options. */
+  cache?: Tile2DCache<DataT>;
   /** Source supplying metadata and tile payloads. Takes precedence over tileSource. */
   source?: TileSource | null;
   /** Compatibility alias for source. */
@@ -125,7 +128,7 @@ type ConsumerState<DataT = any> = {
   preloads: Map<Tile2DHeader<DataT>, number>;
 };
 
-const DEFAULT_TILESET2D_PROPS: Omit<Required<Tileset2DProps>, 'getTileData'> = {
+const DEFAULT_TILESET2D_PROPS: Omit<Required<Tileset2DProps>, 'getTileData' | 'cache'> = {
   adapter: null,
   extent: null,
   tileSize: 512,
@@ -157,10 +160,15 @@ export class Tileset2D<DataT = any, ViewStateT = unknown> {
   protected opts: Required<Tileset2DProps<DataT, ViewStateT>>;
 
   private _requestScheduler: Pick<RequestScheduler, 'scheduleRequest'>;
-  private _cache: Map<string, Tile2DHeader<DataT>>;
+  /** Cache bound to this tileset until finalization. */
+  readonly cache: Tile2DCache<DataT>;
+  /** Storage for this attachment only. */
+  private readonly _cache: Tile2DCacheStore<DataT>;
+  /** Finalization releases the exclusive cache attachment. */
+  private _finalized = false;
   private _dirty: boolean;
   private _tiles: Tile2DHeader<DataT>[];
-  private _cacheByteSize: number;
+
   private _unloadedTileCount: number;
   private _listeners = new Set<Tile2DListener<DataT>>();
   private _consumers = new Map<symbol, ConsumerState<DataT>>();
@@ -200,16 +208,31 @@ export class Tileset2D<DataT = any, ViewStateT = unknown> {
 
     this._requestScheduler = this._createRequestScheduler();
 
-    this._cache = new Map();
     this._tiles = [];
     this._dirty = false;
-    this._cacheByteSize = 0;
+
     this._unloadedTileCount = 0;
 
     if (!this.opts.tileSource && !opts.getTileData) {
       throw new Error('Tileset2D requires either `getTileData` or `source`.');
     }
 
+    this.cache =
+      opts.cache ??
+      new Tile2DCache<DataT>({
+        maxEntries: opts.maxCacheSize ?? 100,
+        maxBytes: opts.maxCacheByteSize ?? Infinity
+      });
+    this._cache = this.cache._attach({
+      trim: () => {
+        this._resizeCache();
+        this._updateStats();
+      },
+      clear: () => {
+        this._clearTileCache(this.opts.onTileUnload);
+        this._notifyUpdate();
+      }
+    });
     this.setOptions(opts);
     this._updateStats();
 
@@ -238,7 +261,7 @@ export class Tileset2D<DataT = any, ViewStateT = unknown> {
 
   /** Estimated byte size of all tile content currently retained in cache. */
   get cacheByteSize(): number {
-    return this._cacheByteSize;
+    return this._cache.byteLength;
   }
 
   /** Union of tiles selected by all attached consumers. */
@@ -325,6 +348,17 @@ export class Tileset2D<DataT = any, ViewStateT = unknown> {
 
   /** Updates tileset options and reapplies TileSource metadata overrides. */
   setOptions(opts: Partial<Tileset2DProps<DataT, ViewStateT>>): void {
+    if (opts.cache !== undefined && opts.cache !== this.cache) {
+      throw new Error('Tile2DCache must be supplied at construction');
+    }
+    if (!this.opts.cache && ('maxCacheSize' in opts || 'maxCacheByteSize' in opts)) {
+      this._cache.setLimits({
+        maxEntries: ('maxCacheSize' in opts ? opts.maxCacheSize : this.opts.maxCacheSize) ?? 100,
+        maxBytes:
+          ('maxCacheByteSize' in opts ? opts.maxCacheByteSize : this.opts.maxCacheByteSize) ??
+          Infinity
+      });
+    }
     if (opts.source !== undefined) opts = {...opts, tileSource: opts.source};
     const previousSource = this.opts.tileSource ?? null;
     const previousAdapter = this.opts.adapter ?? null;
@@ -360,12 +394,15 @@ export class Tileset2D<DataT = any, ViewStateT = unknown> {
 
   /** Aborts pending requests, clears consumers, and notifies listeners about unloaded tiles. */
   finalize(): void {
+    if (this._finalized) return;
+    this._finalized = true;
     this._lifecycleVersion++;
     const tiles = [...this._cache.values()];
     this._cache.clear();
+    this.cache._detach(this._cache);
     this._tiles = [];
     this._consumers.clear();
-    this._cacheByteSize = 0;
+
     for (const tile of tiles) {
       this._handleTileUnload(tile);
     }
@@ -377,17 +414,16 @@ export class Tileset2D<DataT = any, ViewStateT = unknown> {
   reloadAll(): void {
     const selectedTiles = this._getSelectedTilesUnion();
     const visibleTiles = this._getVisibleTilesUnion();
-    for (const id of this._cache.keys()) {
-      const tile = this._cache.get(id);
-      if (tile && !selectedTiles.has(tile) && !visibleTiles.has(tile)) {
+    for (const tile of this._cache.values()) {
+      const id = tile.id;
+      if (!selectedTiles.has(tile) && !visibleTiles.has(tile)) {
         this._cache.delete(id);
         this._handleTileUnload(tile);
         this._dirty = true;
-      } else if (tile) {
+      } else {
         tile.setNeedsReload();
       }
     }
-    this._cacheByteSize = this._getCacheByteSize();
     this.prepareTiles();
     this._updateStats();
   }
@@ -500,6 +536,7 @@ export class Tileset2D<DataT = any, ViewStateT = unknown> {
   getTile(index: TileIndex, create: true): Tile2DHeader<DataT>;
   getTile(index: TileIndex, create?: false): Tile2DHeader<DataT> | undefined;
   getTile(index: TileIndex, create?: boolean): Tile2DHeader<DataT> | undefined {
+    if (this._finalized && create) throw new Error('Cannot load tiles after finalization');
     index = this.opts.adapter?.resolveTileIndex?.(index) ?? index;
     const id = this.getTileId(index);
     let tile = this._cache.get(id);
@@ -510,16 +547,13 @@ export class Tileset2D<DataT = any, ViewStateT = unknown> {
       Object.assign(tile, this.getTileMetadata(tile.index));
       Object.assign(tile, {id, zoom: this.getTileZoom(tile.index)});
       needsReload = true;
-      this._cache.set(id, tile);
       this._dirty = true;
+      this._cache.touch(tile);
       this._setStatCount('Tiles In Cache', this._cache.size);
       this._scheduleStatsUpdate();
-    } else if (tile && tile.needsReload) {
-      needsReload = true;
-    }
-
-    if (tile) {
-      this._touchTile(id, tile);
+    } else if (tile) {
+      needsReload = tile.needsReload;
+      this._cache.touch(tile);
     }
 
     if (tile && needsReload && create) {
@@ -643,11 +677,11 @@ export class Tileset2D<DataT = any, ViewStateT = unknown> {
     if (this._cache.get(tile.id) !== tile) {
       return;
     }
+    this._cache.updateBytes(tile);
     this.opts.onTileLoad?.(tile);
     if (this._cache.get(tile.id) !== tile) {
       return;
     }
-    this._cacheByteSize = this._getCacheByteSize();
     this._resizeCache();
     this._updateStats();
     for (const listener of this._listeners) {
@@ -664,11 +698,11 @@ export class Tileset2D<DataT = any, ViewStateT = unknown> {
     if (this._cache.get(tile.id) !== tile) {
       return;
     }
+    this._cache.updateBytes(tile);
     this.opts.onTileError?.(error, tile);
     if (this._cache.get(tile.id) !== tile) {
       return;
     }
-    this._cacheByteSize = this._getCacheByteSize();
     this._resizeCache();
     this._updateStats();
     for (const listener of this._listeners) {
@@ -766,21 +800,6 @@ export class Tileset2D<DataT = any, ViewStateT = unknown> {
     return union;
   }
 
-  /** Moves a touched tile to the back of the cache map for LRU eviction ordering. */
-  private _touchTile(id: string, tile: Tile2DHeader<DataT>): void {
-    this._cache.delete(id);
-    this._cache.set(id, tile);
-  }
-
-  /** Computes the total byte size of all cached tile content. */
-  private _getCacheByteSize(): number {
-    let byteLength = 0;
-    for (const tile of this._cache.values()) {
-      byteLength += tile.byteLength;
-    }
-    return byteLength;
-  }
-
   /** Collects only live requests. An evicted header cannot reserve a slot for a later load. */
   private _retainedTiles(kind: 'coverage' | 'preloads'): Set<Tile2DHeader<DataT>> {
     const tiles = new Set<Tile2DHeader<DataT>>();
@@ -800,14 +819,14 @@ export class Tileset2D<DataT = any, ViewStateT = unknown> {
       ...this._retainedTiles('coverage'),
       ...this._retainedTiles('preloads')
     ]);
-    const limit = this.opts.maxCacheSize ?? 100;
+    const limit = this._cache.maxEntries;
     for (const index of indices) {
       const resolved = this.opts.adapter?.resolveTileIndex?.(index) ?? index;
       const cached = this._cache.get(this.getTileId(resolved));
       if (cached && consumer.preloads.has(cached)) continue;
       if (
         (!cached || !retained.has(cached)) &&
-        (retained.size >= limit || Number.isFinite(this.opts.maxCacheByteSize))
+        (retained.size >= limit || Number.isFinite(this._cache.maxBytes))
       )
         continue;
       const tile = this.getTile(index, true);
@@ -873,7 +892,7 @@ export class Tileset2D<DataT = any, ViewStateT = unknown> {
     const discardedTiles = Array.from(this._cache.values());
     this._cache.clear();
     this._tiles = [];
-    this._cacheByteSize = 0;
+
     this._lastTileContext = null;
     this._dirty = false;
     for (const consumer of this._consumers.values()) {
@@ -883,7 +902,6 @@ export class Tileset2D<DataT = any, ViewStateT = unknown> {
       consumer.preloads.clear();
     }
     for (const tile of discardedTiles) {
-      tile.abort();
       this._handleTileUnload(tile, onTileUnload);
     }
     this._updateStats();
@@ -913,35 +931,21 @@ export class Tileset2D<DataT = any, ViewStateT = unknown> {
 
   /** Evicts unused cached tiles when configured cache limits are exceeded. */
   private _resizeCache(): void {
-    const maxCacheSize = this.opts.maxCacheSize ?? 100;
-    const maxCacheByteSize = this.opts.maxCacheByteSize ?? Infinity;
-    const visibleTiles = this._getVisibleTilesUnion();
-    const selectedTiles = this._getSelectedTilesUnion();
-    const overflown = this._cache.size > maxCacheSize || this._cacheByteSize > maxCacheByteSize;
-
-    if (overflown) {
+    if (this._cache.overBudget) {
+      const pinned = new Set(this.visibleTiles);
       const coverage = this._retainedTiles('coverage');
       const preloads = this._retainedTiles('preloads');
-      // Preserve LRU order for idle tiles, then evict lower-ranked destinations before coverage.
-      const candidates = [...this._cache.values()].filter(
-        tile => !visibleTiles.has(tile) && !selectedTiles.has(tile)
-      );
-      /** Higher scores retain a tile longer under cache pressure. */
-      const retention = (tile: Tile2DHeader<DataT>) =>
-        coverage.has(tile) ? 2 : preloads.has(tile) ? 1 - this._getRequestPriority(tile) : 0;
-      candidates.sort((a, b) => retention(a) - retention(b));
-      for (const tile of candidates) {
-        const id = tile.id;
-        if (this._cache.get(id) === tile) {
-          this._cache.delete(id);
-          this._cacheByteSize -= tile.byteLength;
+      this._cache.trim(
+        tile => {
+          if (pinned.has(tile)) return Infinity;
+          if (coverage.has(tile)) return 2;
+          return preloads.has(tile) ? 1 - this._getRequestPriority(tile) : 0;
+        },
+        tile => {
+          this._dirty = true;
           this._handleTileUnload(tile);
         }
-        if (this._cache.size <= maxCacheSize && this._cacheByteSize <= maxCacheByteSize) {
-          break;
-        }
-      }
-      this._dirty = true;
+      );
     }
 
     if (this._dirty) {

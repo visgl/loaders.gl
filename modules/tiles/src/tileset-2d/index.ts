@@ -32,3 +32,5 @@ export {
   STRATEGY_NEVER,
   STRATEGY_REPLACE
 } from './tileset-2d';
+
+export {Tile2DCache, type Tile2DCacheOptions} from './tile-2d-cache';

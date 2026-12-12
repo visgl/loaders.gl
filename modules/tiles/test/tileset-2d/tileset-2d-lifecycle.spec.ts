@@ -3,7 +3,7 @@
 // Copyright (c) vis.gl contributors
 
 import {expect, test, vi} from 'vitest';
-import {Tileset2D, type Tileset2DAdapter} from '@loaders.gl/tiles/tileset-2d';
+import {Tile2DCache, Tileset2D, type Tileset2DAdapter} from '@loaders.gl/tiles/tileset-2d';
 
 /** Minimal renderer-independent traversal adapter for cache lifecycle tests. */
 const TEST_ADAPTER: Tileset2DAdapter<null> = {
@@ -75,7 +75,7 @@ test('tree rebuild preserves LRU order and batch eviction scans no bytes per til
     tileset.getTile({x: index, y: 0, z: 3}, true)
   );
   await Promise.all([parent.data, ...children.map(tile => tile.data)]);
-  const byteScans = vi.spyOn(tileset as any, '_getCacheByteSize');
+  const byteReads = vi.spyOn(parent, 'byteLength', 'get');
   const statsScans = vi.spyOn(tileset as any, '_updateStats');
   const snapshots: number[] = [];
   const unloaded: string[] = [];
@@ -90,7 +90,7 @@ test('tree rebuild preserves LRU order and batch eviction scans no bytes per til
   tileset.updateConsumer(Symbol('empty'), [], []);
   expect(unloaded).toEqual([parent.id, ...children.slice(0, -1).map(tile => tile.id)]);
   expect(tileset.tiles).toEqual([children.at(-1)]);
-  expect(byteScans).not.toHaveBeenCalled();
+  expect(byteReads).not.toHaveBeenCalled();
   expect(statsScans).toHaveBeenCalledTimes(1);
   expect(snapshots).toEqual([4]);
   expect(tileset.stats.get('Unloaded Tiles').count).toBe(8);
@@ -304,4 +304,70 @@ test('finalize unloads resident tiles and discards late request results separate
   await pendingData;
   expect(onTileDiscard).toHaveBeenCalledExactlyOnceWith(pending, lateContent);
   expect(onTileUnload).toHaveBeenCalledTimes(2);
+});
+
+test('an injected cache owns one working set, with limits independent of shorthand options', async () => {
+  const cache = new Tile2DCache({maxEntries: 2, maxBytes: 8});
+  const unload = vi.fn();
+  const options = {
+    adapter: TEST_ADAPTER,
+    cache,
+    getTileData: () => ({byteLength: 4}),
+    onTileUnload: unload
+  };
+  const tileset = new Tileset2D({...options, maxCacheSize: 0, maxCacheByteSize: 0});
+  expect(tileset.cache).toBe(cache);
+  expect(() => new Tileset2D(options)).toThrow('already attached');
+  prepareTileset(tileset);
+  const first = tileset.getTile({x: 0, y: 0, z: 2}, true);
+  const second = tileset.getTile({x: 1, y: 0, z: 2}, true);
+  await Promise.all([first.data, second.data]);
+  tileset.setOptions({maxCacheSize: 0});
+  expect(cache.get(first.id)).toBe(first);
+  const third = tileset.getTile({x: 2, y: 0, z: 2}, true);
+  await third.data;
+  expect(cache.has(second.id)).toBe(false);
+  expect([...cache.values()]).toEqual([first, third]);
+  expect(cache.byteLength).toBe(8);
+  tileset.updateConsumer(Symbol(), [first], []);
+  cache.clear();
+  expect(tileset.selectedTiles).toEqual([]);
+  expect(tileset.tiles).toEqual([]);
+  expect(cache.byteLength).toBe(0);
+  expect(unload).toHaveBeenCalledTimes(3);
+  tileset.finalize();
+  const replacement = new Tileset2D(options);
+  prepareTileset(replacement);
+  await replacement.getTile(first.index, true).data;
+  tileset.finalize();
+  expect(cache.size).toBe(1);
+  replacement.finalize();
+  expect(cache.size).toBe(0);
+  expect(unload).toHaveBeenCalledTimes(4);
+});
+
+test('cache trim respects pinned tiles and charges reload deltas exactly once', async () => {
+  const tileset = new Tileset2D({
+    adapter: TEST_ADAPTER,
+    getTileData: vi
+      .fn()
+      .mockResolvedValueOnce({byteLength: 3})
+      .mockResolvedValueOnce({byteLength: 7})
+  });
+  prepareTileset(tileset);
+  const tile = tileset.getTile({x: 0, y: 0, z: 0}, true);
+  const view = Symbol();
+  tileset.updateConsumer(view, [tile], []);
+  await tile.data;
+  expect(tileset.cache.byteLength).toBe(3);
+  tileset.reloadAll();
+  await tileset.getTile(tile.index, true).data;
+  expect(tileset.cache.byteLength).toBe(7);
+  tileset.setOptions({maxCacheByteSize: 4});
+  tileset.cache.trim();
+  expect(tileset.cache.size).toBe(1);
+  tileset.detachConsumer(view);
+  expect(tileset.cache.byteLength).toBe(0);
+  expect(tileset.cache.size).toBe(0);
+  tileset.finalize();
 });

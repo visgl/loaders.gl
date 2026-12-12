@@ -65,10 +65,13 @@ const tileset = new Tileset2D({
 You can also construct it directly from a loaders.gl `TileSource`.
 
 ```typescript
-import {Tileset2D} from '@loaders.gl/tiles/tileset-2d';
+import {Tileset2D, Tile2DCache} from '@loaders.gl/tiles/tileset-2d';
 
-const tileset = Tileset2D.fromTileSource(tileSource, {
-  maxCacheByteSize: 32 * 1024 * 1024
+const tileset = new Tileset2D({
+  source,
+  adapter,
+  requestScheduler,
+  cache: new Tile2DCache({maxEntries: 500, maxBytes: 256 * 1024 * 1024})
 });
 ```
 
@@ -127,6 +130,17 @@ Key options:
 - `reloadAll()`: mark selected and visible fallback tiles stale and evict unused entries
 - `subscribe(listener)`: observe tile and metadata events
 - `finalize()`: abort requests and clear the cache
+
+## Tile2DCache
+
+Pass `source` or use the existing `tileSource` alias or `Tileset2D.fromTileSource(source, options)`. When both names occur in the same call, `source` wins.
+
+Each tileset has one `tileset.cache`. Supply it at construction to replace the default storage. Its `maxEntries` and `maxBytes` override the `maxCacheSize` and `maxCacheByteSize` shorthands. The defaults are 100 entries and unlimited bytes. Share the tileset among views. Calling `finalize()` empties and detaches its cache so a new tileset can use it.
+
+- `size` counts resident headers. `byteLength` estimates the bytes of their payloads.
+- `get(id)` refreshes recency. `has(id)` and `values()` inspect entries without refreshing them.
+- `trim()` evicts eligible entries to meet the limits. Selected tiles and visible placeholders stay resident.
+- `clear()` clears all selections, aborts pending loads and releases every entry. Traverse again before requesting tiles.
 
 ## Retention and ownership
 

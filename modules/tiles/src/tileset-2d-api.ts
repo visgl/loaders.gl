@@ -31,3 +31,5 @@ export type {TileMatrixTile} from './tile-matrix';
 export type {TileMatrixSelectionOptions} from './tile-matrix';
 export type {TileMatrixTileset2DAdapterOptions} from './tile-matrix';
 export type {TileMatrixSelectionGrid} from './tile-matrix';
+
+export {Tile2DCache, type Tile2DCacheOptions} from './tileset-2d/tile-2d-cache';
