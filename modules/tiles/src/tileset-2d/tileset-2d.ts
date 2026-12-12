@@ -59,7 +59,9 @@ export type Tileset2DBaseProps<DataT = any, ViewStateT = unknown> = {
   refinementStrategy?: RefinementStrategy;
   /** Elevation range used by geospatial tile selection. */
   zRange?: ZRange | null;
-  /** Maximum concurrent tile requests. */
+  /** Optional shared request scheduler. Pass null to restore local scheduling. */
+  requestScheduler?: Pick<RequestScheduler, 'scheduleRequest'> | null;
+  /** Maximum concurrent tile requests with local scheduling, and pruning threshold. */
   maxRequests?: number;
   /** Debounce interval applied before issuing queued requests. */
   debounceTime?: number;
@@ -107,6 +109,10 @@ export type Tile2DListener<DataT = any> = {
 type ConsumerState<DataT = any> = {
   selectedTiles: Set<Tile2DHeader<DataT>>;
   visibleTiles: Set<Tile2DHeader<DataT>>;
+  /** Fallback tiles ranked by consumer preference. */
+  coverage: Map<Tile2DHeader<DataT>, number>;
+  /** Destination tiles ranked in traversal order. */
+  preloads: Map<Tile2DHeader<DataT>, number>;
 };
 
 const DEFAULT_TILESET2D_PROPS: Omit<Required<Tileset2DProps>, 'getTileData'> = {
@@ -119,6 +125,7 @@ const DEFAULT_TILESET2D_PROPS: Omit<Required<Tileset2DProps>, 'getTileData'> = {
   maxCacheByteSize: null,
   refinementStrategy: STRATEGY_DEFAULT,
   zRange: null,
+  requestScheduler: null,
   maxRequests: 6,
   debounceTime: 0,
   zoomOffset: 0,
@@ -138,7 +145,7 @@ export class Tileset2D<DataT = any, ViewStateT = unknown> {
 
   protected opts: Required<Tileset2DProps<DataT, ViewStateT>>;
 
-  private _requestScheduler: RequestScheduler;
+  private _requestScheduler: Pick<RequestScheduler, 'scheduleRequest'>;
   private _cache: Map<string, Tile2DHeader<DataT>>;
   private _dirty: boolean;
   private _tiles: Tile2DHeader<DataT>[];
@@ -180,11 +187,7 @@ export class Tileset2D<DataT = any, ViewStateT = unknown> {
       tileSource: opts.tileSource
     } as Required<Tileset2DProps<DataT, ViewStateT>>;
 
-    this._requestScheduler = new RequestScheduler({
-      throttleRequests: this.opts.maxRequests > 0 || this.opts.debounceTime > 0,
-      maxConcurrency: this.opts.maxRequests,
-      debounceTimeMs: this.opts.debounceTime
-    });
+    this._requestScheduler = this._createRequestScheduler();
 
     this._cache = new Map();
     this._tiles = [];
@@ -274,16 +277,34 @@ export class Tileset2D<DataT = any, ViewStateT = unknown> {
 
   /** Registers a consumer so cache pruning can account for its selected tiles. */
   attachConsumer(id: symbol): void {
-    this._consumers.set(id, {selectedTiles: new Set(), visibleTiles: new Set()});
+    this._consumers.set(id, {
+      selectedTiles: new Set(),
+      visibleTiles: new Set(),
+      coverage: new Map(),
+      preloads: new Map()
+    });
     this._updateStats();
   }
 
   /** Unregisters a consumer and prunes unused requests and tiles. */
   detachConsumer(id: symbol): void {
+    const previous = this._consumers.get(id);
     this._consumers.delete(id);
-    this._pruneRequests();
+    this._pruneRequests(previous);
     this._resizeCache();
     this._updateStats();
+  }
+
+  /** Uses caller-owned scheduling when supplied, otherwise applies the local limits. */
+  private _createRequestScheduler(): Pick<RequestScheduler, 'scheduleRequest'> {
+    return (
+      this.opts.requestScheduler ??
+      new RequestScheduler({
+        throttleRequests: this.opts.maxRequests > 0 || this.opts.debounceTime > 0,
+        maxConcurrency: this.opts.maxRequests,
+        debounceTimeMs: this.opts.debounceTime
+      })
+    );
   }
 
   /** Updates tileset options and reapplies TileSource metadata overrides. */
@@ -300,9 +321,17 @@ export class Tileset2D<DataT = any, ViewStateT = unknown> {
       this.sourceMetadata = null;
       this._sourceMetadataOverrides = {};
     }
+    const previousScheduler = this.opts.requestScheduler;
     const previousMaxRequests = this.opts.maxRequests;
     const previousDebounceTime = this.opts.debounceTime;
     this._applyResolvedOptions();
+    if (
+      previousScheduler !== this.opts.requestScheduler ||
+      previousMaxRequests !== this.opts.maxRequests ||
+      previousDebounceTime !== this.opts.debounceTime
+    ) {
+      this._requestScheduler = this._createRequestScheduler();
+    }
     if (sourceChanged || adapterChanged) {
       this._clearTileCache(tile => previousOnTileUnload?.(tile));
     }
@@ -310,16 +339,6 @@ export class Tileset2D<DataT = any, ViewStateT = unknown> {
       this._initializeTileSource(this.opts.tileSource).catch(() => {});
     }
     if (sourceChanged || adapterChanged) this._notifyUpdate();
-    if (
-      previousMaxRequests !== this.opts.maxRequests ||
-      previousDebounceTime !== this.opts.debounceTime
-    ) {
-      this._requestScheduler = new RequestScheduler({
-        throttleRequests: this.opts.maxRequests > 0 || this.opts.debounceTime > 0,
-        maxConcurrency: this.opts.maxRequests,
-        debounceTimeMs: this.opts.debounceTime
-      });
-    }
   }
 
   /** Aborts pending requests, clears consumers, and notifies listeners about unloaded tiles. */
@@ -356,17 +375,28 @@ export class Tileset2D<DataT = any, ViewStateT = unknown> {
     this._updateStats();
   }
 
-  /** Updates the selected and visible tile sets for one consumer. */
+  /**
+   * Replaces a consumer's selection, visible placeholders and optional speculative requests.
+   * Coverage maps fallback headers to ranks. Destination indices load in the supplied order.
+   * Omit either optional argument to release that group for this consumer.
+   */
   updateConsumer(
     id: symbol,
     selectedTiles: Tile2DHeader<DataT>[],
-    visibleTiles: Tile2DHeader<DataT>[]
+    visibleTiles: Tile2DHeader<DataT>[],
+    coverage: ReadonlyMap<Tile2DHeader<DataT>, number> = new Map(),
+    preloadIndices: readonly TileIndex[] = []
   ): void {
-    this._consumers.set(id, {
+    const previous = this._consumers.get(id);
+    const consumer: ConsumerState<DataT> = {
       selectedTiles: new Set(selectedTiles),
-      visibleTiles: new Set(visibleTiles)
-    });
-    this._pruneRequests();
+      visibleTiles: new Set(visibleTiles),
+      coverage: new Map(coverage),
+      preloads: new Map()
+    };
+    this._consumers.set(id, consumer);
+    if (preloadIndices.length) this._preloadTiles(consumer, preloadIndices);
+    this._pruneRequests(previous);
     this._resizeCache();
     this._updateStats();
   }
@@ -483,6 +513,7 @@ export class Tileset2D<DataT = any, ViewStateT = unknown> {
         .loadData({
           getData: this.opts.getTileData,
           requestScheduler: this._requestScheduler,
+          getPriority: () => this._getRequestPriority(tile),
           onLoad: this._handleTileLoad.bind(this),
           onDiscard: (content, discardedTile) => {
             onTileDiscard?.(discardedTile, content);
@@ -637,6 +668,10 @@ export class Tileset2D<DataT = any, ViewStateT = unknown> {
     onTileUnload: (tile: Tile2DHeader<DataT>) => void = this.opts.onTileUnload
   ): void {
     tile.abort();
+    for (const consumer of this._consumers.values()) {
+      consumer.coverage.delete(tile);
+      consumer.preloads.delete(tile);
+    }
     this._unloadedTileCount++;
     onTileUnload?.(tile);
     for (const listener of this._listeners) {
@@ -729,19 +764,80 @@ export class Tileset2D<DataT = any, ViewStateT = unknown> {
     return byteLength;
   }
 
+  /** Collects only live requests. An evicted header cannot reserve a slot for a later load. */
+  private _retainedTiles(kind: 'coverage' | 'preloads'): Set<Tile2DHeader<DataT>> {
+    const tiles = new Set<Tile2DHeader<DataT>>();
+    for (const consumer of this._consumers.values()) {
+      for (const tile of consumer[kind].keys()) {
+        if (this._cache.get(tile.id) === tile) tiles.add(tile);
+      }
+    }
+    return tiles;
+  }
+
+  /** Reserves space for current views and coverage before admitting speculative loads. */
+  private _preloadTiles(consumer: ConsumerState<DataT>, indices: readonly TileIndex[]): void {
+    const retained = new Set([
+      ...this._getSelectedTilesUnion(),
+      ...this._getVisibleTilesUnion(),
+      ...this._retainedTiles('coverage'),
+      ...this._retainedTiles('preloads')
+    ]);
+    const limit = this.opts.maxCacheSize ?? 100;
+    for (const index of indices) {
+      const resolved = this.opts.adapter?.resolveTileIndex?.(index) ?? index;
+      const cached = this._cache.get(this.getTileId(resolved));
+      if (cached && consumer.preloads.has(cached)) continue;
+      if (
+        (!cached || !retained.has(cached)) &&
+        (retained.size >= limit || Number.isFinite(this.opts.maxCacheByteSize))
+      )
+        continue;
+      const tile = this.getTile(index, true);
+      retained.add(tile);
+      consumer.preloads.set(tile, consumer.preloads.size);
+    }
+  }
+
+  /** Destination requests precede normal loads. Coverage follows current view requests. */
+  private _getRequestPriority(tile: Tile2DHeader<DataT>): number {
+    let preload = Infinity;
+    let coverage = Infinity;
+    let current = false;
+    for (const consumer of this._consumers.values()) {
+      preload = Math.min(preload, consumer.preloads.get(tile) ?? Infinity);
+      coverage = Math.min(coverage, consumer.coverage.get(tile) ?? Infinity);
+      current ||= consumer.selectedTiles.has(tile) || consumer.visibleTiles.has(tile);
+    }
+    if (Number.isFinite(preload)) return preload / (preload + 1);
+    return current || !Number.isFinite(coverage) ? 1 : 2 + Math.max(0, coverage);
+  }
+
   /** Cancels low-priority requests when consumers no longer need them. */
-  private _pruneRequests(): void {
+  private _pruneRequests(previous?: ConsumerState<DataT>): void {
     const {maxRequests = 0} = this.opts;
     const selectedTiles = this._getSelectedTilesUnion();
     const visibleTiles = this._getVisibleTilesUnion();
+    const coverage = this._retainedTiles('coverage');
+    const preloads = this._retainedTiles('preloads');
     const abortCandidates: Tile2DHeader<DataT>[] = [];
     let ongoingRequestCount = 0;
 
     for (const tile of this._cache.values()) {
       if (tile.isLoading) {
         ongoingRequestCount++;
-        if (!selectedTiles.has(tile) && !visibleTiles.has(tile)) {
-          abortCandidates.push(tile);
+        if (
+          !selectedTiles.has(tile) &&
+          !visibleTiles.has(tile) &&
+          !coverage.has(tile) &&
+          !preloads.has(tile)
+        ) {
+          if (previous?.preloads.has(tile) || previous?.coverage.has(tile)) {
+            tile.abort();
+            ongoingRequestCount--;
+          } else {
+            abortCandidates.push(tile);
+          }
         }
       }
     }
@@ -766,6 +862,8 @@ export class Tileset2D<DataT = any, ViewStateT = unknown> {
     for (const consumer of this._consumers.values()) {
       consumer.selectedTiles.clear();
       consumer.visibleTiles.clear();
+      consumer.coverage.clear();
+      consumer.preloads.clear();
     }
     for (const tile of discardedTiles) {
       tile.abort();
@@ -805,8 +903,19 @@ export class Tileset2D<DataT = any, ViewStateT = unknown> {
     const overflown = this._cache.size > maxCacheSize || this._cacheByteSize > maxCacheByteSize;
 
     if (overflown) {
-      for (const [id, tile] of this._cache) {
-        if (!visibleTiles.has(tile) && !selectedTiles.has(tile)) {
+      const coverage = this._retainedTiles('coverage');
+      const preloads = this._retainedTiles('preloads');
+      // Preserve LRU order for idle tiles, then evict lower-ranked destinations before coverage.
+      const candidates = [...this._cache.values()].filter(
+        tile => !visibleTiles.has(tile) && !selectedTiles.has(tile)
+      );
+      /** Higher scores retain a tile longer under cache pressure. */
+      const retention = (tile: Tile2DHeader<DataT>) =>
+        coverage.has(tile) ? 2 : preloads.has(tile) ? 1 - this._getRequestPriority(tile) : 0;
+      candidates.sort((a, b) => retention(a) - retention(b));
+      for (const tile of candidates) {
+        const id = tile.id;
+        if (this._cache.get(id) === tile) {
           this._cache.delete(id);
           this._cacheByteSize -= tile.byteLength;
           this._handleTileUnload(tile);

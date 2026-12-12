@@ -104,7 +104,7 @@ Aborting queued work removes it immediately. An active callback receives the sam
 its slot until it settles, so canceling a wait cannot start a replacement while the transfer is
 still active. Schedule the network transfer itself, including consumption of the response body.
 
-### `scheduleRequest(handle: any, getPriority?: () => number): Promise<{done: () => any)}>`
+### `scheduleRequest<T>(handle: T, getPriority?: (handle: T) => number): Promise<{done: () => void} | null>`
 
 Called by an application that wants to issue a request, without having it deeply queued by the browser
 
@@ -117,7 +117,7 @@ Parameters
 - `handle` an arbitrary handle to identify the request, e.g. a URL string
 - `getPriority` will be called when request "slots" open up,
   allowing the caller to update priority or cancel the request
-  Highest priority executes first, priority < 0 cancels the request
+  The callback receives the original handle. Lower values run first. A negative value cancels the queued request.
 
 Returns a promise that
 

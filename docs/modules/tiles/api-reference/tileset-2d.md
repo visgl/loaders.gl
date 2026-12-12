@@ -97,7 +97,8 @@ Key options:
 - `tileSize`: tile size in pixels
 - `maxCacheSize`: tile-count high-water mark, default `100`
 - `maxCacheByteSize`: retained-byte high-water mark, unlimited by default
-- `maxRequests`: concurrent request limit
+- `requestScheduler` accepts a shared `RequestScheduler` or an object implementing its `scheduleRequest` method. Set it to `null` to restore the local scheduler. Changes apply to future requests. Each load uses a distinct handle containing `tile` and `loaderId`.
+- `maxRequests` limits local concurrency and controls pruning of unused requests. A shared scheduler owns its concurrency and debounce settings.
 - `debounceTime`: request scheduling debounce in milliseconds
 - `zoomOffset`: integer zoom adjustment
 - `onTileLoad`: callback after a tile loads successfully
@@ -117,7 +118,7 @@ Key options:
 ## Methods
 
 - `attachConsumer(id)`: register a consumer identified by a symbol
-- `updateConsumer(id, selectedTiles, visibleTiles)`: update a consumer's retained tiles
+- `updateConsumer(id, selectedTiles, visibleTiles, coverage?, preloadIndices?)`: update a consumer's retained tiles
 - `detachConsumer(id)`: remove a consumer and prune unused requests and cache entries
 - `getTileIndices(context)`: select indices through the configured traversal adapter
 - `getTile(index, create?)`: access a tile, optionally creating and loading it
@@ -211,3 +212,18 @@ or adapter clears cache entries and consumer selections, aborts pending requests
 late metadata from the previous source from replacing the new metadata. Consumers must reselect.
 
 For an example of these hooks in a native-frame integration, see the [TileMatrix adapter](/docs/modules/tiles/api-reference/tile-matrix#tilematrix-traversal-in-tileset2d).
+
+
+### Sharing request slots and retaining fallback tiles
+
+```ts
+import {RequestScheduler} from '@loaders.gl/core/loader-utils';
+
+const requestScheduler = new RequestScheduler({maxConcurrency: 8});
+imagery.setOptions({requestScheduler});
+elevation.setOptions({requestScheduler});
+```
+
+After traversal, pass a map of fallback tile headers to nonnegative ranks as `coverage` and an ordered list of destination tile indices as `preloadIndices`. Lower ranks run first. The scheduler prioritizes destinations, then ordinary requests, then coverage. These extra tiles do not change selection or visibility. Pass only the first three arguments on the next update to release both groups. Other consumers retain their own requests.
+
+Selected and visible tiles take precedence over speculative loads. Coverage takes precedence over destinations during eviction. With a finite byte budget, only tiles already retained by a view can receive destination priority because new payload sizes are unknown.

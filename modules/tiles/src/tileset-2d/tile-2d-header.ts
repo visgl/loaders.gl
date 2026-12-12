@@ -3,13 +3,15 @@
 // Copyright (c) vis.gl contributors
 
 /* eslint-env browser */
-import {RequestScheduler} from '@loaders.gl/core/loader-utils';
+import type {RequestScheduler} from '@loaders.gl/core/loader-utils';
 import type {TileBoundingBox, TileIndex, TileLoadProps} from './types';
 
 /** Parameters used by {@link Tile2DHeader.loadData}. */
 export type Tile2DLoadDataProps<DataT = any> = {
   /** Shared request scheduler for throttling tile fetches. */
-  requestScheduler: RequestScheduler;
+  requestScheduler: Pick<RequestScheduler, 'scheduleRequest'>;
+  /** Re-evaluated while queued. Lower values run first. */
+  getPriority?: () => number;
   /** Application-provided tile data loader. */
   getData: (props: TileLoadProps) => Promise<DataT | null> | DataT | null;
   /** Callback fired after tile content resolves successfully. */
@@ -134,6 +136,7 @@ export class Tile2DHeader<DataT = any> {
   private async _loadData({
     getData,
     requestScheduler,
+    getPriority,
     onLoad,
     onDiscard,
     onError
@@ -165,9 +168,17 @@ export class Tile2DHeader<DataT = any> {
     this._abortController = new AbortController();
     const {signal} = this._abortController;
     // Reloads must not reuse the scheduler token of an aborted request for this tile.
-    const requestToken = await requestScheduler.scheduleRequest({tile: this, loaderId}, () =>
-      loaderId === this._loaderId && !this._isCancelled ? 1 : -1
-    );
+    let requestToken;
+    try {
+      requestToken = await requestScheduler.scheduleRequest({tile: this, loaderId}, () =>
+        loaderId === this._loaderId && !this._isCancelled ? (getPriority?.() ?? 1) : -1
+      );
+    } catch (error) {
+      // A custom scheduler may reject admission before loadData assigns this._loader.
+      await Promise.resolve();
+      completeLoad(null, error, loaderId);
+      return;
+    }
 
     if (this._isCancelled || loaderId !== this._loaderId) {
       requestToken?.done();
