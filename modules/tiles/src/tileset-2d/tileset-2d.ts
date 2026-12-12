@@ -582,7 +582,9 @@ export class Tileset2D<DataT = any, ViewStateT = unknown> {
 
   /** Returns the zoom level represented by a tile index. */
   getTileZoom(index: TileIndex): number {
-    return index.z;
+    const zoom = this.opts.adapter?.getTileZoom?.(index) ?? index.z;
+    if (!Number.isFinite(zoom)) throw new RangeError('Tile zoom must be finite.');
+    return zoom;
   }
 
   /** Returns derived metadata used to initialize a tile header. */
@@ -619,12 +621,21 @@ export class Tileset2D<DataT = any, ViewStateT = unknown> {
     let needsReload = false;
 
     if (!tile && create) {
-      tile = new Tile2D<DataT>({
-        ...this.getTileMetadata(index),
-        index,
-        id,
-        zoom: this.getTileZoom(index)
-      });
+      const metadata = this.getTileMetadata(index);
+      const {adapter} = this.opts;
+      const context = this._lastTileContext!;
+      tile = new Tile2D<DataT>(
+        {
+          ...metadata,
+          index,
+          id,
+          zoom: this.getTileZoom(index)
+        },
+        {
+          outline: adapter?.getTileOutline?.(context, index),
+          cullBoundingBox: adapter?.getTileCullBoundingBox?.(context, index)
+        }
+      );
       needsReload = true;
       this._dirty = true;
       this._cache.touchTile(tile);
@@ -1040,12 +1051,15 @@ export class Tileset2D<DataT = any, ViewStateT = unknown> {
   private _getNearestAncestor(tile: Tile2D<DataT>): Tile2D<DataT> | null {
     const {_minZoom = 0} = this;
     let index = tile.index;
-    while (this.getTileZoom(index) > _minZoom) {
+    let zoom = tile.zoom;
+    while (zoom > _minZoom) {
       const parentIndex = this.getParentIndex(index);
       if (!parentIndex) return null;
-      if (this.getTileZoom(parentIndex) >= this.getTileZoom(index)) {
+      const parentZoom = this.getTileZoom(parentIndex);
+      if (parentZoom >= zoom) {
         throw new RangeError('A tile parent must have a lower level index.');
       }
+      zoom = parentZoom;
       index = parentIndex;
       const parent = this._cache.peekTile(this.getTileId(index));
       if (parent) {

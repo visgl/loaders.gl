@@ -246,23 +246,26 @@ retain the deck.gl-community-style traversal contract. The optional hooks extend
   a native projected extent. `validateExtent(extent)` can reject unsupported explicit extents.
 - `resolveTileIndex(index)` canonicalizes an index before cache lookup and source loading.
 - `getTileId(index)` returns a stable source/grid-scoped cache key.
+- `getTileZoom(index)` supplies a finite coarse-to-fine rank for `tile.zoom`, sorting and parent
+  traversal. It defaults to `index.z`. Supply `getParentIndex` for custom hierarchies. The native
+  index passed to the source stays unchanged.
 - `getTileMetadata(context, index)` supplies `tileMatrix`, `crs` and logical `[width, height]`.
   These fields are retained on the tile header and passed to `getTileData`.
 - `getParentIndex(index)` returns an established parent or `null`. A returned parent must have a
-  lower compatibility level index; a non-decreasing parent throws rather than looping forever.
+  lower zoom rank; a non-decreasing parent throws rather than looping forever.
   With the TileMatrix adapter, the single parent is the coarse tile that contains the fine
   tile's center. In a nested grid, each fine tile fits inside one coarse tile, so its parent
   covers the full tile. In a non-nested grid, placeholder coverage is best effort. Any part
   of the fine tile outside that parent has no placeholder from refinement until the fine tile
   loads, even if another overlapping coarse tile is cached.
-- `getTileOutline(context, index)` optionally supplies an approximate geographic ring for deck.gl
-  request priority. A sampled ring can be smaller than the tile. deck.gl versions without
-  `getTileCullBoundingBox` also cull with it. It is unused by the loaders.gl `Tileset2D`.
-- `getTileCullBoundingBox(context, index)` optionally supplies a geographic box
-  `{west, south, east, north}` that contains the whole tile, or `null`. deck.gl culls tiles
-  outside this box in geospatial views. `west > east` or `east > 180` marks a box that crosses
-  the antimeridian. A box 360 degrees or more wide matches all longitudes. Older deck.gl versions
-  ignore the hook. It is unused by the loaders.gl `Tileset2D`.
+- `getTileOutline(context, index)` supplies `tile.outline`, a sampled geographic ring for request
+  priority. Curved edges may extend beyond the samples. Never use this ring for hard culling.
+- `getTileCullBoundingBox(context, index)` supplies `tile.cullBoundingBox`, a geographic box
+  containing the whole tile. A missing or null box cannot exclude a tile. `west > east` or
+  `east > 180` indicates an antimeridian crossing. Widths of at least 360° cover all longitudes.
+
+Geometry hooks run when a tile is created. Their results must be stable across views sharing
+the cache. They leave `tile.bbox` in native coordinates and stay out of source requests.
 
 When these hooks are omitted, identity and parents retain their existing XYZ behavior. Custom
 non-quadtree adapters should explicitly return `null` for an unknown parent. Changing the source

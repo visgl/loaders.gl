@@ -178,7 +178,8 @@ than 180. The hook also returns `null` if the conversion returns `null`, a non-f
 latitude outside [-90, 90], or throws, at a position that it converts. The cost is 4 to 6
 conversions per tile.
 
-The loaders.gl `Tileset2D` uses the tile's native bounding box and does not use either hook.
+With `toLngLat`, `Tileset2D` stores both results as `tile.outline` and `tile.cullBoundingBox`.
+The source still receives the native `tile.bbox`. Omit `toLngLat` to skip geographic conversion.
 
 ## Support by source
 
