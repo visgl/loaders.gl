@@ -88,6 +88,9 @@ test('GLTFLoader starts URI and embedded image work while the GLB response is st
     expect(embedded?.height).toBe(1);
     expect(embedded).toBe(await createImage.mock.results[0].value);
     expect(createImage).toHaveBeenCalledTimes(2);
+    for (const call of createImage.mock.calls) {
+      expect(call.at(-1)).toMatchObject({premultiplyAlpha: 'none', colorSpaceConversion: 'none'});
+    }
   } finally {
     createImage.mockRestore();
   }
