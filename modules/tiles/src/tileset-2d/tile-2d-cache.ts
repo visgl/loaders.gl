@@ -108,7 +108,7 @@ export class Tile2DCacheStore<DataT> {
   ): void {
     if (!this.overBudget) return;
     let available = this.maxBytes;
-    const candidates = [];
+    const candidates: Array<Entry<DataT> & {rank: number}> = [];
     for (const {tile, bytes} of this.entries.values()) {
       const priority = rank(tile);
       if (priority === Infinity) available -= bytes;
