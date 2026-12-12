@@ -31,6 +31,7 @@ import {getZoomFromBoundingVolume} from '../helpers/zoom';
 import {TILESET_TYPE} from '../../constants';
 import type {TilesetTraverser, TilesetTraverserProps} from '../common/tileset-traverser';
 import type {FrameState} from '../helpers/frame-state';
+import {normalizeCrsIdentifier} from '../../spatial/normalize-crs-identifier';
 import {get3DTilesSpatialReference} from '../../spatial/format-spatial-reference';
 import {Tiles3DSpatialTransformer} from '../../spatial/tiles-3d-spatial-transformer';
 import {
@@ -509,17 +510,22 @@ export class Tiles3DSource implements Tileset3DSource {
     const nestedSpatialReference = tile.header._spatialReference as
       | TilesetSpatialReference
       | undefined;
-    const subtreeTransformer = nestedSpatialReference
-      ? new Tiles3DSpatialTransformer(nestedSpatialReference, tile.tileset.options.spatial)
-      : this.spatialTransformer;
-    const materializedRoot = subtreeTransformer
-      ? this.transformTileHeaderWithTransformer(
-          materializedSubtree.root,
+    let materializedRoot: Record<string, any> = materializedSubtree.root;
+    if (nestedSpatialReference?.status === 'native') {
+      materializedRoot = addHeaderSpatialReference(materializedRoot, nestedSpatialReference);
+    } else {
+      const subtreeTransformer = nestedSpatialReference
+        ? new Tiles3DSpatialTransformer(nestedSpatialReference, tile.tileset.options.spatial)
+        : this.spatialTransformer;
+      if (subtreeTransformer) {
+        materializedRoot = this.transformTileHeaderWithTransformer(
+          materializedRoot,
           subtreeTransformer,
           new Matrix4(),
           nestedSpatialReference
-        )
-      : materializedSubtree.root;
+        );
+      }
+    }
     tile.applyImplicitSubtreeHeader(materializedRoot);
     const materializedTileCount = this.initializeMaterializedChildren(
       tile.tileset,
@@ -764,7 +770,13 @@ export class Tiles3DSource implements Tileset3DSource {
 
     // A nested tileset already in the parent's output CRS keeps its headers in their own frame,
     // so the referencing tile's transform still applies to them once, as it does to the parent.
-    if (nestedSpatialReference.sourceCrs === outputCrs) {
+    const sourceCrs = nestedSpatialReference.sourceCrs;
+    if (
+      sourceCrs === outputCrs ||
+      (typeof sourceCrs === 'string' &&
+        typeof outputCrs === 'string' &&
+        normalizeCrsIdentifier(sourceCrs) === normalizeCrsIdentifier(outputCrs))
+    ) {
       const sameCrsReference = applyTilesetSpatialOptions(
         nestedSpatialReference,
         tileset.options.spatial
@@ -1040,14 +1052,23 @@ function addNestedSpatialReference(
   nestedTileset: TilesetJSON,
   spatialReference: TilesetSpatialReference
 ): TilesetJSON {
-  const addToHeader = (header: Record<string, any>): Record<string, any> => ({
-    ...header,
-    _spatialReference: spatialReference,
-    children: Array.isArray(header.children) ? header.children.map(addToHeader) : header.children
-  });
   return {
     ...nestedTileset,
     spatialMetadata: spatialReference,
-    root: addToHeader(nestedTileset.root)
+    root: addHeaderSpatialReference(nestedTileset.root, spatialReference)
+  };
+}
+
+/** Carries native placement through explicit descendants and lazy subtree placeholders. */
+function addHeaderSpatialReference(
+  header: Record<string, any>,
+  spatialReference: TilesetSpatialReference
+): Record<string, any> {
+  return {
+    ...header,
+    _spatialReference: spatialReference,
+    children: Array.isArray(header.children)
+      ? header.children.map(child => addHeaderSpatialReference(child, spatialReference))
+      : header.children
   };
 }
