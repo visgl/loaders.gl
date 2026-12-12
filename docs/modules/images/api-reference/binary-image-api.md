@@ -88,3 +88,24 @@ compressed image payloads, or verify chunk CRCs.
 This helper has no MIME-type override; it identifies the format from the bytes.
 Some recognized ISOBMFF image brands return zero dimensions because their dimension
 metadata is not decoded by this helper.
+
+### getImageICCProfile(image)
+
+Read the embedded ICC description from a JPEG, PNG or WebP `Blob`, `ArrayBuffer` or
+`DataView` before decoding pixels. This optional asynchronous helper leaves
+`getBinaryImageMetadata` unchanged. A Blob input reads the entire encoded file.
+
+```ts
+import {getImageICCProfile} from '@loaders.gl/images/api';
+
+const profile = await getImageICCProfile(blob);
+console.log(profile?.name, profile?.colorSpace); // e.g. 'Display P3', 'display-p3'
+```
+
+The result is `null` when no supported ICC description is readable. For localized
+descriptions the first entry is used. The optional `colorSpace` hint recognizes
+`Display P3`, `sRGB` and `sRGB IEC61966-2.1` by name, ignoring case. Other names
+have no hint. Names alone cannot verify the actual primaries or transfer function.
+The hint describes the source and does not perform color conversion or determine the
+output canvas color space. PNG extraction uses `DecompressionStream` and limits
+compressed and inflated profiles to 16 MiB. Descriptions are limited to 4096 bytes.

@@ -56,7 +56,8 @@ function getISOBMFFMetadata(binaryData: DataView | ArrayBuffer): BinaryImageMeta
 
 // PNG
 
-function getPngMetadata(binaryData: DataView | ArrayBuffer): BinaryImageMetadata | null {
+/** Checks the PNG signature and reads the leading IHDR dimensions. */
+export function getPngMetadata(binaryData: DataView | ArrayBuffer): BinaryImageMetadata | null {
   const dataView = toDataView(binaryData);
   // Require the full eight-byte signature and first IHDR chunk (13 data bytes plus CRC).
   // Matching only the first four signature bytes can misidentify arbitrary binary data as PNG.
