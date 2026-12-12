@@ -829,12 +829,10 @@ export class Tileset3D {
       // A suppressed replacement leaves a gap, but will never report a draw. Retain
       // eligible coverage in that branch without polling the renderer for it.
       const omittedAncestors = new Set<Tile3D>();
-      if (!hasUndrawnTiles) {
-        for (const tile of omittedTiles) {
-          for (let ancestor = tile.parent; ancestor; ancestor = ancestor.parent) {
-            if (omittedAncestors.has(ancestor)) break;
-            omittedAncestors.add(ancestor);
-          }
+      for (const tile of omittedTiles) {
+        for (let ancestor = tile.parent; ancestor; ancestor = ancestor.parent) {
+          if (omittedAncestors.has(ancestor)) break;
+          omittedAncestors.add(ancestor);
         }
       }
       const activeRoots = new Set(
@@ -854,6 +852,7 @@ export class Tileset3D {
       for (const tile of previousSelectedTiles) {
         if (tile.tileDrawn) this._heldTiles.add(tile);
       }
+      const fallbacks = new Set<Tile3D>();
       for (const tile of this._heldTiles) {
         let root = tile;
         while (root.parent) root = root.parent;
@@ -863,20 +862,35 @@ export class Tileset3D {
           continue;
         }
         if (selectedTiles.has(tile)) continue;
+        const coversOmission =
+          omittedTiles.size > 0 &&
+          (omittedAncestors.has(tile) || this._hasOmittedAncestor(tile, omittedTiles));
         if (
           tile.contentAvailable &&
           !this._exceedsDrawLimit(tile, drawLimit) &&
-          (hasUndrawnTiles ||
-            (tile.isVisibleAndInRequestVolume &&
-              (omittedAncestors.has(tile) || this._hasOmittedAncestor(tile, omittedTiles)))) &&
+          (hasUndrawnTiles || coversOmission) &&
           !this._hasDrawnReplacement(tile, selectedTiles, descendantReadiness)
         ) {
-          tile._selectedFrame = this._frameNumber;
-          this.selectedTiles.push(tile);
-          heldBackCount++;
+          // A visibility miss can last just one frame. Keep the candidate until its
+          // branch resolves, its content unloads or its viewport disappears.
+          if (!coversOmission || tile.isVisibleAndInRequestVolume) fallbacks.add(tile);
         } else {
           this._heldTiles.delete(tile);
         }
+      }
+      if (omittedTiles.size > 0) {
+        // Prefer the finest drawn coverage regardless of insertion order. An ancestor
+        // remains eligible if its visible descendant leaves the view next frame.
+        for (const tile of fallbacks) {
+          for (let ancestor = tile.parent; ancestor; ancestor = ancestor.parent) {
+            if (ancestor.refine === TILE_REFINEMENT.REPLACE) fallbacks.delete(ancestor);
+          }
+        }
+      }
+      for (const tile of fallbacks) {
+        tile._selectedFrame = this._frameNumber;
+        this.selectedTiles.push(tile);
+        heldBackCount++;
       }
     } else {
       this._heldTiles = selectedTiles;

@@ -754,13 +754,15 @@ test('Tileset3D#keeps eligible coverage only in the omitted branch without polli
   parent.refine = TILE_REFINEMENT.REPLACE;
   parent._screenSpaceError = 100;
   parent.tileDrawn = false;
-  for (const tile of [child, unrelated]) {
+  root.refine = TILE_REFINEMENT.REPLACE;
+  root._screenSpaceError = 48;
+  for (const tile of [root, child, unrelated]) {
     Object.assign(tile, {_visible: true, _inRequestVolume: true});
     await tile.loadContent();
     expect(tile.contentAvailable).toBe(true);
   }
   tileset.roots.view = root;
-  const frame = {selectedTiles: [child, unrelated], _requestedTiles: [], _emptyTiles: []};
+  const frame = {selectedTiles: [root, child, unrelated], _requestedTiles: [], _emptyTiles: []};
   Object.assign(tileset, {frameStateData: {view: frame}});
   tileset._updateTiles();
 
@@ -770,6 +772,13 @@ test('Tileset3D#keeps eligible coverage only in the omitted branch without polli
     tileset._updateTiles();
     expect(tileset.selectedTiles).toEqual([child]);
     expect(vi.getTimerCount()).toBe(0);
+
+    Object.assign(child, {_visible: false});
+    tileset._updateTiles();
+    expect(tileset.selectedTiles).toEqual([root]);
+    Object.assign(child, {_visible: true});
+    tileset._updateTiles();
+    expect(tileset.selectedTiles).toEqual([child]);
 
     parent._screenSpaceError = 64;
     parent.tileDrawn = true;
