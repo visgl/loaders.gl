@@ -104,7 +104,7 @@ const tiles = indices.map(index => tileset.getTile(index, true));
 
 tileset.updateConsumer(consumer, tiles, tiles);
 
-const payloads = await Promise.all(tiles.map(tile => tile.data));
+const payloads = await Promise.all(tiles.map(tile => tile.whenReady()));
 
 // Detach when this consumer no longer needs the tiles.
 
