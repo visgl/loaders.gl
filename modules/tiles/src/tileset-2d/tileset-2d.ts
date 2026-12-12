@@ -12,6 +12,7 @@ import {Tile2DCache, type Tile2DCacheStore} from './tile-2d-cache';
 import {
   Tile2D,
   type Tile2DHeader,
+  type Tile2DRequestScheduler,
   cancelTileLoad,
   loadTileContent,
   resetTileLinks,
@@ -45,6 +46,22 @@ export type RefinementStrategy =
   | typeof STRATEGY_DEFAULT
   | RefinementStrategyFunction;
 
+/** Per-view traversal inputs shared by active selection and destination preloading. */
+export type Tileset2DViewOptions<ViewStateT = unknown> = {
+  /** View state interpreted by the adapter. */
+  viewState: ViewStateT;
+  /** Maximum source level. */
+  maxZoom?: number;
+  /** Minimum source level. */
+  minZoom?: number;
+  /** Elevation range for this traversal. */
+  zRange: ZRange | null;
+  /** Transform from layer coordinates to world coordinates. */
+  modelMatrix?: readonly number[] | null;
+  /** Inverse transform for this view. */
+  modelMatrixInverse?: readonly number[] | null;
+};
+
 /** Core configuration shared by all {@link Tileset2D} instances. */
 export type Tileset2DBaseProps<DataT = any, ViewStateT = unknown> = {
   /** Callback used to load tile payloads. */
@@ -68,13 +85,17 @@ export type Tileset2DBaseProps<DataT = any, ViewStateT = unknown> = {
   /** Elevation range used by geospatial tile selection. */
   zRange?: ZRange | null;
   /** Optional shared request scheduler. Pass null to restore local scheduling. */
-  requestScheduler?: Pick<RequestScheduler, 'scheduleRequest'> | null;
+  requestScheduler?: Tile2DRequestScheduler<DataT> | null;
   /** Maximum concurrent tile requests with local scheduling, and pruning threshold. */
   maxRequests?: number;
   /** Debounce interval applied before issuing queued requests. */
   debounceTime?: number;
   /** Integer zoom offset applied when choosing tile levels. */
   zoomOffset?: number;
+  /** Minimum view zoom at which the adapter should select tiles. */
+  visibleMinZoom?: number | null;
+  /** Maximum view zoom at which the adapter should select tiles. */
+  visibleMaxZoom?: number | null;
   /** Callback fired when a tile loads successfully. */
   onTileLoad?: (tile: Tile2D<DataT>) => void;
   /** Callback for a late payload discarded after cancellation or supersession. */
@@ -149,6 +170,8 @@ const DEFAULT_TILESET2D_PROPS: Omit<Required<Tileset2DProps>, 'getTileData' | 'c
   maxRequests: 6,
   debounceTime: 0,
   zoomOffset: 0,
+  visibleMinZoom: null,
+  visibleMaxZoom: null,
   onTileLoad: () => {},
   onTileDiscard: () => {},
   onTileUnload: () => {},
@@ -166,7 +189,9 @@ export class Tileset2D<DataT = any, ViewStateT = unknown> {
 
   protected opts: Required<Tileset2DProps<DataT, ViewStateT>>;
 
-  private _requestScheduler: Pick<RequestScheduler, 'scheduleRequest'>;
+  /** Revision observed by views that reuse the last traversal while stationary. */
+  private _traversalRevision = 0;
+  private _requestScheduler: Tile2DRequestScheduler<DataT>;
   /** Cache bound to this tileset until finalization. */
   readonly cache: Tile2DCache<DataT>;
   /** Storage for this attachment only. */
@@ -179,7 +204,6 @@ export class Tileset2D<DataT = any, ViewStateT = unknown> {
   private _unloadedTileCount: number;
   private _listeners = new Set<Tile2DListener<DataT>>();
   private _consumers = new Map<symbol, ConsumerState<DataT>>();
-  private _explicitOptionKeys = new Set<string>();
   private _baseOpts: Partial<Tileset2DProps<DataT, ViewStateT>> = {};
   private _sourceMetadataOverrides: Partial<Tileset2DProps<DataT, ViewStateT>> = {};
   private _maxZoom?: number;
@@ -254,6 +278,11 @@ export class Tileset2D<DataT = any, ViewStateT = unknown> {
     opts: Omit<Tileset2DProps<DataT, ViewStateT>, 'source' | 'tileSource' | 'getTileData'> = {}
   ): Tileset2D<DataT, ViewStateT> {
     return new Tileset2D<DataT, ViewStateT>({...opts, source: tileSource});
+  }
+
+  /** Changes when a view must recompute its selection even if the viewport has not moved. */
+  get traversalRevision(): number {
+    return this._traversalRevision;
   }
 
   /** Current backing source, or null for callback-based loading. */
@@ -342,7 +371,7 @@ export class Tileset2D<DataT = any, ViewStateT = unknown> {
   }
 
   /** Uses caller-owned scheduling when supplied, otherwise applies the local limits. */
-  private _createRequestScheduler(): Pick<RequestScheduler, 'scheduleRequest'> {
+  private _createRequestScheduler(): Tile2DRequestScheduler<DataT> {
     return (
       this.opts.requestScheduler ??
       new RequestScheduler({
@@ -353,50 +382,70 @@ export class Tileset2D<DataT = any, ViewStateT = unknown> {
     );
   }
 
-  /** Updates tileset options and reapplies TileSource metadata overrides. */
-  setOptions(opts: Partial<Tileset2DProps<DataT, ViewStateT>>): void {
+  /** Merge caller options or replace the entire set while retaining the construction-time cache. */
+  setOptions(
+    opts: Partial<Tileset2DProps<DataT, ViewStateT>>,
+    {
+      replace = false
+    }: {
+      /** Drop omitted caller options, restoring source metadata and defaults. */
+      replace?: boolean;
+    } = {}
+  ): void {
     if (opts.cache !== undefined && opts.cache !== this.cache) {
       throw new Error('Tile2DCache must be supplied at construction');
     }
-    if (!this.opts.cache && ('maxCacheSize' in opts || 'maxCacheByteSize' in opts)) {
+    if (opts.source !== undefined) opts = {...opts, tileSource: opts.source};
+    const next = replace ? {...opts} : {...this._baseOpts, ...opts};
+    if (!next.tileSource && !next.getTileData) {
+      throw new Error('Tileset2D requires either `getTileData` or `source`.');
+    }
+    if (this.opts.cache) {
+      next.cache = this.cache;
+    } else {
+      delete next.cache;
       this._cache.setLimits({
-        maxEntries: ('maxCacheSize' in opts ? opts.maxCacheSize : this.opts.maxCacheSize) ?? 100,
-        maxBytes:
-          ('maxCacheByteSize' in opts ? opts.maxCacheByteSize : this.opts.maxCacheByteSize) ??
-          Infinity
+        maxEntries: next.maxCacheSize ?? 100,
+        maxBytes: next.maxCacheByteSize ?? Infinity
       });
     }
-    if (opts.source !== undefined) opts = {...opts, tileSource: opts.source};
-    const previousSource = this.opts.tileSource ?? null;
-    const previousAdapter = this.opts.adapter ?? null;
-    const previousOnTileUnload = this.opts.onTileUnload;
-    this._rememberExplicitOptions(opts);
-    this._baseOpts = {...this._baseOpts, ...opts};
-    const sourceChanged = previousSource !== (this._baseOpts.tileSource ?? null);
-    const adapterChanged = previousAdapter !== (this._baseOpts.adapter ?? null);
+    const previous = this.opts;
+    this._baseOpts = next;
+    const sourceChanged = (previous.tileSource ?? null) !== (next.tileSource ?? null);
+    const adapterChanged = (previous.adapter ?? null) !== (next.adapter ?? null);
     if (sourceChanged) {
       this._sourceMetadataGeneration++;
       this.sourceMetadata = null;
       this._sourceMetadataOverrides = {};
     }
-    const previousScheduler = this.opts.requestScheduler;
-    const previousMaxRequests = this.opts.maxRequests;
-    const previousDebounceTime = this.opts.debounceTime;
     this._applyResolvedOptions();
     if (
-      previousScheduler !== this.opts.requestScheduler ||
-      previousMaxRequests !== this.opts.maxRequests ||
-      previousDebounceTime !== this.opts.debounceTime
+      previous.requestScheduler !== this.opts.requestScheduler ||
+      previous.maxRequests !== this.opts.maxRequests ||
+      previous.debounceTime !== this.opts.debounceTime
     ) {
       this._requestScheduler = this._createRequestScheduler();
     }
-    if (sourceChanged || adapterChanged) {
-      this._clearTileCache(tile => previousOnTileUnload?.(tile));
+    const geometryChanged = adapterChanged || previous.tileSize !== this.opts.tileSize;
+    if (sourceChanged || geometryChanged) {
+      this._clearTileCache(previous.onTileUnload);
     }
     if (sourceChanged && this.opts.tileSource) {
       this._initializeTileSource(this.opts.tileSource).catch(() => {});
     }
-    if (sourceChanged || adapterChanged) this._notifyUpdate();
+    if (
+      sourceChanged ||
+      geometryChanged ||
+      previous.extent !== this.opts.extent ||
+      previous.minZoom !== this.opts.minZoom ||
+      previous.maxZoom !== this.opts.maxZoom ||
+      previous.visibleMinZoom !== this.opts.visibleMinZoom ||
+      previous.visibleMaxZoom !== this.opts.visibleMaxZoom ||
+      previous.zoomOffset !== this.opts.zoomOffset ||
+      previous.zRange !== this.opts.zRange ||
+      previous.refinementStrategy !== this.opts.refinementStrategy
+    )
+      this._notifyUpdate();
   }
 
   /** Aborts pending requests, clears consumers, and notifies listeners about unloaded tiles. */
@@ -477,6 +526,16 @@ export class Tileset2D<DataT = any, ViewStateT = unknown> {
     }
   }
 
+  /** Select destination indices while preserving the active view used to derive tile metadata. */
+  getPreloadIndices(context: Tileset2DViewOptions<ViewStateT>): TileIndex[] {
+    const activeContext = this._lastTileContext;
+    try {
+      return this.getTileIndices(context);
+    } finally {
+      this._lastTileContext = activeContext;
+    }
+  }
+
   /** Returns tile indices needed to cover a viewport. */
   getTileIndices({
     viewState,
@@ -485,32 +544,27 @@ export class Tileset2D<DataT = any, ViewStateT = unknown> {
     zRange,
     modelMatrix,
     modelMatrixInverse
-  }: {
-    viewState: ViewStateT;
-    maxZoom?: number;
-    minZoom?: number;
-    zRange: ZRange | null;
-    modelMatrix?: readonly number[] | null;
-    modelMatrixInverse?: readonly number[] | null;
-  }): TileIndex[] {
+  }: Tileset2DViewOptions<ViewStateT>): TileIndex[] {
     const {adapter, tileSize, extent, zoomOffset} = this.opts;
     if (!adapter) {
       throw new Error('Tileset2D requires an adapter before tile traversal can be used.');
     }
     const traversalExtent =
-      adapter.useSourceExtent === false && !this._explicitOptionKeys.has('extent') ? null : extent;
+      adapter.useSourceExtent === false && !('extent' in this._baseOpts) ? null : extent;
     if (traversalExtent) adapter.validateExtent?.(traversalExtent);
     this._lastTileContext = {viewState, tileSize};
     return adapter.getTileIndices({
       viewState,
-      maxZoom: maxZoom ?? (this._explicitOptionKeys.has('maxZoom') ? this._maxZoom : undefined),
-      minZoom: minZoom ?? (this._explicitOptionKeys.has('minZoom') ? this._minZoom : undefined),
+      maxZoom: maxZoom ?? ('maxZoom' in this._baseOpts ? this._maxZoom : undefined),
+      minZoom: minZoom ?? ('minZoom' in this._baseOpts ? this._minZoom : undefined),
       zRange,
       tileSize,
       extent: normalizeBounds(traversalExtent),
       modelMatrix,
       modelMatrixInverse,
-      zoomOffset
+      zoomOffset,
+      visibleMinZoom: this.opts.visibleMinZoom,
+      visibleMaxZoom: this.opts.visibleMaxZoom
     });
   }
 
@@ -579,7 +633,7 @@ export class Tileset2D<DataT = any, ViewStateT = unknown> {
       loadTileContent(tile, {
         getData: this.opts.getTileData,
         requestScheduler: this._requestScheduler,
-        getPriority: () => this._getRequestPriority(tile),
+        getPriority: () => this.getTileRequestPriority(tile),
         onLoad: this._handleTileLoad.bind(this),
         onDiscard: (content, discardedTile) => {
           onTileDiscard?.(discardedTile, content);
@@ -625,13 +679,6 @@ export class Tileset2D<DataT = any, ViewStateT = unknown> {
     }
   }
 
-  /** Tracks which options were explicitly set by the caller. */
-  private _rememberExplicitOptions(opts: Partial<Tileset2DProps<DataT, ViewStateT>>): void {
-    for (const key of Object.keys(opts)) {
-      this._explicitOptionKeys.add(key);
-    }
-  }
-
   /** Resolves defaults, metadata overrides, and caller options into runtime settings. */
   private _applyResolvedOptions(): void {
     const resolvedOpts = {
@@ -666,13 +713,13 @@ export class Tileset2D<DataT = any, ViewStateT = unknown> {
       return {};
     }
     const overrides: Partial<Tileset2DProps<DataT, ViewStateT>> = {};
-    if (!this._explicitOptionKeys.has('minZoom') && Number.isFinite(metadata.minZoom)) {
+    if (Number.isFinite(metadata.minZoom)) {
       overrides.minZoom = metadata.minZoom;
     }
-    if (!this._explicitOptionKeys.has('maxZoom') && Number.isFinite(metadata.maxZoom)) {
+    if (Number.isFinite(metadata.maxZoom)) {
       overrides.maxZoom = metadata.maxZoom;
     }
-    if (!this._explicitOptionKeys.has('extent') && metadata.boundingBox) {
+    if (metadata.boundingBox) {
       overrides.extent = [
         metadata.boundingBox[0][0],
         metadata.boundingBox[0][1],
@@ -744,6 +791,7 @@ export class Tileset2D<DataT = any, ViewStateT = unknown> {
 
   /** Notifies listeners that metadata or effective options changed. */
   private _notifyUpdate(): void {
+    this._traversalRevision++;
     for (const listener of this._listeners) {
       listener.onUpdate?.();
     }
@@ -866,8 +914,8 @@ export class Tileset2D<DataT = any, ViewStateT = unknown> {
     }
   }
 
-  /** Destination requests precede normal loads. Coverage follows current view requests. */
-  private _getRequestPriority(tile: Tile2D<DataT>): number {
+  /** Returns the current scheduling rank. Lower values run first across all consumers. */
+  getTileRequestPriority(tile: Tile2D<DataT>): number {
     let preload = Infinity;
     let coverage = Infinity;
     let current = false;
@@ -965,7 +1013,7 @@ export class Tileset2D<DataT = any, ViewStateT = unknown> {
         tile => {
           if (pinned.has(tile)) return Infinity;
           if (coverage.has(tile)) return 2;
-          return preloads.has(tile) ? 1 - this._getRequestPriority(tile) : 0;
+          return preloads.has(tile) ? 1 - this.getTileRequestPriority(tile) : 0;
         },
         tile => {
           this._dirty = true;

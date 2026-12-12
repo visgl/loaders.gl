@@ -16,12 +16,18 @@ export type {
   Tileset2DTileContext,
   Tileset2DTraversalContext
 } from './adapter';
-export type {Tile2DHeader, Tile2DContentState} from './tile-2d';
+export type {
+  Tile2DHeader,
+  Tile2DContentState,
+  Tile2DRequest,
+  Tile2DRequestScheduler
+} from './tile-2d';
 export {Tile2D} from './tile-2d';
 export type {
   RefinementStrategy,
   RefinementStrategyFunction,
   Tileset2DBaseProps,
+  Tileset2DViewOptions,
   Tileset2DConsumerOptions,
   Tileset2DProps,
   Tile2DListener

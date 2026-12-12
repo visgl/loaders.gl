@@ -2,6 +2,8 @@ import {RequestCache, RequestScheduler} from '@loaders.gl/core/loader-utils';
 import {expect, test} from 'vitest';
 import {
   Tile2D,
+  Tile2DCache,
+  type Tile2DRequest,
   Tileset2D,
   type Tileset2DAdapter,
   type TileLoadProps
@@ -604,5 +606,126 @@ test('a failed first preload releases its slot without establishing a size estim
   tileset.updateConsumer(Symbol(), [], [], {preloadIndices: [b, c]});
   expect(tileset.getTile(b)).toBeDefined();
   expect(tileset.getTile(c)).toBeUndefined();
+  tileset.finalize();
+});
+
+test('replacing options restores source defaults for stationary views and retains the attached cache', async () => {
+  const source = {
+    getMetadata: async () => ({
+      minZoom: 2,
+      boundingBox: [
+        [0, 1],
+        [2, 3]
+      ]
+    }),
+    getTileData: () => null
+  } as any;
+  const cache = new Tile2DCache({maxEntries: 7});
+  const contexts: any[] = [];
+  const adapter: Tileset2DAdapter<null> = {
+    ...TEST_ADAPTER,
+    getTileIndices: context => {
+      contexts.push(context);
+      return [];
+    }
+  };
+  const tileset = new Tileset2D({
+    source,
+    adapter,
+    cache,
+    minZoom: 4,
+    visibleMinZoom: 3,
+    visibleMaxZoom: 8,
+    extent: [1, 2, 3, 4]
+  });
+  const initial = tileset.traversalRevision;
+  const updates: number[] = [];
+  tileset.subscribe({onUpdate: () => updates.push(tileset.traversalRevision)});
+  await Promise.resolve();
+  expect(tileset.traversalRevision).toBe(initial + 1);
+  tileset.getTileIndices({viewState: null, zRange: null});
+  expect(contexts[0]).toMatchObject({
+    visibleMinZoom: 3,
+    visibleMaxZoom: 8,
+    extent: [1, 2, 3, 4],
+    minZoom: 4
+  });
+  tileset.setOptions({source, adapter}, {replace: true});
+  expect(tileset.minZoom).toBe(2);
+  tileset.getTileIndices({viewState: null, zRange: null, minZoom: tileset.minZoom});
+  expect(contexts[1]).toMatchObject({
+    visibleMinZoom: null,
+    visibleMaxZoom: null,
+    extent: [0, 1, 2, 3],
+    minZoom: 2
+  });
+  tileset.setOptions({maxCacheSize: 1, maxRequests: 4});
+  expect(cache.getStats().maxEntries).toBe(7);
+  expect(updates).toEqual([initial + 1, initial + 2]);
+  tileset.cache.clearTiles();
+  expect(updates.at(-1)).toBe(initial + 3);
+  tileset.finalize();
+});
+
+test('replacement validates before mutation and drops omitted cache and scheduler overrides', async () => {
+  const requests: Tile2DRequest<number[]>[] = [];
+  const getTileData = () => [1];
+  const tileset = new Tileset2D<number[], null>({
+    adapter: TEST_ADAPTER,
+    getTileData,
+    maxCacheSize: 3,
+    requestScheduler: {
+      async scheduleRequest(request, priority) {
+        requests.push(request);
+        expect(priority(request)).toBe(1);
+        return {done: () => {}};
+      }
+    }
+  });
+  const [a, b] = tileset.getTileIndices({viewState: null, zRange: null});
+  expect(() => tileset.setOptions({}, {replace: true})).toThrow(/getTileData/);
+  expect(tileset.cache.getStats().maxEntries).toBe(3);
+  const tile = tileset.getTile(a, true);
+  expect(requests[0].tile).toBe(tile);
+  tileset.invalidateTile(tile);
+  expect(requests[0].signal.aborted).toBe(true);
+  await tileset.getTile(a, true).whenReady();
+  expect(requests[1].signal.aborted).toBe(false);
+  tileset.setOptions({adapter: TEST_ADAPTER, getTileData}, {replace: true});
+  expect(tileset.cache.getStats().maxEntries).toBe(100);
+  await tileset.getTile(b, true).whenReady();
+  expect(requests).toHaveLength(2);
+  tileset.setOptions({tileSize: 256});
+  expect(tileset.getTile(a)).toBeUndefined();
+  tileset.finalize();
+});
+
+test('destination traversal preserves active bounds and exposes scheduling ranks', () => {
+  const tileset = new Tileset2D<number[], number>({
+    adapter: {
+      getTileIndices: ({viewState}) => {
+        if (viewState < 0) throw new Error('bad destination');
+        return [{x: viewState, y: 0, z: 2}];
+      },
+      getTileBoundingBox: ({viewState}) => ({
+        west: viewState,
+        east: viewState + 1,
+        north: 1,
+        south: 0
+      })
+    },
+    getTileData: () => [1]
+  });
+  const [index] = tileset.getTileIndices({viewState: 1, zRange: null});
+  const preloadIndices = tileset.getPreloadIndices({viewState: 2, zRange: null});
+  expect(tileset.getTileMetadata(index).bbox).toMatchObject({west: 1});
+  expect(() => tileset.getPreloadIndices({viewState: -1, zRange: null})).toThrow('bad destination');
+  const active = tileset.getTile(index, true);
+  expect(active.bbox).toMatchObject({west: 1});
+  tileset.updateConsumer(Symbol(), [active], [], {preloadIndices});
+  const destination = tileset.getTile(preloadIndices[0])!;
+  expect(tileset.getTileRequestPriority(destination)).toBeLessThan(
+    tileset.getTileRequestPriority(active)
+  );
   tileset.finalize();
 });
