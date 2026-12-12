@@ -238,3 +238,15 @@ After metadata loads, cached-tile URL methods select an exact `tileMatrix` ident
 This metadata does not add projected rendering or reprojection. Dynamic MapServer export remains an XYZ Web Mercator operation. Vector geographic decoding requires a matching XYZ zoom; use raw `getTile()` for native matrix bytes when the requested identifier differs from `z`.
 
 See [Tile matrices and tile matrix sets](https://loaders.gl/next/docs/developer-guide/tile-matrices.md).
+
+## Checking cached tile availability[​](#checking-cached-tile-availability "Direct link to Checking cached tile availability")
+
+Call `getTileAvailability(tiles, signal?)` before requesting a batch when a cache has holes. The method reads [ArcGIS Tile Map](https://developers.arcgis.com/rest/services-reference/enterprise/tile-map-1/) blocks, grouping nearby tiles in aligned 8 × 8 regions at each native level. Call `getMetadata()` first to resolve non-contiguous levels or supply explicit `tileMatrix` IDs.
+
+```
+const availability = await source.getTileAvailability(tiles, signal);
+
+const candidates = tiles.filter((tile, index) => availability[index] !== false);
+```
+
+Results follow input order, including duplicates. `true` means present, `false` means missing (including missing bundles reported with code 422), and `undefined` means unknown. Clipped cells outside the returned block, unsupported endpoints, custom templates and dynamic exports remain unknown. Authentication and transport failures reject the query. Ordinary tile loads do not issue availability requests. The caller selects any fallback level.
