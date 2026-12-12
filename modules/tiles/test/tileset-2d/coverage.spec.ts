@@ -6,9 +6,10 @@ import {expect, test} from 'vitest';
 import {Tileset2D, type Tileset2DAdapter} from '@loaders.gl/tiles/tileset-2d';
 
 /** Create an active traversal with deterministic tile contents. */
-function createTileset(adapter: Partial<Tileset2DAdapter<null>> = {}, minZoom = 0) {
+function createTileset(adapter: Partial<Tileset2DAdapter<null>> = {}, minZoom = 0, maxZoom = 20) {
   const tileset = new Tileset2D({
     minZoom,
+    maxZoom,
     adapter: {
       getTileIndices: () => [],
       getTileBoundingBox: () => ({west: 0, east: 1, south: 0, north: 1}),
@@ -54,15 +55,71 @@ test('Tileset2D#excludes selected ancestors, promotes shared ranks and clamps so
   tileset.finalize();
 });
 
-test('Tileset2D#skips missing levels and stops at a null parent in a sparse hierarchy', () => {
+test('Tileset2D#uses the first ancestor at or below each sparse target and stops at null', () => {
   const tileset = createTileset({
     getTileId: index => String(index.tileMatrix),
-    getParentIndex: index => (index.z === 9 ? {x: 0, y: 0, z: 4, tileMatrix: 'base'} : null)
+    getParentIndex: index => {
+      if (index.z === 9) return {x: 0, y: 0, z: 5, tileMatrix: 'middle'};
+      if (index.z === 5) return {x: 0, y: 0, z: 3, tileMatrix: 'base'};
+      return null;
+    }
   });
   const tile = tileset.getTile({x: 0, y: 0, z: 9, tileMatrix: 'detail'}, true);
   const result = tileset.getCoverageTiles([tile], {coverageZoom: 6, fallbackZoom: 4});
-  expect([...result].map(([ancestor, rank]) => [ancestor.id, rank])).toEqual([['base', 2]]);
+  expect([...result].map(([ancestor, rank]) => [ancestor.id, rank])).toEqual([
+    ['middle', 1],
+    ['base', 2]
+  ]);
   expect(tileset.getCoverageTiles([tile], {coverageZoom: 2}).size).toBe(1);
+  tileset.finalize();
+});
+
+test('Tileset2D#handles fractional coverage targets and respects both source limits', () => {
+  const tileset = createTileset();
+  const tile = tileset.getTile({x: 0, y: 0, z: 9}, true);
+  const options = {coverageZoom: 6.5, fallbackZoom: 4.5};
+  const result = tileset.getCoverageTiles([tile], options);
+  expect([...result].map(([ancestor, rank]) => [ancestor.zoom, rank])).toEqual([
+    [8, 0],
+    [6, 1],
+    [4, 2]
+  ]);
+  tileset.finalize();
+
+  const limited = createTileset({}, 5, 7);
+  const detail = limited.getTile(tile.index, true);
+  const coverage = limited.getCoverageTiles([detail], options);
+  expect([...coverage].map(([ancestor, rank]) => [ancestor.zoom, rank])).toEqual([
+    [6, 1],
+    [5, 2]
+  ]);
+  expect(limited.getTile({x: 0, y: 0, z: 8})).toBeUndefined();
+  limited.finalize();
+});
+
+test('Tileset2D#does not cross the source minimum when a sparse parent skips the target', () => {
+  const tileset = createTileset({getParentIndex: () => ({x: 0, y: 0, z: 3})}, 4);
+  const tile = tileset.getTile({x: 0, y: 0, z: 9}, true);
+  expect(tileset.getCoverageTiles([tile], {coverageZoom: 6}).size).toBe(0);
+  tileset.finalize();
+});
+
+test('Tileset2D#cancels pending coverage when the last view releases it', () => {
+  const tileset = createTileset();
+  const selected = [tileset.getTile({x: 0, y: 0, z: 1}, true)];
+  const coverageTiles = tileset.getCoverageTiles(selected, {coverageZoom: 0});
+  const [parent] = coverageTiles.keys();
+  const first = Symbol();
+  const second = Symbol();
+  for (const view of [first, second]) {
+    tileset.attachConsumer(view);
+    tileset.updateConsumer(view, selected, [], {coverageTiles});
+  }
+  tileset.updateConsumer(first, selected, []);
+  expect(parent.contentState).toBe('loading');
+  tileset.updateConsumer(second, selected, []);
+  expect(parent.contentState).toBe('unloaded');
+  expect(selected[0].contentState).toBe('loading');
   tileset.finalize();
 });
 

@@ -535,7 +535,7 @@ export class Tileset2D<DataT = any, ViewStateT = unknown> {
   /**
    * Request immediate parents and specified coarse ancestors, keeping the best rank per tile.
    * Call before prepareTiles and pass the result as coverageTiles to updateConsumer.
-   * Missing levels are skipped. Selection and visibility remain under the caller's control.
+   * Use the first ancestor at or below each coarse target. Selection and visibility remain under the caller's control.
    */
   getCoverageTiles(
     selectedTiles: readonly Tile2D<DataT>[],
@@ -566,9 +566,17 @@ export class Tileset2D<DataT = any, ViewStateT = unknown> {
         if (!Number.isFinite(parentZoom) || parentZoom >= zoom) {
           throw new RangeError('A tile parent must have a lower level index.');
         }
+        if (parentZoom < minimum) break;
+        // Detect crossings so sparse hierarchies and fractional targets retain coverage.
+        let rank: number | null = null;
+        if (immediate && parentZoom >= coverage) {
+          rank = 0;
+        } else if (zoom > coverage && parentZoom <= coverage) {
+          rank = 1;
+        } else if (parentZoom <= fallback) {
+          rank = 2;
+        }
         zoom = parentZoom;
-        const rank =
-          immediate && zoom >= coverage ? 0 : zoom === coverage ? 1 : zoom === fallback ? 2 : null;
         immediate = false;
         if (rank === null || zoom > (this._maxZoom ?? Infinity)) continue;
         const id = this.getTileId(index);

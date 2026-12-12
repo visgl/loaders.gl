@@ -308,9 +308,17 @@ tileset.updateConsumer(viewId, selectedTiles, visibleTiles, {
 
 Only immediate parents at or above `coverageZoom` receive rank 0. Omit `fallbackZoom` to
 request a single coarse level. Both levels must be finite, with `fallbackZoom <= coverageZoom`.
-Levels below `minZoom` are raised to that minimum (default 0). Missing levels are skipped.
+Levels below `minZoom` are raised to that minimum (default 0). Each coarse target uses
+the first ancestor at or below that level, within the source zoom limits. For example, a
+9 → 5 → 3 hierarchy with targets 6 and 4 uses levels 5 and 3. Fractional targets work the same way.
 Traversal follows the adapter hierarchy and stops at a null parent. Shared ancestors receive
-their best rank and selected tiles are excluded. You can still supply your own map instead.
+their best rank and selected tiles are excluded. You can also supply your own map.
+
+```ts
+tileset.updateConsumer(viewId, selectedTiles, visibleTiles, {
+  coverageTiles: new Map([[parentTile, 0]])
+});
+```
 
 ## Sharing request results across tilesets
 
