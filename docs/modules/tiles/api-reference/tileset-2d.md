@@ -137,10 +137,10 @@ Pass `source` or use the existing `tileSource` alias or `Tileset2D.fromTileSourc
 
 Each tileset has one `tileset.cache`. Supply it at construction to replace the default storage. Its `maxEntries` and `maxBytes` override the `maxCacheSize` and `maxCacheByteSize` shorthands. The defaults are 100 entries and unlimited bytes. Share the tileset among views. Calling `finalize()` empties and detaches its cache so a new tileset can use it.
 
-- `size` counts resident headers. `byteLength` estimates the bytes of their payloads.
-- `get(id)` refreshes recency. `has(id)` and `values()` inspect entries without refreshing them.
-- `trim()` evicts eligible entries to meet the limits. Selected tiles and visible placeholders stay resident.
-- `clear()` clears all selections, aborts pending loads and releases every entry. Traverse again before requesting tiles.
+- `getStats()` returns a snapshot of `size`, `byteLength`, `maxEntries` and `maxBytes`. Pending tiles count toward the entry limit.
+- `getTile(id)` refreshes recency. `hasTile(id)` and `getTiles()` inspect entries without refreshing them.
+- `trimToBudget()` evicts eligible entries to meet the limits. Selected tiles and visible placeholders stay resident.
+- `clearTiles()` clears all selections, aborts pending loads and releases every entry. Traverse again before requesting tiles.
 
 ## Retention and ownership
 

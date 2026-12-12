@@ -54,24 +54,24 @@ export class Tile2DCacheStore<DataT> {
   }
 
   /** Looks up a header without changing its eviction order. */
-  get(id: string): Tile2DHeader<DataT> | undefined {
+  peekTile(id: string): Tile2DHeader<DataT> | undefined {
     return this.entries.get(id)?.tile;
   }
 
   /** Iterates in eviction order without touching entries. */
-  *values(): IterableIterator<Tile2DHeader<DataT>> {
+  *getTiles(): IterableIterator<Tile2DHeader<DataT>> {
     for (const entry of this.entries.values()) yield entry.tile;
   }
 
   /** Inserts a new header or moves an existing header to the most recently used position. */
-  touch(tile: Tile2DHeader<DataT>): void {
+  touchTile(tile: Tile2DHeader<DataT>): void {
     const entry = this.entries.get(tile.id) ?? {tile, bytes: 0};
     this.entries.delete(tile.id);
     this.entries.set(tile.id, entry);
   }
 
   /** Charges only the change in payload size after a load or reload. */
-  updateBytes(tile: Tile2DHeader<DataT>): void {
+  updateTileBytes(tile: Tile2DHeader<DataT>): void {
     const entry = this.entries.get(tile.id);
     if (entry?.tile !== tile) return;
     const bytes = tile.byteLength;
@@ -81,7 +81,7 @@ export class Tile2DCacheStore<DataT> {
   }
 
   /** Releases a single entry and its last recorded charge. */
-  delete(id: string): void {
+  removeTile(id: string): void {
     const entry = this.entries.get(id);
     if (entry) {
       this.byteLength -= entry.bytes;
@@ -90,23 +90,23 @@ export class Tile2DCacheStore<DataT> {
   }
 
   /** Drops every entry before the owner runs disposal callbacks. */
-  clear(): void {
+  resetStorage(): void {
     this.entries.clear();
     this.byteLength = 0;
     this.largestTileBytes = 0;
   }
 
   /** Tests both high-water marks. */
-  get overBudget(): boolean {
+  isOverBudget(): boolean {
     return this.size > this.maxEntries || this.byteLength > this.maxBytes;
   }
 
   /** Evicts in ascending retention order with LRU as the tie breaker. Infinity pins an entry. */
-  trim(
+  evictTiles(
     rank: (tile: Tile2DHeader<DataT>) => number,
     unload: (tile: Tile2DHeader<DataT>) => void
   ): void {
-    if (!this.overBudget) return;
+    if (!this.isOverBudget()) return;
     let available = this.maxBytes;
     const candidates: Array<Entry<DataT> & {rank: number}> = [];
     for (const {tile, bytes} of this.entries.values()) {
@@ -120,9 +120,9 @@ export class Tile2DCacheStore<DataT> {
     }
     candidates.sort((a, b) => a.rank - b.rank);
     for (const {tile} of candidates) {
-      if (!this.overBudget) break;
-      if (this.get(tile.id) !== tile) continue;
-      this.delete(tile.id);
+      if (!this.isOverBudget()) break;
+      if (this.peekTile(tile.id) !== tile) continue;
+      this.removeTile(tile.id);
       unload(tile);
     }
   }
@@ -140,54 +140,48 @@ export class Tile2DCache<DataT = any> {
     this.store.setLimits(options);
   }
 
-  /** Number of resident entries, including pending loads. */
-  get size(): number {
-    return this.store.size;
+  /** Returns a snapshot of current usage and limits without touching tile recency. */
+  getStats() {
+    const {size, byteLength, maxEntries, maxBytes} = this.store;
+    return {size, byteLength, maxEntries, maxBytes};
   }
-  /** Estimated retained payload bytes. */
-  get byteLength(): number {
-    return this.store.byteLength;
-  }
-  /** Entry budget. */
-  get maxEntries(): number {
-    return this.store.maxEntries;
-  }
-  /** Byte budget. */
-  get maxBytes(): number {
-    return this.store.maxBytes;
-  }
+
   /** Looks up a tile and refreshes its recency. */
-  get(id: string): Tile2DHeader<DataT> | undefined {
-    const tile = this.store.get(id);
-    if (tile) this.store.touch(tile);
+  getTile(id: string): Tile2DHeader<DataT> | undefined {
+    const tile = this.store.peekTile(id);
+    if (tile) this.store.touchTile(tile);
     return tile;
   }
+
   /** Checks membership without changing eviction order. */
-  has(id: string): boolean {
-    return this.store.get(id) !== undefined;
+  hasTile(id: string): boolean {
+    return this.store.peekTile(id) !== undefined;
   }
-  /** Iterates from least to most recently used. */
-  values(): IterableIterator<Tile2DHeader<DataT>> {
-    return this.store.values();
+
+  /** Iterates over resident tiles from least to most recently used. */
+  getTiles(): IterableIterator<Tile2DHeader<DataT>> {
+    return this.store.getTiles();
   }
+
   /** Evicts eligible entries until within both budgets. */
-  trim(): void {
+  trimToBudget(): void {
     this.owner?.trim();
   }
+
   /** Releases all entries, including current selections, and cancels outstanding loads. */
-  clear(): void {
+  clearTiles(): void {
     this.owner?.clear();
   }
 
   /** @internal Binds an exclusive owner and returns its storage. */
-  _attach(owner: {trim: () => void; clear: () => void}): Tile2DCacheStore<DataT> {
+  _attachTileset(owner: {trim: () => void; clear: () => void}): Tile2DCacheStore<DataT> {
     if (this.owner) throw new Error('Tile2DCache is already attached to a Tileset2D');
     this.owner = owner;
     return this.store;
   }
 
   /** @internal Severs the previous attachment before callbacks can reuse the cache. */
-  _detach(store: Tile2DCacheStore<DataT>): void {
+  _detachTileset(store: Tile2DCacheStore<DataT>): void {
     if (this.store !== store) return;
     this.owner = undefined;
     this.store = new Tile2DCacheStore<DataT>();
