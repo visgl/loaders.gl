@@ -742,6 +742,45 @@ test('Tileset3D#limits replacement ancestors in both selection and fallback', as
   expect(tileset.selectedTiles).toEqual([root, child]);
 });
 
+test('Tileset3D#keeps eligible coverage only in the omitted branch without polling', async () => {
+  const tileset = new Tileset3D(
+    new Tiles3DSource({url: TILESET_URL, loader: Tiles3DLoader, coreApi})
+  );
+  await tileset.tilesetInitializationPromise;
+  const root = tileset.root as Tile3D;
+  const [parent, unrelated] = root.children;
+  const child = new Tile3D(tileset, {...parent.header, id: 'held-child'}, parent);
+  parent.children.push(child);
+  parent.refine = TILE_REFINEMENT.REPLACE;
+  parent._screenSpaceError = 100;
+  parent.tileDrawn = false;
+  for (const tile of [child, unrelated]) {
+    Object.assign(tile, {_visible: true, _inRequestVolume: true});
+    await tile.loadContent();
+    expect(tile.contentAvailable).toBe(true);
+  }
+  tileset.roots.view = root;
+  const frame = {selectedTiles: [child, unrelated], _requestedTiles: [], _emptyTiles: []};
+  Object.assign(tileset, {frameStateData: {view: frame}});
+  tileset._updateTiles();
+
+  vi.useFakeTimers();
+  try {
+    frame.selectedTiles = [parent];
+    tileset._updateTiles();
+    expect(tileset.selectedTiles).toEqual([child]);
+    expect(vi.getTimerCount()).toBe(0);
+
+    parent._screenSpaceError = 64;
+    parent.tileDrawn = true;
+    tileset._updateTiles();
+    expect(tileset.selectedTiles).toEqual([parent]);
+  } finally {
+    vi.useRealTimers();
+    tileset.destroy();
+  }
+});
+
 test('Tileset3D#transition hold keeps tiles visible until replacements draw', async () => {
   const tilesetJson = await load(TILESET_URL, Tiles3DLoader);
   let onUpdateCount = 0;

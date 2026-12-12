@@ -812,17 +812,31 @@ export class Tileset3D {
       this.options.maximumDrawnScreenSpaceError,
       this.memoryAdjustedScreenSpaceError
     );
+    const omittedTiles = new Set<Tile3D>();
     if (Number.isFinite(drawLimit)) {
-      this.selectedTiles = this.selectedTiles.filter(
-        tile => !this._exceedsDrawLimit(tile, drawLimit)
-      );
+      this.selectedTiles = this.selectedTiles.filter(tile => {
+        if (!this._exceedsDrawLimit(tile, drawLimit)) return true;
+        omittedTiles.add(tile);
+        return false;
+      });
     }
 
     const selectedTiles = new Set(this.selectedTiles);
     const hasUndrawnTiles = this.selectedTiles.some(tile => !tile.tileDrawn);
 
     let heldBackCount = 0;
-    if (hasUndrawnTiles) {
+    if (hasUndrawnTiles || omittedTiles.size > 0) {
+      // A suppressed replacement leaves a gap, but will never report a draw. Retain
+      // eligible coverage in that branch without polling the renderer for it.
+      const omittedAncestors = new Set<Tile3D>();
+      if (!hasUndrawnTiles) {
+        for (const tile of omittedTiles) {
+          for (let ancestor = tile.parent; ancestor; ancestor = ancestor.parent) {
+            if (omittedAncestors.has(ancestor)) break;
+            omittedAncestors.add(ancestor);
+          }
+        }
+      }
       const activeRoots = new Set(
         Object.keys(this.frameStateData).map(viewportId => this.roots[viewportId])
       );
@@ -852,6 +866,9 @@ export class Tileset3D {
         if (
           tile.contentAvailable &&
           !this._exceedsDrawLimit(tile, drawLimit) &&
+          (hasUndrawnTiles ||
+            (tile.isVisibleAndInRequestVolume &&
+              (omittedAncestors.has(tile) || this._hasOmittedAncestor(tile, omittedTiles)))) &&
           !this._hasDrawnReplacement(tile, selectedTiles, descendantReadiness)
         ) {
           tile._selectedFrame = this._frameNumber;
@@ -865,7 +882,7 @@ export class Tileset3D {
       this._heldTiles = selectedTiles;
     }
 
-    if (heldBackCount > 0) {
+    if (hasUndrawnTiles && heldBackCount > 0) {
       setTimeout(() => {
         this.selectTiles();
       }, 0);
@@ -882,6 +899,14 @@ export class Tileset3D {
     if (this._tilesChanged(previousSelectedTiles, this.selectedTiles)) {
       this.options.onUpdate();
     }
+  }
+
+  /** Checks whether a previously drawn descendant can cover an omitted replacement. */
+  private _hasOmittedAncestor(tile: Tile3D, omittedTiles: Set<Tile3D>): boolean {
+    for (let ancestor = tile.parent; ancestor; ancestor = ancestor.parent) {
+      if (omittedTiles.has(ancestor)) return true;
+    }
+    return false;
   }
 
   /** Only replacement tiles with finer alternatives can be omitted from the draw list. */
