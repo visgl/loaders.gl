@@ -3,6 +3,7 @@
 // Copyright (c) vis.gl contributors
 
 export type {ImageDataType, ImageType, ImageTypeEnum} from './types';
+export {getImageICCProfile, type ImageICCProfile} from './lib/category-api/image-icc-profile';
 export {getBinaryImageMetadata} from './lib/category-api/binary-image-api';
 export {isImageTypeSupported, getDefaultImageType} from './lib/category-api/image-type';
 export {
