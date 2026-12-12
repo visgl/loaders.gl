@@ -357,3 +357,14 @@ test('RequestScheduler holds a cancelled task slot until the active callback set
     expect(scheduler.activeRequestCount).toBe(0);
   });
 });
+
+test('scheduleRequest infers the handle passed to the priority callback', async () => {
+  const scheduler = new RequestScheduler();
+  const handle = {rank: 2};
+  const token = await scheduler.scheduleRequest(handle, queued => {
+    expect(queued).toBe(handle);
+    return queued.rank;
+  });
+  expect(token).toBeTruthy();
+  token?.done();
+});

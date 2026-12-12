@@ -3,7 +3,7 @@
 // Copyright (c) vis.gl contributors
 
 import {expect, test, vi} from 'vitest';
-import {Tileset2D, type Tileset2DAdapter} from '@loaders.gl/tiles/tileset-2d';
+import {Tile2DCache, Tileset2D, type Tileset2DAdapter} from '@loaders.gl/tiles/tileset-2d';
 
 /** Minimal renderer-independent traversal adapter for cache lifecycle tests. */
 const TEST_ADAPTER: Tileset2DAdapter<null> = {
@@ -47,7 +47,7 @@ test('reload retains visible fallback content and overlapping consumers', async 
   tileset.updateConsumer(second, [child], [parent]);
   expect(tileset.stats.get('Visible Tiles').count).toBe(2);
   expect(tileset.stats.get('Loading Tiles').count).toBe(2);
-  await Promise.all([parent.data, child.data]);
+  await Promise.all([parent.whenReady(), child.whenReady()]);
   tileset.detachConsumer(first);
   expect(tileset.stats.get('Tiles In Cache').count).toBe(2);
   expect(tileset.cacheByteSize).toBe(8);
@@ -74,8 +74,8 @@ test('tree rebuild preserves LRU order and batch eviction scans no bytes per til
   const children = Array.from({length: 8}, (_, index) =>
     tileset.getTile({x: index, y: 0, z: 3}, true)
   );
-  await Promise.all([parent.data, ...children.map(tile => tile.data)]);
-  const byteScans = vi.spyOn(tileset as any, '_getCacheByteSize');
+  await Promise.all([parent.whenReady(), ...children.map(tile => tile.whenReady())]);
+  const byteReads = vi.spyOn(parent, 'byteLength', 'get');
   const statsScans = vi.spyOn(tileset as any, '_updateStats');
   const snapshots: number[] = [];
   const unloaded: string[] = [];
@@ -90,7 +90,7 @@ test('tree rebuild preserves LRU order and batch eviction scans no bytes per til
   tileset.updateConsumer(Symbol('empty'), [], []);
   expect(unloaded).toEqual([parent.id, ...children.slice(0, -1).map(tile => tile.id)]);
   expect(tileset.tiles).toEqual([children.at(-1)]);
-  expect(byteScans).not.toHaveBeenCalled();
+  expect(byteReads).not.toHaveBeenCalled();
   expect(statsScans).toHaveBeenCalledTimes(1);
   expect(snapshots).toEqual([4]);
   expect(tileset.stats.get('Unloaded Tiles').count).toBe(8);
@@ -123,7 +123,7 @@ test('tile requests update counters immediately and coalesce scans and notificat
   }
   expect(statsScans).toHaveBeenCalledTimes(1);
   result.resolve(null);
-  await Promise.all(tiles.map(tile => tile.data));
+  await Promise.all(tiles.map(tile => tile.whenReady()));
   expect(tileset.stats.get('Loading Tiles').count).toBe(0);
   tileset.finalize();
 });
@@ -146,7 +146,7 @@ test.each([
   prepareTileset(tileset);
   const first = tileset.getTile({x: 0, y: 0, z: 1}, true);
   const second = tileset.getTile({x: 1, y: 0, z: 1}, true);
-  const pending = Promise.all([first.data, second.data]);
+  const pending = Promise.all([first.whenReady(), second.whenReady()]);
   await Promise.resolve();
   expect(signals).toHaveLength(2);
   const notify = vi.fn();
@@ -195,13 +195,13 @@ test('a failed reload releases stale content bytes and reports settled statistic
   prepareTileset(tileset);
   const tile = tileset.getTile({x: 0, y: 0, z: 0}, true);
   tileset.updateConsumer(Symbol('view'), [tile], []);
-  await tile.data;
+  await tile.whenReady();
   expect(tileset.cacheByteSize).toBe(12);
   const snapshots: number[] = [];
   tileset.subscribe({onTileError: () => snapshots.push(tileset.stats.get('Cache Size').count)});
   tileset.reloadAll();
-  await tileset.getTile(tile.index, true).data;
-  expect(tile.hasError).toBe(true);
+  await tileset.getTile(tile.index, true).whenReady();
+  expect(tile.contentState === 'failed').toBe(true);
   expect(snapshots).toEqual([0]);
   expect(tileset.cacheByteSize).toBe(0);
   expect(tileset.stats.get('Loading Tiles').count).toBe(0);
@@ -213,7 +213,7 @@ test('finalization before scheduling prevents queued loaders and later notificat
   const tileset = new Tileset2D({adapter: TEST_ADAPTER, getTileData: getData});
   prepareTileset(tileset);
   const tile = tileset.getTile({x: 0, y: 0, z: 0}, true);
-  const pending = tile.data;
+  const pending = tile.whenReady();
   tileset.finalize();
   const notify = vi.fn();
   tileset.subscribe({onStatsChange: notify, onTileLoad: notify});
@@ -231,12 +231,12 @@ test('a superseded load cannot overwrite a replacement request for the same tile
   const tileset = new Tileset2D({adapter: TEST_ADAPTER, getTileData: getData, maxRequests: 0});
   prepareTileset(tileset);
   const tile = tileset.getTile({x: 0, y: 0, z: 0}, true);
-  const original = tile.data;
+  const original = tile.whenReady();
   tileset.updateConsumer(Symbol('view'), [tile], []);
   await Promise.resolve();
   expect(getData).toHaveBeenCalledTimes(1);
   tileset.reloadAll();
-  await tileset.getTile(tile.index, true).data;
+  await tileset.getTile(tile.index, true).whenReady();
   expect(tile.content).toEqual({byteLength: 8});
   stale.resolve({byteLength: 100});
   await original;
@@ -261,7 +261,7 @@ test('an aborted request keeps its concurrency slot until the loader settles', a
   tileset.updateConsumer(consumer, [tile], []);
   await vi.waitFor(() => expect(getData).toHaveBeenCalledTimes(1));
   tileset.reloadAll();
-  const refreshed = tileset.getTile(tile.index, true).data;
+  const refreshed = tileset.getTile(tile.index, true).whenReady();
   stale.resolve(null);
   await vi.waitFor(() => expect(getData).toHaveBeenCalledTimes(2));
   const other = tileset.getTile({x: 1, y: 0, z: 1}, true);
@@ -270,7 +270,7 @@ test('an aborted request keeps its concurrency slot until the loader settles', a
   await new Promise(resolve => setTimeout(resolve, 20));
   expect(getData).toHaveBeenCalledTimes(2);
   replacement.resolve(null);
-  await Promise.all([refreshed, other.data]);
+  await Promise.all([refreshed, other.whenReady()]);
   expect(getData).toHaveBeenCalledTimes(3);
   tileset.finalize();
 });
@@ -292,8 +292,8 @@ test('finalize unloads resident tiles and discards late request results separate
   prepareTileset(tileset);
   const loaded = tileset.getTile({x: 0, y: 0, z: 1}, true);
   const pending = tileset.getTile({x: 1, y: 0, z: 1}, true);
-  await loaded.data;
-  const pendingData = pending.data;
+  await loaded.whenReady();
+  const pendingData = pending.whenReady();
   tileset.finalize();
   tileset.finalize();
   expect(onTileUnload.mock.calls).toEqual([[loaded], [pending]]);
@@ -304,4 +304,71 @@ test('finalize unloads resident tiles and discards late request results separate
   await pendingData;
   expect(onTileDiscard).toHaveBeenCalledExactlyOnceWith(pending, lateContent);
   expect(onTileUnload).toHaveBeenCalledTimes(2);
+});
+
+test('an injected cache owns one working set, with limits independent of shorthand options', async () => {
+  const cache = new Tile2DCache({maxEntries: 2, maxBytes: 8});
+  const unload = vi.fn();
+  const options = {
+    adapter: TEST_ADAPTER,
+    cache,
+    getTileData: () => ({byteLength: 4}),
+    onTileUnload: unload
+  };
+  const tileset = new Tileset2D({...options, maxCacheSize: 0, maxCacheByteSize: 0});
+  expect(tileset.cache).toBe(cache);
+  expect(cache.getStats()).toEqual({size: 0, byteLength: 0, maxEntries: 2, maxBytes: 8});
+  expect(() => new Tileset2D(options)).toThrow('already attached');
+  prepareTileset(tileset);
+  const first = tileset.getTile({x: 0, y: 0, z: 2}, true);
+  const second = tileset.getTile({x: 1, y: 0, z: 2}, true);
+  await Promise.all([first.whenReady(), second.whenReady()]);
+  tileset.setOptions({maxCacheSize: 0});
+  expect(cache.getTile(first.id)).toBe(first);
+  const third = tileset.getTile({x: 2, y: 0, z: 2}, true);
+  await third.whenReady();
+  expect(cache.hasTile(second.id)).toBe(false);
+  expect([...cache.getTiles()]).toEqual([first, third]);
+  expect(cache.getStats().byteLength).toBe(8);
+  tileset.updateConsumer(Symbol(), [first], []);
+  cache.clearTiles();
+  expect(tileset.selectedTiles).toEqual([]);
+  expect(tileset.tiles).toEqual([]);
+  expect(cache.getStats().byteLength).toBe(0);
+  expect(unload).toHaveBeenCalledTimes(3);
+  tileset.finalize();
+  const replacement = new Tileset2D(options);
+  prepareTileset(replacement);
+  await replacement.getTile(first.index, true).whenReady();
+  tileset.finalize();
+  expect(cache.getStats().size).toBe(1);
+  replacement.finalize();
+  expect(cache.getStats().size).toBe(0);
+  expect(unload).toHaveBeenCalledTimes(4);
+});
+
+test('cache trim respects pinned tiles and charges reload deltas exactly once', async () => {
+  const tileset = new Tileset2D({
+    adapter: TEST_ADAPTER,
+    getTileData: vi
+      .fn()
+      .mockResolvedValueOnce({byteLength: 3})
+      .mockResolvedValueOnce({byteLength: 7})
+  });
+  prepareTileset(tileset);
+  const tile = tileset.getTile({x: 0, y: 0, z: 0}, true);
+  const view = Symbol();
+  tileset.updateConsumer(view, [tile], []);
+  await tile.whenReady();
+  expect(tileset.cache.getStats().byteLength).toBe(3);
+  tileset.reloadAll();
+  await tileset.getTile(tile.index, true).whenReady();
+  expect(tileset.cache.getStats().byteLength).toBe(7);
+  tileset.setOptions({maxCacheByteSize: 4});
+  tileset.cache.trimToBudget();
+  expect(tileset.cache.getStats().size).toBe(1);
+  tileset.detachConsumer(view);
+  expect(tileset.cache.getStats().byteLength).toBe(0);
+  expect(tileset.cache.getStats().size).toBe(0);
+  tileset.finalize();
 });

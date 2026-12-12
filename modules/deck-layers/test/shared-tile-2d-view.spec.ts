@@ -69,12 +69,12 @@ test('SharedTile2DView#same-viewport updates reload only stale selected tiles', 
   });
   const view = new SharedTile2DView(tileset as any);
   view.update(TEST_VIEWPORT);
-  await Promise.all((view.selectedTiles || []).map(tile => tile.data));
+  await Promise.all((view.selectedTiles || []).map(tile => tile.whenReady()));
   expect(requestCount, 'initial viewport update loads both selected tiles').toBe(2);
   const [firstTile] = view.selectedTiles || [];
-  firstTile.setNeedsReload();
+  tileset.invalidateTile(firstTile);
   view.update(TEST_VIEWPORT);
-  await Promise.all((view.selectedTiles || []).map(tile => tile.data));
+  await Promise.all((view.selectedTiles || []).map(tile => tile.whenReady()));
   expect(requestCount, 'same-viewport reload only refreshes the stale tile').toBe(3);
   view.finalize();
   tileset.finalize();
@@ -125,12 +125,12 @@ test.each([
     view.update(new Viewport({zoom: 1, resolution: 2}));
     expect(view.selectedTiles).toHaveLength(2);
     const [leftCoarseTile, rightCoarseTile] = view.selectedTiles!;
-    expect(await Promise.all([leftCoarseTile.data, rightCoarseTile.data])).toEqual([
+    expect(await Promise.all([leftCoarseTile.whenReady(), rightCoarseTile.whenReady()])).toEqual([
       'overview',
       'overview'
     ]);
-    expect(leftCoarseTile.isLoaded).toBe(true);
-    expect(rightCoarseTile.isLoaded).toBe(true);
+    expect(leftCoarseTile.contentReady).toBe(true);
+    expect(rightCoarseTile.contentReady).toBe(true);
     expect(leftCoarseTile.bbox).toMatchObject({left: -4, right: 2});
     expect(rightCoarseTile.bbox).toMatchObject({left: 2, right: 8});
 
@@ -141,7 +141,7 @@ test.each([
     expect(fineTile.index).toMatchObject({z: 2, tileMatrix: '0'});
     expect(fineTile.bbox).toMatchObject({left: 0, right: 3});
     expect(fineTile.parent).toBe(leftCoarseTile);
-    expect(fineTile.isLoaded).toBe(false);
+    expect(fineTile.contentReady).toBe(false);
     expect(view.isTileVisible(fineTile)).toBe(false);
     expect(view.isTileVisible(leftCoarseTile)).toBe(true);
     expect(tileset.getTile(rightCoarseTile.index)).toBe(rightCoarseTile);
@@ -149,8 +149,8 @@ test.each([
     expect(view.isTileVisible(rightCoarseTile)).toBe(false);
 
     finishFineTile('detail');
-    expect(await fineTile.data).toBe('detail');
-    expect(fineTile.isLoaded).toBe(true);
+    expect(await fineTile.whenReady()).toBe('detail');
+    expect(fineTile.contentReady).toBe(true);
   } finally {
     view.finalize();
     tileset.finalize();
@@ -167,7 +167,7 @@ test.each([
   const grandchild = createTile('grandchild', 2, child);
   root.children = [child];
   child.children = [grandchild];
-  root.isLoaded = true;
+  root.contentReady = true;
   const tiles = [root, child, grandchild];
   const tileset = createStructuralTileset(tiles, strategy);
   const view = new SharedTile2DView(tileset as any) as any;
@@ -187,7 +187,7 @@ test('SharedTile2DView traverses unloaded descendants and culls geographic and c
   const grandchild = createTile('grandchild', 2, child);
   root.children = [child];
   child.children = [grandchild];
-  grandchild.isLoaded = true;
+  grandchild.contentReady = true;
   const view = new SharedTile2DView(
     createStructuralTileset([root, child, grandchild], STRATEGY_DEFAULT) as any
   ) as any;
@@ -219,7 +219,7 @@ function createTile(id: string, zoom: number, parent: any = null): any {
     index: {x: 0, y: 0, z: zoom},
     parent,
     children: null,
-    isLoaded: false,
+    contentReady: false,
     content: null,
     needsReload: false,
     bbox: {west: 0, south: 0, east: 1, north: 1}
