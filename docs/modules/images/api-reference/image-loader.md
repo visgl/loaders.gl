@@ -110,6 +110,12 @@ const bitmap = await load(url, ImageLoader, {
 });
 ```
 
+If you need the original ICC profile, keep the encoded `Blob` or `ArrayBuffer`.
+An `ImageBitmap` does not expose the profile. With `'default'`, the browser may convert
+colors during decode. With `'none'`, it ignores the profile, so your application must
+handle any required color conversion itself. A Display P3 canvas cannot recover colors
+lost during decoding.
+
 These settings cannot guarantee identical pixels on every browser. For example, WebKit may still discard RGB where alpha is zero. If the browser rejects the options, the loader retries with browser defaults.
 
 Portability note: The exact set of `imagebitmap` options supported may depend on the browser. Node.js does not implement `createImageBitmap()` or `imagebitmap` option handling.
