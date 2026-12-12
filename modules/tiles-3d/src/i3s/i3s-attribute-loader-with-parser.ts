@@ -6,7 +6,8 @@ import type {LoaderOptions, LoaderWithParser} from '@loaders.gl/core/loader-util
 import {getAuthenticatedFetch, resolvePath} from '@loaders.gl/core/loader-utils';
 import type {I3SLoaderOptions} from './i3s-loader';
 import type {I3STileAttributes} from './lib/parsers/parse-i3s-attribute';
-import type {Field} from './types';
+import type {AttributeStorageInfo, Field} from './types';
+import type {Tile3D} from '../tileset-3d/common/tile-3d';
 import {parseI3STileAttribute} from './lib/parsers/parse-i3s-attribute';
 import {getUrlWithSearchParams, getUrlWithToken} from './lib/utils/url-utils';
 import {I3SAttributeLoader as I3SAttributeLoaderMetadata} from './i3s-attribute-loader';
@@ -37,12 +38,13 @@ export const I3SAttributeLoaderWithParser = {
  */
 // eslint-disable-next-line complexity
 export async function loadFeatureAttributes(tile, featureId, options: I3SLoaderOptions = {}) {
-  const {attributeStorageInfo, attributeUrls, tilesetFields} = getAttributesData(tile);
+  const info = getI3STileAttributeInfo(tile);
 
-  if (!attributeStorageInfo || !attributeUrls || featureId < 0) {
+  if (!info || featureId < 0) {
     return null;
   }
 
+  const {attributeStorageInfo, attributeUrls, fields: tilesetFields} = info;
   let attributes: object[] = [];
   const attributeLoadPromises: Promise<object>[] = [];
 
@@ -106,17 +108,30 @@ function isDataUrl(url: string): boolean {
 }
 
 /**
- * Gets attributes data from tile.
- * @param tile
- * @returns
+ * Returns the resources used to load an I3S tile's feature attributes without fetching data.
+ * Returns null when the node lacks attribute URLs or the layer lacks storage descriptors.
+ * Treat the returned arrays as borrowed references.
  */
-function getAttributesData(tile) {
-  const attributeStorageInfo = tile.tileset?.tileset?.attributeStorageInfo;
+export function getI3STileAttributeInfo(tile: Tile3D): I3STileAttributeInfo | null {
+  const layer = tile.tileset?.tileset;
   const attributeUrls = tile.header?.attributeUrls;
-  const tilesetFields = tile.tileset?.tileset?.fields || [];
-
-  return {attributeStorageInfo, attributeUrls, tilesetFields};
+  if (!Array.isArray(attributeUrls) || !Array.isArray(layer?.attributeStorageInfo)) return null;
+  return {
+    attributeUrls,
+    attributeStorageInfo: layer.attributeStorageInfo,
+    fields: layer.fields ?? []
+  };
 }
+
+/** I3S feature attribute resources for one tile. */
+export type I3STileAttributeInfo = {
+  /** Resource URLs in storage descriptor order. */
+  attributeUrls: string[];
+  /** Layer storage descriptors for decoding each attribute. */
+  attributeStorageInfo: AttributeStorageInfo[];
+  /** Layer field definitions, empty when omitted by the service. */
+  fields: Field[];
+};
 
 /**
  * Get attribute value type based on property names
