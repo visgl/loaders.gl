@@ -52,8 +52,8 @@ test('normalizeLoader', () => {
     },
     {
       title: 'loader with options',
-      input: [images.ImageLoader, {image: {imageOrientation: 'flipY'}}],
-      options: {image: {imageOrientation: 'flipY'}}
+      input: [images.ImageLoader, {imagebitmap: {imageOrientation: 'flipY'}}],
+      options: {...images.ImageLoader.options, imagebitmap: {imageOrientation: 'flipY'}}
     }
   ];
   for (const testCase of TESTS) {
