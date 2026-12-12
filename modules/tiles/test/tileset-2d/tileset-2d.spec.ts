@@ -329,11 +329,11 @@ test('Tileset2D limits destination retention and releases only the last consumer
   tileset.finalize();
 });
 
-test('Tileset2D byte budgets skip speculative loads and stale coverage does not reserve slots', () => {
+test('Tileset2D zero byte budgets skip speculative loads and stale coverage does not reserve slots', () => {
   const tileset = new Tileset2D({
     adapter: TEST_ADAPTER,
     maxCacheSize: 1,
-    maxCacheByteSize: 8,
+    maxCacheByteSize: 0,
     getTileData: () => null
   });
   const [a, b] = tileset.getTileIndices({viewState: null, zRange: null});
@@ -478,5 +478,37 @@ test('source takes precedence and either name can replace it', async () => {
   expect(await tileset.getTile(index, true).data).toEqual([2]);
   tileset.setOptions({source});
   expect(tileset.source).toBe(source);
+  tileset.finalize();
+});
+
+test('destination admission reserves bytes across consumers and evicts oversized arrivals', async () => {
+  const tileset = new Tileset2D({
+    adapter: TEST_ADAPTER,
+    maxCacheSize: 5,
+    maxCacheByteSize: 12,
+    getTileData: ({index}) => ({byteLength: index.x === 3 ? 10 : 4})
+  });
+  const [index] = tileset.getTileIndices({viewState: null, zRange: null});
+  const selected = tileset.getTile(index, true);
+  const first = Symbol();
+  const second = Symbol();
+  const targets = [1, 2, 3].map(x => ({...index, x}));
+  tileset.updateConsumer(first, [selected], [], {preloadIndices: targets});
+  tileset.updateConsumer(second, [], [], {preloadIndices: targets.slice(1)});
+  expect(tileset.cache.size).toBe(2);
+  await Promise.all([selected.data, tileset.getTile(targets[0])!.data]);
+  tileset.updateConsumer(second, [], [], {preloadIndices: targets.slice(1)});
+  expect(tileset.getTile(targets[2])).toBeUndefined();
+  await tileset.getTile(targets[1])!.data;
+  expect(tileset.cache.byteLength).toBe(12);
+  tileset.updateConsumer(second, [], [], {preloadIndices: [targets[2]]});
+  await tileset.getTile(targets[2])!.data;
+  expect(tileset.getTile(targets[2])).toBeUndefined();
+  expect(tileset.cache.byteLength).toBe(12);
+  expect(tileset.getTile(targets[0])).toBeDefined();
+  expect(tileset.getTile(targets[1])).toBeDefined();
+  expect(tileset.selectedTiles).toEqual([selected]);
+  tileset.updateConsumer(second, [], [], {preloadIndices: [targets[2]]});
+  expect(tileset.getTile(targets[2])).toBeUndefined();
   tileset.finalize();
 });

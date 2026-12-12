@@ -34,6 +34,8 @@ export class Tile2DCacheStore<DataT> {
   private readonly entries = new Map<string, Entry<DataT>>();
   /** Bytes charged for completed loads. */
   byteLength = 0;
+  /** Conservative estimate for outstanding requests on this source. */
+  largestTileBytes = 0;
   /** Entry high-water mark. */
   maxEntries = 100;
   /** Byte high-water mark. */
@@ -75,6 +77,7 @@ export class Tile2DCacheStore<DataT> {
     const bytes = tile.byteLength;
     this.byteLength += bytes - entry.bytes;
     entry.bytes = bytes;
+    this.largestTileBytes = Math.max(this.largestTileBytes, bytes);
   }
 
   /** Releases a single entry and its last recorded charge. */
@@ -90,6 +93,7 @@ export class Tile2DCacheStore<DataT> {
   clear(): void {
     this.entries.clear();
     this.byteLength = 0;
+    this.largestTileBytes = 0;
   }
 
   /** Tests both high-water marks. */
@@ -103,10 +107,20 @@ export class Tile2DCacheStore<DataT> {
     unload: (tile: Tile2DHeader<DataT>) => void
   ): void {
     if (!this.overBudget) return;
-    const candidates = Array.from(this.values(), tile => ({tile, rank: rank(tile)}));
+    let available = this.maxBytes;
+    const candidates = [];
+    for (const {tile, bytes} of this.entries.values()) {
+      const priority = rank(tile);
+      if (priority === Infinity) available -= bytes;
+      else candidates.push({tile, bytes, rank: priority});
+    }
+    // A payload that cannot fit beside pinned content must leave before it displaces useful peers.
+    for (const candidate of candidates) {
+      if (candidate.bytes > available) candidate.rank = -1;
+    }
     candidates.sort((a, b) => a.rank - b.rank);
-    for (const {tile, rank: priority} of candidates) {
-      if (!this.overBudget || priority === Infinity) break;
+    for (const {tile} of candidates) {
+      if (!this.overBudget) break;
       if (this.get(tile.id) !== tile) continue;
       this.delete(tile.id);
       unload(tile);

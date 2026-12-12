@@ -819,16 +819,28 @@ export class Tileset2D<DataT = any, ViewStateT = unknown> {
       ...this._retainedTiles('coverage'),
       ...this._retainedTiles('preloads')
     ]);
-    const limit = this._cache.maxEntries;
+    const {maxEntries, maxBytes, largestTileBytes} = this._cache;
+    // Reserve for pending loads using the largest observed payload. Until the first
+    // measurement, allow only one speculative request across all consumers.
+    let remaining = maxBytes;
+    if (Number.isFinite(maxBytes)) {
+      for (const tile of retained) {
+        remaining -= tile.isLoading ? Math.max(tile.byteLength, largestTileBytes) : tile.byteLength;
+      }
+      if (!largestTileBytes && this._retainedTiles('preloads').size) remaining = 0;
+    }
     for (const index of indices) {
       const resolved = this.opts.adapter?.resolveTileIndex?.(index) ?? index;
       const cached = this._cache.get(this.getTileId(resolved));
       if (cached && consumer.preloads.has(cached)) continue;
-      if (
-        (!cached || !retained.has(cached)) &&
-        (retained.size >= limit || Number.isFinite(this._cache.maxBytes))
-      )
-        continue;
+      if (!cached || !retained.has(cached)) {
+        if (retained.size >= maxEntries) continue;
+        if (Number.isFinite(maxBytes)) {
+          const cost = cached?.isLoaded ? cached.byteLength : largestTileBytes || maxBytes;
+          if (remaining <= 0 || cost > remaining) continue;
+          remaining -= cost;
+        }
+      }
       const tile = this.getTile(index, true);
       retained.add(tile);
       consumer.preloads.set(tile, consumer.preloads.size);
