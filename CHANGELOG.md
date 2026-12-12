@@ -2,6 +2,13 @@
 
 ## v5.0
 
+### v5.0.8
+
+- Add the celestial atlas and experimental HiPS imagery. Reuse Gaia sky reads across pans and serve galaxy previews (#4739, #4805).
+- Add shared 2D tile caching and scheduling with per-view retention. Migrate runtime tiles from `Tile2DHeader` to `Tile2D` and use the new content and lifecycle APIs (#4806). See the upgrade guide.
+- Deprecate `Tile3D.header` and expose I3S attribute information (#4807).
+- Limit the screen-space error of drawn replacement ancestors during 3D Tiles refinement (#4808).
+
 ### v5.0.7
 
 - Decode all six GeoParquet 1.1 single-geometry encodings in GeoJSON output. Read native Parquet `GEOMETRY` and `GEOGRAPHY` columns as GeoArrow WKB without a `geo` footer entry (#4793, #4800).
