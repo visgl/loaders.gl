@@ -10,8 +10,6 @@ type ImageBitmapParseOptions = Pick<StrictLoaderOptions, 'core'> & {
   imagebitmap?: ImageBitmapOptions & Record<string, unknown>;
 };
 
-let imagebitmapOptionsSupported = true;
-
 /**
  * Asynchronously parses an array buffer into an ImageBitmap - this contains the decoded data
  * ImageBitmaps are supported on worker threads, but not supported on Edge, IE11 and Safari
@@ -35,12 +33,7 @@ export async function parseToImageBitmap(
     imageBitmapSource = getBlob(arrayBuffer, url);
   }
 
-  const imageBitmapOptions = (options && options.imagebitmap) as
-    | ImageBitmapOptions
-    | null
-    | undefined;
-
-  return await safeCreateImageBitmap(imageBitmapSource, imageBitmapOptions, getLoaderLog(options));
+  return await safeCreateImageBitmap(imageBitmapSource, options);
 }
 
 /**
@@ -53,52 +46,22 @@ export async function parseBlobToImageBitmap(
   blob: Blob,
   options: ImageBitmapParseOptions
 ): Promise<ImageBitmap> {
-  const imageBitmapOptions = (options && options.imagebitmap) as
-    | ImageBitmapOptions
-    | null
-    | undefined;
-
-  return await safeCreateImageBitmap(blob, imageBitmapOptions, getLoaderLog(options));
+  return await safeCreateImageBitmap(blob, options);
 }
 
 /**
- * Safely creates an imageBitmap with options
- * *
- * Firefox crashes if imagebitmapOptions is supplied
- * Avoid supplying if not provided or supported, remember if not supported
+ * Request straight alpha even for direct parser calls that skip loader option merging.
+ * Keep the compatibility retry local so one rejected image cannot affect later decodes.
  */
 async function safeCreateImageBitmap(
-  imageBitmapSource: Blob | HTMLImageElement,
-  imageBitmapOptions: ImageBitmapOptions | null = null,
-  loaderLog = getLoaderLog()
+  source: Blob | HTMLImageElement,
+  options: ImageBitmapParseOptions
 ): Promise<ImageBitmap> {
-  if (isEmptyObject(imageBitmapOptions) || !imagebitmapOptionsSupported) {
-    imageBitmapOptions = null;
+  const {premultiplyAlpha = 'none', ...bitmapOptions} = options.imagebitmap ?? {};
+  try {
+    return await createImageBitmap(source, {...bitmapOptions, premultiplyAlpha});
+  } catch (error) {
+    getLoaderLog(options).warn(String(error))();
+    return await createImageBitmap(source);
   }
-
-  if (imageBitmapOptions) {
-    try {
-      // @ts-ignore Options
-      return await createImageBitmap(imageBitmapSource, imageBitmapOptions);
-    } catch (error) {
-      loaderLog.warn(String(error))();
-      imagebitmapOptionsSupported = false;
-    }
-  }
-
-  return await createImageBitmap(imageBitmapSource);
-}
-
-function isEmptyObject(object: object | null | undefined) {
-  if (!object) {
-    return true;
-  }
-
-  for (const key in object) {
-    if (Object.prototype.hasOwnProperty.call(object, key)) {
-      return false;
-    }
-  }
-
-  return true;
 }
