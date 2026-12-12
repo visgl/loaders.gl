@@ -729,3 +729,34 @@ test('destination traversal preserves active bounds and exposes scheduling ranks
   );
   tileset.finalize();
 });
+
+test.each([
+  'minZoom',
+  'maxZoom'
+] as const)('stationary views observe explicit %s matching metadata', async key => {
+  const source = {getMetadata: async () => ({[key]: 2}), getTileData: () => null} as any;
+  const bounds: Array<number | undefined> = [];
+  const adapter: Tileset2DAdapter<null> = {
+    ...TEST_ADAPTER,
+    getTileIndices(context) {
+      bounds.push(context[key]);
+      return [];
+    }
+  };
+  const tileset = new Tileset2D({source, adapter, [key]: 2});
+  await Promise.resolve();
+  const revision = tileset.traversalRevision;
+  const updates: number[] = [];
+  tileset.subscribe({onUpdate: () => updates.push(tileset.traversalRevision)});
+  const view = {viewState: null, zRange: null};
+  tileset.getTileIndices(view);
+  tileset.setOptions({source, adapter}, {replace: true});
+  expect(tileset[key]).toBe(2);
+  tileset.getTileIndices(view);
+  tileset.setOptions({[key]: 2});
+  tileset.getTileIndices(view);
+  tileset.setOptions({[key]: 2});
+  expect(bounds).toEqual([2, undefined, 2]);
+  expect(updates).toEqual([revision + 1, revision + 2]);
+  tileset.finalize();
+});

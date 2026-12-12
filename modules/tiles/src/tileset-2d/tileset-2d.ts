@@ -410,6 +410,11 @@ export class Tileset2D<DataT = any, ViewStateT = unknown> {
       });
     }
     const previous = this.opts;
+    // Traversal passes explicit zoom bounds even when they match source metadata.
+    const explicitBoundsChanged =
+      'minZoom' in this._baseOpts !== 'minZoom' in next ||
+      'maxZoom' in this._baseOpts !== 'maxZoom' in next ||
+      'extent' in this._baseOpts !== 'extent' in next;
     this._baseOpts = next;
     const sourceChanged = (previous.tileSource ?? null) !== (next.tileSource ?? null);
     const adapterChanged = (previous.adapter ?? null) !== (next.adapter ?? null);
@@ -436,6 +441,7 @@ export class Tileset2D<DataT = any, ViewStateT = unknown> {
     if (
       sourceChanged ||
       geometryChanged ||
+      explicitBoundsChanged ||
       previous.extent !== this.opts.extent ||
       previous.minZoom !== this.opts.minZoom ||
       previous.maxZoom !== this.opts.maxZoom ||
@@ -444,8 +450,9 @@ export class Tileset2D<DataT = any, ViewStateT = unknown> {
       previous.zoomOffset !== this.opts.zoomOffset ||
       previous.zRange !== this.opts.zRange ||
       previous.refinementStrategy !== this.opts.refinementStrategy
-    )
+    ) {
       this._notifyUpdate();
+    }
   }
 
   /** Aborts pending requests, clears consumers, and notifies listeners about unloaded tiles. */
