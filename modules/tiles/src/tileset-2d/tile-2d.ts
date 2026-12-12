@@ -3,13 +3,29 @@
 // Copyright (c) vis.gl contributors
 
 /* eslint-env browser */
-import type {RequestScheduler} from '@loaders.gl/core/loader-utils';
 import type {TileBoundingBox, TileIndex, TileLoadProps} from './types';
+
+/** One scheduler admission. Reloading a tile creates a fresh handle and signal. */
+export type Tile2DRequest<DataT = any> = {
+  /** Shared tile whose payload is requested. */
+  readonly tile: Tile2D<DataT>;
+  /** Aborted when this request is canceled or superseded. */
+  readonly signal: AbortSignal;
+};
+
+/** Minimal interface implemented by RequestScheduler and tile-aware schedulers. */
+export interface Tile2DRequestScheduler<DataT = any> {
+  /** Return null to cancel, or a token that is released after loading. */
+  scheduleRequest(
+    request: Tile2DRequest<DataT>,
+    getPriority: (request: Tile2DRequest<DataT>) => number
+  ): Promise<{done: () => void} | null>;
+}
 
 /** Internal options for loading tile content. */
 type Tile2DLoadDataProps<DataT = any> = {
   /** Shared request scheduler for throttling tile fetches. */
-  requestScheduler: Pick<RequestScheduler, 'scheduleRequest'>;
+  requestScheduler: Tile2DRequestScheduler<DataT>;
   /** Re-evaluated while queued. Lower values run first. */
   getPriority?: () => number;
   /** Application-provided tile data loader. */
