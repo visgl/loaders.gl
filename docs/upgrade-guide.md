@@ -18,6 +18,11 @@ import {DocPageHeader} from '@site/src/components/docs/doc-page-header';
 
 ## Updating from 5.0.0
 
+[`ImageLoader`](./modules/images/api-reference/image-loader.md) now requests straight alpha
+in browsers. If your renderer expects premultiplied RGB, pass
+`imagebitmap: {premultiplyAlpha: 'premultiply'}`. To retain the previous browser-selected
+behavior, pass `imagebitmap: {premultiplyAlpha: 'default'}`.
+
 In [Tileset2D](./modules/tiles/api-reference/tileset-2d.md), replace the runtime
 `Tile2DHeader<T>` with `Tile2D<T>`. `Tile2DHeader` now describes only `tile.header`.
 

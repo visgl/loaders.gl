@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) vis.gl contributors
 
-import {expect, test} from 'vitest';
+import {expect, test, vi} from 'vitest';
 
 import {ImageLoader} from '@loaders.gl/images/image';
 import {getImageType, getImageData} from '@loaders.gl/images/api';
@@ -191,6 +191,42 @@ test('ImageLoader#load formats', async () => {
         `${testCase.title} gets correct dimensions`
       ).toBeTruthy();
     }
+  }
+});
+
+test('ImageLoader requests straight alpha unless the caller overrides it', async () => {
+  const blob = await (await fetch(IMAGE_DATA_URL)).blob();
+  const decode = vi.spyOn(globalThis, 'createImageBitmap');
+  try {
+    (await load(blob, ImageLoader)).close();
+    expect(decode).toHaveBeenLastCalledWith(blob, {premultiplyAlpha: 'none'});
+    const parser = await ImageLoader.preload();
+    const bytes = await blob.arrayBuffer();
+    (await parser.parse(bytes, {imagebitmap: {resizeWidth: 1}})).close();
+    expect(decode).toHaveBeenLastCalledWith(expect.any(Blob), {
+      resizeWidth: 1,
+      premultiplyAlpha: 'none'
+    });
+    for (const premultiplyAlpha of ['default', 'premultiply'] as const) {
+      (await load(blob, ImageLoader, {imagebitmap: {premultiplyAlpha}})).close();
+      expect(decode).toHaveBeenLastCalledWith(blob, {premultiplyAlpha});
+    }
+  } finally {
+    decode.mockRestore();
+  }
+});
+
+test('ImageLoader retries a rejected decode without disabling later options', async () => {
+  const blob = await (await fetch(IMAGE_DATA_URL)).blob();
+  const decode = vi.spyOn(globalThis, 'createImageBitmap');
+  try {
+    decode.mockRejectedValueOnce(new TypeError('Unsupported bitmap option'));
+    (await parseImageBitmapBlob(blob, {imagebitmap: {resizeWidth: 1}})).close();
+    expect(decode).toHaveBeenLastCalledWith(blob);
+    (await parseImageBitmapBlob(blob)).close();
+    expect(decode).toHaveBeenLastCalledWith(blob, {premultiplyAlpha: 'none'});
+  } finally {
+    decode.mockRestore();
   }
 });
 

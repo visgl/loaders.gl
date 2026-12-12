@@ -15,13 +15,13 @@ export type ImageLoaderOptions = StrictLoaderOptions & {
     /** Compatibility alias. `ImageLoader` only accepts `imagebitmap`. */
     type?: 'imagebitmap';
   };
-  /** Pass-through options for browser `createImageBitmap()` calls. */
+  /** Browser `createImageBitmap()` options. Alpha defaults to 'none'. Use 'default' for browser behavior. */
   imagebitmap?: ImageBitmapOptions & Record<string, unknown>;
 };
 
 const DEFAULT_IMAGE_BITMAP_LOADER_OPTIONS: ImageLoaderOptions = {
-  image: {}
-  // imagebitmap: {} - passes (platform dependent) parameters to ImageBitmap constructor
+  image: {},
+  imagebitmap: {premultiplyAlpha: 'none'}
 };
 
 /**
