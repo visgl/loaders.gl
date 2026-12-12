@@ -600,6 +600,52 @@ test('Tiles3DSource resolves nested CRS into the parent output frame', () => {
     0.0001, 0.0002, 0.0003
   ]);
 });
+test('Tiles3DSource keeps nested tilesets in the parent CRS in their own frame', () => {
+  const source = new Tiles3DSource({
+    url: 'https://example.com/root',
+    loader: Tiles3DLoader,
+    asset: {version: '1.1'},
+    root: {refine: 'REPLACE'}
+  } as any);
+  const discoveredSpatialReference = {
+    sourceCrs: 'EPSG:4978',
+    coordinateFrame: 'geocentric',
+    axisOrder: 'xyz',
+    heightReference: 'ellipsoidal',
+    provenance: 'format-default'
+  } as const;
+  const parentSpatialReference = createTilesetSpatialReference(discoveredSpatialReference);
+  const nestedSpatialReference = createTilesetSpatialReference(discoveredSpatialReference);
+  expect(parentSpatialReference.status).toBe('native');
+  let initializedNestedTileset: any;
+  const tileset = {
+    spatialReference: parentSpatialReference,
+    options: {spatial: {}},
+    _initializeTileHeaders(nestedTileset: any) {
+      initializedNestedTileset = nestedTileset;
+    }
+  } as any;
+  const region = [0.0854, 0.914, 0.0855, 0.9141, -10, 50];
+  const nestedTileset = {
+    shape: 'tileset3d',
+    asset: {version: '1.1'},
+    spatialMetadata: nestedSpatialReference,
+    root: {
+      boundingVolume: {region},
+      geometricError: 0,
+      content: {uri: 'content.glb'}
+    }
+  };
+
+  source.onTileLoaded(tileset, {contents: [], content: null} as any, {
+    loaded: true,
+    nestedTilesets: [nestedTileset]
+  });
+
+  expect(initializedNestedTileset.spatialMetadata.status).toBe('native');
+  expect(initializedNestedTileset.root.boundingVolume).toEqual({region});
+  expect(initializedNestedTileset.root._spatialTransform).toBeUndefined();
+});
 test('Tiles3DSource inherits the parent CRS for nested tilesets without metadata', () => {
   const source = new Tiles3DSource({
     url: 'https://example.com/root',

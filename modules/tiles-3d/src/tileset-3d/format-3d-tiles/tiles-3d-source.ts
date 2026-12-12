@@ -762,6 +762,18 @@ export class Tiles3DSource implements Tileset3DSource {
       return addNestedSpatialReference(nestedTileset, nestedSpatialReference);
     }
 
+    // A nested tileset already in the parent's output CRS keeps its headers in their own frame,
+    // so the referencing tile's transform still applies to them once, as it does to the parent.
+    if (nestedSpatialReference.sourceCrs === outputCrs) {
+      const sameCrsReference = applyTilesetSpatialOptions(
+        nestedSpatialReference,
+        tileset.options.spatial
+      );
+      if (sameCrsReference.status === 'native') {
+        return addNestedSpatialReference(nestedTileset, sameCrsReference);
+      }
+    }
+
     const nestedOutputReference = applyTilesetSpatialOptions(nestedSpatialReference, {
       ...tileset.options.spatial,
       outputCoordinates: 'target-crs',
