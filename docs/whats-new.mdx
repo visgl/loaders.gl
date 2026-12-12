@@ -25,6 +25,7 @@ loaders.gl 5 organizes loaders, writers, and sources by data family. Install a p
 and import the format you use. See the [Upgrade Guide](./upgrade-guide.md#upgrading-to-v50)
 for stable v4 migrations.
 
+- **ArcGIS tile availability.** [MapServer](./modules/arcgis/arcgis-map-server.md#checking-cached-tile-availability) and [VectorTileServer](./modules/arcgis/arcgis-vector-tile-server.md#checking-vector-tile-availability) can check a batch of tile addresses before requesting payloads.
 - **CSV export.** [CSVWriter](./modules/tables/csv/api-reference/csv-writer.md) supports opt-in, precision-preserving ISO timestamp output. Table encoding helpers accept native Arrow tables with inferred writer types.
 - **Cloud and table data.** [Table sources](./modules/tables/README.md) support column and
   row selection across Parquet, Arrow, and lakehouse formats. [Core queries](./modules/core/query/README.md)
