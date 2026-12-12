@@ -561,3 +561,48 @@ test('Tile2D separates stable metadata, empty success and failed reloads', async
   expect(tile.error).toBeNull();
   tileset.finalize();
 });
+
+test.each([
+  {byteLength: 0},
+  {}
+])('settled zero-cost tiles release the first preload reservation (%j)', async payload => {
+  const tileset = new Tileset2D({
+    adapter: TEST_ADAPTER,
+    maxCacheSize: 3,
+    maxCacheByteSize: 12,
+    getTileData: () => payload
+  });
+  const [a, b] = tileset.getTileIndices({viewState: null, zRange: null});
+  const second = Symbol();
+  const targets = [b, {...b, x: 2}, {...b, x: 3}];
+  tileset.updateConsumer(Symbol(), [], [], {preloadIndices: [a]});
+  tileset.updateConsumer(second, [], [], {preloadIndices: targets});
+  expect(tileset.getTile(b)).toBeUndefined();
+  await tileset.getTile(a)!.whenReady();
+  tileset.updateConsumer(second, [], [], {preloadIndices: targets});
+  expect(tileset.getTile(b)).toBeDefined();
+  expect(tileset.getTile(targets[1])).toBeDefined();
+  expect(tileset.getTile(targets[2])).toBeUndefined();
+  await Promise.all(tileset.tiles.map(tile => tile.whenReady()));
+  expect(tileset.cacheByteSize).toBe(0);
+  tileset.finalize();
+});
+
+test('a failed first preload releases its slot without establishing a size estimate', async () => {
+  const tileset = new Tileset2D({
+    adapter: TEST_ADAPTER,
+    maxCacheByteSize: 12,
+    getTileData: () => {
+      throw new Error('offline');
+    }
+  });
+  const [a, b] = tileset.getTileIndices({viewState: null, zRange: null});
+  const c = {...b, x: 2};
+  tileset.updateConsumer(Symbol(), [], [], {preloadIndices: [a]});
+  await tileset.getTile(a)!.whenReady();
+  expect(tileset.getTile(a)?.contentState).toBe('failed');
+  tileset.updateConsumer(Symbol(), [], [], {preloadIndices: [b, c]});
+  expect(tileset.getTile(b)).toBeDefined();
+  expect(tileset.getTile(c)).toBeUndefined();
+  tileset.finalize();
+});

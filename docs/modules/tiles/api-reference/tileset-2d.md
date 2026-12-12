@@ -258,7 +258,7 @@ elevation.setOptions({requestScheduler});
 
 After traversal, pass a map of fallback tiles to nonnegative ranks as `coverageTiles` and an ordered list of destination tile indices as `preloadIndices`. Lower ranks run first. The scheduler prioritizes destinations, then ordinary requests, then coverage. These extra tiles do not change selection or visibility. Pass only the first three arguments on the next update to release both groups. Other consumers retain their own requests.
 
-Selected and visible tiles take precedence over speculative loads. Coverage takes precedence over destinations during eviction. With a finite byte budget, one destination can load before the first size measurement. Subsequent updates reserve the largest observed payload size for each pending request. When data arrives, the cache uses actual byte lengths and evicts lower-priority entries as needed. Clearing the cache or replacing the source resets the estimate.
+Selected and visible tiles take precedence over speculative loads. Coverage takes precedence over destinations during eviction. With a finite byte budget, one destination can load before the first successful response. A missing or zero `byteLength` counts as zero bytes. The entry limit still applies. Subsequent updates reserve the largest observed payload size for each pending request. When data arrives, the cache uses actual byte lengths and evicts lower-priority entries as needed. Clearing the cache or replacing the source resets the estimate.
 
 
 ```ts

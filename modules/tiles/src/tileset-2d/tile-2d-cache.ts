@@ -34,8 +34,8 @@ export class Tile2DCacheStore<DataT> {
   private readonly entries = new Map<string, Entry<DataT>>();
   /** Bytes charged for completed loads. */
   byteLength = 0;
-  /** Conservative estimate for outstanding requests on this source. */
-  largestTileBytes = 0;
+  /** Largest successful payload charge, null until the first success. */
+  largestTileBytes: number | null = null;
   /** Entry high-water mark. */
   maxEntries = 100;
   /** Byte high-water mark. */
@@ -77,7 +77,7 @@ export class Tile2DCacheStore<DataT> {
     const bytes = tile.byteLength;
     this.byteLength += bytes - entry.bytes;
     entry.bytes = bytes;
-    this.largestTileBytes = Math.max(this.largestTileBytes, bytes);
+    if (tile.contentReady) this.largestTileBytes = Math.max(this.largestTileBytes ?? 0, bytes);
   }
 
   /** Releases a single entry and its last recorded charge. */
@@ -93,7 +93,7 @@ export class Tile2DCacheStore<DataT> {
   resetStorage(): void {
     this.entries.clear();
     this.byteLength = 0;
-    this.largestTileBytes = 0;
+    this.largestTileBytes = null;
   }
 
   /** Tests both high-water marks. */

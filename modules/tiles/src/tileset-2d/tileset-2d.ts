@@ -839,10 +839,14 @@ export class Tileset2D<DataT = any, ViewStateT = unknown> {
       for (const tile of retained) {
         remaining -=
           tile.contentState === 'loading'
-            ? Math.max(tile.byteLength, largestTileBytes)
+            ? Math.max(tile.byteLength, largestTileBytes ?? 0)
             : tile.byteLength;
       }
-      if (!largestTileBytes && this._retainedTiles('preloads').size) remaining = 0;
+      if (largestTileBytes === null) {
+        for (const tile of this._retainedTiles('preloads')) {
+          if (tile.contentState === 'loading') remaining = 0;
+        }
+      }
     }
     for (const index of indices) {
       const resolved = this.opts.adapter?.resolveTileIndex?.(index) ?? index;
@@ -851,7 +855,7 @@ export class Tileset2D<DataT = any, ViewStateT = unknown> {
       if (!cached || !retained.has(cached)) {
         if (retained.size >= maxEntries) continue;
         if (Number.isFinite(maxBytes)) {
-          const cost = cached?.isSettled ? cached.byteLength : largestTileBytes || maxBytes;
+          const cost = cached?.isSettled ? cached.byteLength : (largestTileBytes ?? maxBytes);
           if (remaining <= 0 || cost > remaining) continue;
           remaining -= cost;
         }
