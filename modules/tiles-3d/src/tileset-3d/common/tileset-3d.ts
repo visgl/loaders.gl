@@ -22,7 +22,7 @@ import type {FoveatedInterpolationCallback} from '../helpers/tiles-3d-request-pr
 
 import type {TraversalViewport} from '../../types';
 import {Tile3D} from './tile-3d';
-import {TILESET_TYPE} from '../../constants';
+import {TILE_REFINEMENT, TILESET_TYPE} from '../../constants';
 import type {TilesetSpatialOptions, TilesetSpatialReference} from '../../spatial/spatial-types';
 import {
   applyTilesetSpatialOptions,
@@ -73,6 +73,12 @@ export type Tileset3DProps = {
   spatial?: TilesetSpatialOptions;
 
   maximumScreenSpaceError?: number;
+  /**
+   * Maximum logical-pixel error for drawing replacement ancestors, bounded below by the
+   * active refinement target. Defaults to 64 for 3D Tiles and Infinity for other sources.
+   * Set to Infinity to preserve coarse coverage while finer content loads.
+   */
+  maximumDrawnScreenSpaceError?: number;
   /**
    * Enables replacement traversal that may skip hierarchy levels while retaining ready ancestors
    * as coverage. This trades temporary overdraw for faster refinement on deep trees.
@@ -160,6 +166,8 @@ type Props = {
   onTraversalComplete: (selectedTiles: Tile3D[]) => Tile3D[];
   onUpdate: () => void;
   maximumScreenSpaceError: number;
+  /** Configured draw limit for replacement ancestors in logical pixels. */
+  maximumDrawnScreenSpaceError: number;
   /** Whether replacement traversal may skip levels while retaining ancestor coverage. */
   skipLevelOfDetail: boolean;
   /** SSE above which tiles remain part of the non-skipping base traversal. */
@@ -281,6 +289,7 @@ const DEFAULT_PROPS: Props = {
   foveatedInterpolationCallback: interpolateLinearly,
   foveatedTimeDelay: 0.2,
   maximumScreenSpaceError: 8,
+  maximumDrawnScreenSpaceError: 64,
   skipLevelOfDetail: false,
   baseScreenSpaceError: 1024,
   skipScreenSpaceErrorFactor: 16,
@@ -430,6 +439,11 @@ export class Tileset3D {
       ...suppliedOptions,
       cacheBytes,
       maximumCacheOverflowBytes,
+      maximumDrawnScreenSpaceError:
+        suppliedOptions.maximumDrawnScreenSpaceError ??
+        (source.type === TILESET_TYPE.TILES3D
+          ? DEFAULT_PROPS.maximumDrawnScreenSpaceError
+          : Infinity),
       skipLevelOfDetail: suppliedOptions.skipLevelOfDetail ?? source.type === TILESET_TYPE.TILES3D,
       memoryAdjustedScreenSpaceError:
         suppliedOptions.memoryAdjustedScreenSpaceError ?? usesTiles3DCacheDefaults
@@ -793,6 +807,17 @@ export class Tileset3D {
 
     this.selectedTiles = this.options.onTraversalComplete(this.selectedTiles);
 
+    // Never hide the level where traversal stops, even under cache pressure.
+    const drawLimit = Math.max(
+      this.options.maximumDrawnScreenSpaceError,
+      this.memoryAdjustedScreenSpaceError
+    );
+    if (Number.isFinite(drawLimit)) {
+      this.selectedTiles = this.selectedTiles.filter(
+        tile => !this._exceedsDrawLimit(tile, drawLimit)
+      );
+    }
+
     const selectedTiles = new Set(this.selectedTiles);
     const hasUndrawnTiles = this.selectedTiles.some(tile => !tile.tileDrawn);
 
@@ -826,6 +851,7 @@ export class Tileset3D {
         if (selectedTiles.has(tile)) continue;
         if (
           tile.contentAvailable &&
+          !this._exceedsDrawLimit(tile, drawLimit) &&
           !this._hasDrawnReplacement(tile, selectedTiles, descendantReadiness)
         ) {
           tile._selectedFrame = this._frameNumber;
@@ -856,6 +882,15 @@ export class Tileset3D {
     if (this._tilesChanged(previousSelectedTiles, this.selectedTiles)) {
       this.options.onUpdate();
     }
+  }
+
+  /** Only replacement tiles with finer alternatives can be omitted from the draw list. */
+  private _exceedsDrawLimit(tile: Tile3D, drawLimit: number): boolean {
+    return (
+      tile.refine === TILE_REFINEMENT.REPLACE &&
+      tile.screenSpaceError > drawLimit &&
+      tile.hasChildren
+    );
   }
 
   /**
