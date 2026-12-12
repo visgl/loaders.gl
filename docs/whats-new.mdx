@@ -51,6 +51,7 @@ for stable v4 migrations.
   in MapView and GlobeView with either CPU or GPU styling.
 - **GeoTIFF transparency.** `RasterSourceLayer` honors alpha bands in RGB and grayscale GeoTIFFs,
   and shows tagged 8-bit RGB as stored. Grayscale with alpha uses CPU rendering.
+- **Ranked ancestor coverage.** [Tileset2D.getCoverageTiles](./modules/tiles/api-reference/tileset-2d.md#getcoveragetilesselectedtiles-options) requests shared parents and coarse fallback tiles at levels chosen by each view.
 - **Shared 2D tile requests.** [Tileset2D](./modules/tiles/api-reference/tileset-2d.md) accepts a `source`, a shared request scheduler and a dedicated `Tile2DCache` with entry and byte limits. The new `Tile2D` class separates header metadata, content and request state. Views can retain ranked fallback tiles, preload a destination without changing the active traversal and detect option changes via `traversalRevision`.
 - **Native raster tiles (experimental).** Discover GeoTIFF and GeoZarr matrices readable with the default bands through `nativeTileMatrixIds`. `readRasterTile` reads a storage tile or spatial chunk at its exact overview with edge padding and validity masks. The source validates explicit band selections against the requested matrix.
 - **3D content and tiles.** [Scene](./modules/scene/README.md) groups glTF, Draco, and mesh

@@ -287,12 +287,30 @@ After traversal, pass a map of fallback tiles to nonnegative ranks as `coverageT
 Selected and visible tiles take precedence over speculative loads. Coverage takes precedence over destinations during eviction. With a finite byte budget, one destination can load before the first successful response. A missing or zero `byteLength` counts as zero bytes. The entry limit still applies. Subsequent updates reserve the largest observed payload size for each pending request. When data arrives, the cache uses actual byte lengths and evicts lower-priority entries as needed. Clearing the cache or replacing the source resets the estimate.
 
 
+### getCoverageTiles(selectedTiles, options)
+
+Call this optional method after selecting tiles and before `prepareTiles()`. It starts loads
+and returns a map you can pass directly to `updateConsumer`. The view chooses its levels.
+For example, a selected tile at level 9 requests its parent at 8 (rank 0), coverage at 6
+(rank 1) and a last-resort fallback at 4 (rank 2).
+
 ```ts
+const coverageTiles = tileset.getCoverageTiles(selectedTiles, {
+  coverageZoom: 6,
+  fallbackZoom: 4
+});
+tileset.prepareTiles();
 tileset.updateConsumer(viewId, selectedTiles, visibleTiles, {
-  coverageTiles: new Map([[parentTile, 0]]),
+  coverageTiles,
   preloadIndices: destinationIndices
 });
 ```
+
+Only immediate parents at or above `coverageZoom` receive rank 0. Omit `fallbackZoom` to
+request a single coarse level. Both levels must be finite, with `fallbackZoom <= coverageZoom`.
+Levels below `minZoom` are raised to that minimum (default 0). Missing levels are skipped.
+Traversal follows the adapter hierarchy and stops at a null parent. Shared ancestors receive
+their best rank and selected tiles are excluded. You can still supply your own map instead.
 
 ## Sharing request results across tilesets
 
