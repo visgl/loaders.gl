@@ -191,6 +191,13 @@ test('Tileset3D#default skip traversal supports independent views and a live opt
     farRoot.contentState = nearRoot.contentState = TILE_CONTENT_STATE.READY;
 
     await tileset.selectTiles([far, near]);
+    expect(nearRoot.screenSpaceError).toBeGreaterThan(64);
+    expect(tileset.selectedTiles).toEqual([farRoot]);
+    expect(tileset.requestedTiles).toContain(nearLeaf);
+    expect(tileset.requestedTiles).not.toContain(nearIntermediate);
+
+    tileset.setProps({maximumDrawnScreenSpaceError: Infinity});
+    await tileset.selectTiles([far, near]);
     expect(tileset.selectedTiles).toEqual(expect.arrayContaining([farRoot, nearRoot]));
     expect(tileset.requestedTiles).toContain(nearLeaf);
     expect(tileset.requestedTiles).not.toContain(nearIntermediate);
