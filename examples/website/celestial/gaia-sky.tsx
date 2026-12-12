@@ -135,10 +135,8 @@ export function GaiaSky({
           onViewStateChange={({viewState: nextState}) => {
             const next = nextState as OrthographicViewState;
             if (next.target) {
-              setCenter([
-                ((-next.target[0] % 360) + 360) % 360,
-                Math.max(-90, Math.min(90, next.target[1]))
-              ]);
+              // Keep the camera target continuous across the right-ascension meridian.
+              setCenter([-next.target[0], Math.max(-90, Math.min(90, next.target[1]))]);
             }
             const zoom = Array.isArray(next.zoom) ? next.zoom[0] : next.zoom;
             if (typeof zoom === 'number') {
