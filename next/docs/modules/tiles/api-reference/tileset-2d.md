@@ -123,7 +123,7 @@ Key options:
 * `tileSize`: tile size in pixels
 * `maxCacheSize`: tile-count high-water mark, default `100`
 * `maxCacheByteSize`: retained-byte high-water mark, unlimited by default
-* `requestScheduler` accepts a shared `RequestScheduler` or an object implementing its `scheduleRequest` method. Set it to `null` to restore the local scheduler. Changes apply to future requests. Each load uses a distinct handle containing `tile` and `loaderId`.
+* `requestScheduler` accepts a shared `RequestScheduler` or an object implementing its `scheduleRequest` method. Set it to `null` to restore the local scheduler. Changes apply to future requests. Each load passes a distinct `Tile2DRequest` containing the shared `tile` and its request-specific `signal`. A custom `Tile2DRequestScheduler` can use that signal to detect cancellation.
 * `maxRequests` limits local concurrency and controls pruning of unused requests. A shared scheduler owns its concurrency and debounce settings.
 * `debounceTime`: request scheduling debounce in milliseconds
 * `zoomOffset`: integer zoom adjustment
@@ -134,6 +134,7 @@ Key options:
 
 ## Properties[​](#properties "Direct link to Properties")
 
+* `traversalRevision`: changes when options affecting traversal, source metadata or a cache clear invalidate the previous selection
 * `tiles`: current shared tile cache contents
 * `selectedTiles`: selected tiles across attached views
 * `visibleTiles`: visible tiles across attached views
@@ -147,10 +148,12 @@ Key options:
 * `updateConsumer(id, selectedTiles, visibleTiles, options?)`: update a consumer's retained tiles
 * `detachConsumer(id)`: remove a consumer and prune unused requests and cache entries
 * `getTileIndices(context)`: select indices through the configured traversal adapter
+* `getPreloadIndices(context)`: compute destination indices while preserving the active view for tile metadata
+* `getTileRequestPriority(tile)`: read the current request priority across views. Lower values run first.
 * `getTile(index, create?)`: access a tile, optionally creating and loading it
 * `invalidateTile(tile)`: mark one cached tile stale and cancel its pending request
 * `prepareTiles()`: rebuild cached parent/child links and the sorted `tiles` list
-* `setOptions(options)`: update runtime options
+* `setOptions(options, {replace}?)`: merge runtime options by default. Use `replace: true` for a complete configuration.
 * `reloadAll()`: mark selected and visible fallback tiles stale and evict unused entries
 * `subscribe(listener)`: observe tile and metadata events
 * `finalize()`: abort requests and clear the cache
@@ -191,6 +194,26 @@ The `stats` property is a probe.gl `Stats` object with these counters:
 `Unloaded Tiles` counts evictions; it is different from the `unloadedTiles` property. Failed requests are settled entries and are excluded from `unloadedTiles` until marked stale by a reload.
 
 Subscribe with `subscribe({onStatsChange})` and call the returned function to unsubscribe. Direct tile requests update cache and loading counts immediately; synchronous request notifications are coalesced into one microtask. Consumer updates, reload, detach, load/error completion, and finalization publish refreshed counters. Eviction emits `onTileUnload` for each removed tile, then publishes one consistent statistics snapshot for the batch. Read batch totals in `onStatsChange` rather than in individual unload callbacks.
+
+## Updating a stationary view[​](#updating-a-stationary-view "Direct link to Updating a stationary view")
+
+When reusing a selection, compare `traversalRevision` with the value saved at the previous traversal. Subscribe to `onUpdate` to schedule work while the view is stationary. A change to the scheduler alone leaves the selection valid.
+
+```
+tileset.setOptions({source, adapter, visibleMinZoom: 2}, {replace: true});
+
+const selected = tileset.getTileIndices({viewState, zRange: null});
+
+const preloadIndices = tileset.getPreloadIndices({viewState: destination, zRange: null});
+
+const selectedTiles = selected.map(index => tileset.getTile(index, true));
+
+tileset.updateConsumer(viewId, selectedTiles, selectedTiles, {preloadIndices});
+```
+
+Replacement must include a source or `getTileData`. Omitted options return to defaults or source metadata. A cache supplied at construction stays attached with its own limits. Changing the adapter, source or tile size clears tiles whose identity or bounds may have changed.
+
+Both selection methods accept `Tileset2DViewOptions`. The adapter receives `visibleMinZoom` and `visibleMaxZoom` as optional view visibility limits, independent of the source levels. The adapter decides how to interpret zoom. Select the active view before preloading so the tileset can derive metadata for newly created tiles.
 
 ## Tile2D[​](#tile2d "Direct link to Tile2D")
 
