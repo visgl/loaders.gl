@@ -276,6 +276,14 @@ not provide `parseSync`. Async parsing supports the following resource processin
 - linked raster image URI:s are decoded through [`ImageLoader`](/docs/modules/images/api-reference/image-loader), producing `ImageBitmap` in browsers and the Node.js `ImageBitmap` polyfill when `@loaders.gl/core/polyfills` is installed.
 - Draco meshes can be decoded asynchronously on worker threads (in parallel!).
 
+### Raster texture decoding
+
+In browsers, `GLTFLoader` requests `imagebitmap.premultiplyAlpha: 'none'` to preserve RGB
+even where alpha is zero. It also requests `imagebitmap.colorSpaceConversion: 'none'`
+because [glTF](https://registry.khronos.org/glTF/specs/2.0/glTF-2.0.html#images) defines
+color encoding by texture usage and ignores embedded color profiles. Set either option
+to `'default'` to let the browser choose that behavior.
+
 ## Legacy Gaussian splats
 
 Some draft SPZ2-compressed Gaussian glTF files, including the Cesium Gaussian splat test

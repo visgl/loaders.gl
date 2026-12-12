@@ -81,6 +81,12 @@ export function getGLTFImageOptions(
   return {
     ...options,
     core: {...options.core, mimeType},
+    // glTF stores straight alpha and defines color encoding by texture usage.
+    imagebitmap: {
+      ...options.imagebitmap,
+      premultiplyAlpha: options.imagebitmap?.premultiplyAlpha ?? 'none',
+      colorSpaceConversion: options.imagebitmap?.colorSpaceConversion ?? 'none'
+    },
     basis: {...basisOptions, format: basisOptions?.format || 'auto'}
   };
 }
