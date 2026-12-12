@@ -15,10 +15,15 @@ export type {Tileset2DTraversalContext} from './tileset-2d/adapter';
 export type {RefinementStrategy} from './tileset-2d/tileset-2d';
 export type {RefinementStrategyFunction} from './tileset-2d/tileset-2d';
 export type {Tileset2DBaseProps} from './tileset-2d/tileset-2d';
-export type {Tileset2DConsumerOptions} from './tileset-2d/tileset-2d';
+export type {Tileset2DViewOptions, Tileset2DConsumerOptions} from './tileset-2d/tileset-2d';
 export type {Tileset2DProps} from './tileset-2d/tileset-2d';
 export type {Tile2DListener} from './tileset-2d/tileset-2d';
-export type {Tile2DHeader, Tile2DContentState} from './tileset-2d/tile-2d';
+export type {
+  Tile2DHeader,
+  Tile2DContentState,
+  Tile2DRequest,
+  Tile2DRequestScheduler
+} from './tileset-2d/tile-2d';
 export {Tile2D} from './tileset-2d/tile-2d';
 export {Tileset2D} from './tileset-2d/tileset-2d';
 export {STRATEGY_DEFAULT} from './tileset-2d/tileset-2d';
