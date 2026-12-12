@@ -40,6 +40,8 @@ The Arrow query, execution, and worker helpers moved from `@loaders.gl/core/quer
 | `projectArrowTable`, `filterArrowTable`                                       | `/query/arrow-execution`         |
 | `createArrowQueryWorker`, `queryArrowTableInWorker`                           | `/query/arrow-query-worker`      |
 
+[`Tile3D.header`](https://loaders.gl/next/docs/modules/tiles-3d/api-reference/tile-3d.md#header-object) is deprecated. Use `tile.id`, `tile.contentUrls` and `tile.metadata` for identity, resolved URLs and tile metadata. For I3S, replace `tile.header.attributeUrls` with `getI3STileAttributeInfo(tile)?.attributeUrls` from `@loaders.gl/tiles-3d/api`. Existing source-specific header reads continue to work.
+
 Update existing `@loaders.gl/tiles-3d` root imports as follows.
 
 | Symbol                             | Import                                  |

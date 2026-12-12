@@ -178,7 +178,46 @@ The `Tileset3D` instance containing this tile.
 
 ### `header` (Object)[​](#header-object "Direct link to header-object")
 
-The unprocessed tile header object passed in.
+**Deprecated.** The source descriptor remains available for compatibility. Its shape depends on the source and it can change when a lazy subtree loads. Prefer these properties for application code.
+
+| Application need                   | Public API                                                         |
+| ---------------------------------- | ------------------------------------------------------------------ |
+| Tile identity and hierarchy        | `tile.id`, `tile.parent`, `tile.children`, `tile.childrenState`    |
+| Rendering                          | `tile.type`, `tile.content`, `tile.contents`, `tile.contentState`  |
+| Resolved content locations         | `tile.contentUrls`                                                 |
+| Metadata entities                  | `tile.metadata`, `tile.contentMetadata`                            |
+| Runtime bounds and level of detail | `tile.boundingVolume`, `tile.lodMetricType`, `tile.lodMetricValue` |
+| I3S feature attribute resources    | `getI3STileAttributeInfo(tile)`                                    |
+
+Runtime values can differ from the source descriptor. For example, `children` contains materialized runtime tiles and `content` is the loaded payload. Keep using the descriptor for source-specific details that have no public equivalent.
+
+### I3S attribute resources[​](#i3s-attribute-resources "Direct link to I3S attribute resources")
+
+`getI3STileAttributeInfo(tile)` returns the attribute URLs, storage descriptors and field definitions without requesting data. It returns `null` if URLs or storage descriptors are missing. The returned arrays belong to the source. Missing fields default to an empty array.
+
+In deck.gl's `Tile3DLayer`, both `onTileLoad` and a successful pick expose the runtime tile. For example, use this callback to inspect the available I3S fields.
+
+```
+import {getI3STileAttributeInfo} from '@loaders.gl/tiles-3d/api';
+
+import type {Tile3D} from '@loaders.gl/tiles-3d/tileset';
+
+
+
+function onTileLoad(tile: Tile3D) {
+
+  const info = getI3STileAttributeInfo(tile);
+
+  if (info) {
+
+    console.log(tile.id, info.fields.map(field => field.name));
+
+  }
+
+}
+```
+
+For a picked feature, use `loadFeatureAttributes(info.object, info.index)` from the same API module to [load its values](https://loaders.gl/next/docs/modules/tiles-3d/i3s/recipes/picking.md).
 
 ## Methods[​](#methods "Direct link to Methods")
 
