@@ -287,10 +287,36 @@ After traversal, pass a map of fallback tiles to nonnegative ranks as `coverageT
 Selected and visible tiles take precedence over speculative loads. Coverage takes precedence over destinations during eviction. With a finite byte budget, one destination can load before the first successful response. A missing or zero `byteLength` counts as zero bytes. The entry limit still applies. Subsequent updates reserve the largest observed payload size for each pending request. When data arrives, the cache uses actual byte lengths and evicts lower-priority entries as needed. Clearing the cache or replacing the source resets the estimate.
 
 
+### getCoverageTiles(selectedTiles, options)
+
+Call this optional method after selecting tiles and before `prepareTiles()`. It starts loads
+and returns a map you can pass directly to `updateConsumer`. The view chooses its levels.
+For example, a selected tile at level 9 requests its parent at 8 (rank 0), coverage at 6
+(rank 1) and a last-resort fallback at 4 (rank 2).
+
+```ts
+const coverageTiles = tileset.getCoverageTiles(selectedTiles, {
+  coverageZoom: 6,
+  fallbackZoom: 4
+});
+tileset.prepareTiles();
+tileset.updateConsumer(viewId, selectedTiles, visibleTiles, {
+  coverageTiles,
+  preloadIndices: destinationIndices
+});
+```
+
+Only immediate parents at or above `coverageZoom` receive rank 0. Omit `fallbackZoom` to
+request a single coarse level. Both levels must be finite, with `fallbackZoom <= coverageZoom`.
+Targets are clamped to `minZoom` (default 0) and `maxZoom` before traversal. Each coarse target uses
+the first ancestor at or below that level, within the source zoom limits. For example, a
+9 → 5 → 3 hierarchy with targets 6 and 4 uses levels 5 and 3. Fractional targets work the same way.
+Traversal follows the adapter hierarchy and stops at a null parent. Shared ancestors receive
+their best rank and selected tiles are excluded. You can also supply your own map.
+
 ```ts
 tileset.updateConsumer(viewId, selectedTiles, visibleTiles, {
-  coverageTiles: new Map([[parentTile, 0]]),
-  preloadIndices: destinationIndices
+  coverageTiles: new Map([[parentTile, 0]])
 });
 ```
 
