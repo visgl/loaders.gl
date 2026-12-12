@@ -801,6 +801,12 @@ test('Tileset3D#keeps eligible coverage only in the omitted branch without polli
     tileset._updateTiles();
     expect(tileset.selectedTiles).toEqual([parent, root]);
     expect(vi.getTimerCount()).toBe(0);
+
+    // Once the omitted branch has drawn descendants, the coarse root can retire.
+    parent._screenSpaceError = 100;
+    frame.selectedTiles = [parent, child];
+    tileset._updateTiles();
+    expect(tileset.selectedTiles).toEqual([child]);
   } finally {
     vi.useRealTimers();
     tileset.destroy();
