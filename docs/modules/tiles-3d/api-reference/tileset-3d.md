@@ -152,6 +152,7 @@ For format-specific source behavior, see:
 
 Cesium 3D tiles specific options:
 
+- `options.maximumDrawnScreenSpaceError` (`Number`) - Limits the error of replacement ancestors drawn while finer tiles load. Defaults to `64` for 3D Tiles and `Infinity` for other sources.
 - `options.maximumScreenSpaceError`=`8` (`Number`) - The maximum screen-space error used to drive level-of-detail refinement. See [Screen-space error and level of detail](/docs/modules/tiles-3d/3d-tiles/concepts/screen-space-error-and-lod).
 - `options.dynamicScreenSpaceError`=`true` (`Boolean`) - Reduces refinement for distant,
   horizon-facing tiles in perspective views. Orthographic traversal is unaffected.
@@ -264,6 +265,21 @@ For formulas, projection-specific behavior, transform scaling, and tuning guidan
 
 ^default 8 \*
 ^exception `maximumScreenSpaceError` must be greater than or equal to zero.
+
+### maximumDrawnScreenSpaceError : Number
+
+Defaults to `64` logical pixels for 3D Tiles and `Infinity` for other sources.
+Set this to `Infinity` to restore unrestricted coarse coverage.
+
+For example, with `maximumScreenSpaceError: 16` and `maximumDrawnScreenSpaceError: 64`,
+traversal targets 16 pixels of error. A `REPLACE` tile with children and more than 64 pixels
+of error is omitted from the draw list, even if it drew in a previous frame. This can keep
+coarse terrain from obscuring detailed ground or nearby objects in first-person views.
+Areas without finer content may appear empty while tiles load.
+
+The limit applies with or without level skipping. It leaves tile requests, leaf tiles and
+`ADD` refinement unchanged. The effective limit is at least the active refinement target
+(including memory adjustments), so tiles that meet that target can still draw.
 
 ### skipLevelOfDetail : Boolean
 
