@@ -26,18 +26,25 @@ export const CATALOGS = {
     color: [255, 196, 124]
   }
 } as const;
+/** Identifier of a catalog available in the celestial atlas. */
 export type Catalog = keyof typeof CATALOGS;
 /** One selectable catalog entry with a heliocentric position measured in parsecs. */
 export type SkyObject = {
+  /** Object name shown in the atlas. */
   name: string;
+  /** Human-readable classification from the source catalog. */
   classification: string;
   /** Data source determines the star layer independently of the displayed classification. */
   sample?: 'overview' | 'stream';
   /** Galaxy whose common distance was assumed for this candidate. */
   cloudName?: string;
+  /** Catalog that supplied this object. */
   catalog: Catalog;
+  /** Equatorial right ascension in degrees. */
   rightAscension: number;
+  /** Equatorial declination in degrees. */
   declination: number;
+  /** Estimated heliocentric distance in parsecs. */
   distance: number;
   /** Gaia mean apparent magnitude in the G band. */
   apparentG?: number;
@@ -53,6 +60,7 @@ export type SkyObject = {
   axisRatio?: number;
   /** Broad light profile used by the illustrative marker. */
   profile?: string;
+  /** Heliocentric Cartesian position in parsecs. */
   position: [number, number, number];
 };
 
