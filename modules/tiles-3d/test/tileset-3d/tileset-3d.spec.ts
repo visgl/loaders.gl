@@ -13,6 +13,7 @@ import {Tiles3DSource} from '@loaders.gl/tiles-3d/3d-tiles/bundled';
 import {Tile3D, Tileset3D} from '@loaders.gl/tiles-3d/tileset';
 import {Tiles3DLoader} from '@loaders.gl/tiles-3d/3d-tiles';
 import {getI3sTileHeader} from '@loaders.gl/tiles-3d/i3s/test/test-utils/load-utils';
+import {TILE_REFINEMENT} from '../../src/constants';
 import {getFrameState} from '../../src/tileset-3d/helpers/frame-state';
 // import {loadTileset} from '../utils/load-utils';
 // Parent tile with content and four child tiles with content
@@ -132,6 +133,10 @@ test('Tileset3D#exports source-backed construction helpers', async () => {
   expect(I3SSource).toBeTruthy();
   expect(source).toBeTruthy();
   expect(i3sSource).toBeTruthy();
+  const i3sTileset = new Tileset3D(i3sSource);
+  await i3sTileset.tilesetInitializationPromise;
+  expect(i3sTileset.options.maximumDrawnScreenSpaceError).toBe(Infinity);
+  expect(tileset.options.maximumDrawnScreenSpaceError).toBe(64);
   expect(tileset.url.slice(-30)).toBe(TILESET_URL.slice(-30));
   expect(tileset.asset.version).toBe('1.0');
   expect(tileset.options.dynamicScreenSpaceError, 'dynamic SSE defaults to enabled').toBe(true);
@@ -681,6 +686,116 @@ test('Tileset3D#transition hold does not retain superseded tiles that never drew
   } finally {
     vi.clearAllTimers();
     vi.useRealTimers();
+  }
+});
+
+test('Tileset3D#limits replacement ancestors in both selection and fallback', async () => {
+  const tileset = new Tileset3D(
+    new Tiles3DSource({url: TILESET_URL, loader: Tiles3DLoader, coreApi})
+  );
+  await tileset.tilesetInitializationPromise;
+  const root = tileset.root as Tile3D;
+  root.refine = TILE_REFINEMENT.REPLACE;
+  Object.assign(root, {_visible: true});
+  await root.loadContent();
+  expect(root.contentAvailable).toBe(true);
+  const child = root.children[0];
+  child.refine = TILE_REFINEMENT.REPLACE;
+  child._screenSpaceError = 100;
+  tileset.roots.view = root;
+  const frame = {selectedTiles: [root], _requestedTiles: [], _emptyTiles: []};
+  Object.assign(tileset, {frameStateData: {view: frame}});
+
+  root._screenSpaceError = 64;
+  tileset._updateTiles();
+  expect(tileset.selectedTiles).toEqual([root]);
+
+  // Moving closer disqualifies the previously drawn parent even while its child is pending.
+  root._screenSpaceError = 65;
+  child.tileDrawn = false;
+  frame.selectedTiles = [child];
+  tileset._updateTiles();
+  expect(tileset.selectedTiles).toEqual([child]);
+
+  child.tileDrawn = true;
+  frame.selectedTiles = [root, child];
+  tileset._updateTiles();
+  expect(tileset.selectedTiles).toEqual([child]);
+
+  root.refine = TILE_REFINEMENT.ADD;
+  tileset._updateTiles();
+  expect(tileset.selectedTiles).toEqual([root, child]);
+
+  root.refine = TILE_REFINEMENT.REPLACE;
+  tileset.memoryAdjustedScreenSpaceError = 80;
+  tileset._updateTiles();
+  expect(tileset.selectedTiles).toEqual([root, child]);
+
+  tileset.memoryAdjustedScreenSpaceError = 8;
+  tileset.options.maximumDrawnScreenSpaceError = 70;
+  tileset._updateTiles();
+  expect(tileset.selectedTiles).toEqual([root, child]);
+
+  root._screenSpaceError = 1000;
+  tileset.options.maximumDrawnScreenSpaceError = Infinity;
+  tileset._updateTiles();
+  expect(tileset.selectedTiles).toEqual([root, child]);
+});
+
+test('Tileset3D#keeps eligible coverage only in the omitted branch without polling', async () => {
+  const tileset = new Tileset3D(
+    new Tiles3DSource({url: TILESET_URL, loader: Tiles3DLoader, coreApi})
+  );
+  await tileset.tilesetInitializationPromise;
+  const root = tileset.root as Tile3D;
+  const [parent, unrelated] = root.children;
+  const child = new Tile3D(tileset, {...parent.header, id: 'held-child'}, parent);
+  parent.children.push(child);
+  parent.refine = TILE_REFINEMENT.REPLACE;
+  parent._screenSpaceError = 100;
+  parent.tileDrawn = false;
+  root.refine = TILE_REFINEMENT.REPLACE;
+  root._screenSpaceError = 48;
+  for (const tile of [root, child, unrelated]) {
+    Object.assign(tile, {_visible: true, _inRequestVolume: true});
+    await tile.loadContent();
+    expect(tile.contentAvailable).toBe(true);
+  }
+  tileset.roots.view = root;
+  const frame = {selectedTiles: [root, child, unrelated], _requestedTiles: [], _emptyTiles: []};
+  Object.assign(tileset, {frameStateData: {view: frame}});
+  tileset._updateTiles();
+
+  vi.useFakeTimers();
+  try {
+    frame.selectedTiles = [parent];
+    tileset._updateTiles();
+    expect(tileset.selectedTiles).toEqual([child]);
+    expect(vi.getTimerCount()).toBe(0);
+
+    // A second omitted branch has no finer fallback, so it still needs the root.
+    unrelated.refine = TILE_REFINEMENT.REPLACE;
+    unrelated._screenSpaceError = 100;
+    unrelated.children.push(new Tile3D(tileset, {...unrelated.header, id: 'pending'}, unrelated));
+    frame.selectedTiles = [parent, unrelated];
+    tileset._updateTiles();
+    expect(tileset.selectedTiles).toEqual([root, child]);
+    frame.selectedTiles = [parent];
+
+    Object.assign(child, {_visible: false});
+    tileset._updateTiles();
+    expect(tileset.selectedTiles).toEqual([root]);
+    Object.assign(child, {_visible: true});
+    tileset._updateTiles();
+    expect(tileset.selectedTiles).toEqual([child]);
+
+    parent._screenSpaceError = 64;
+    parent.tileDrawn = true;
+    tileset._updateTiles();
+    expect(tileset.selectedTiles).toEqual([parent]);
+  } finally {
+    vi.useRealTimers();
+    tileset.destroy();
   }
 });
 
