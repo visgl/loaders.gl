@@ -135,12 +135,20 @@ Key options:
 ## Properties[​](#properties "Direct link to Properties")
 
 * `traversalRevision`: changes when options affecting traversal, source metadata or a cache clear invalidate the previous selection
-* `tiles`: current shared tile cache contents
+* `tiles`: frozen array of cached tiles in coarse-to-fine order
 * `selectedTiles`: selected tiles across attached views
 * `visibleTiles`: visible tiles across attached views
 * `loadingTiles`: cache entries with in-flight requests
 * `unloadedTiles`: pending, canceled or stale tiles
 * `stats`: live counters for cache and consumer state
+
+Reading `tileset.tiles` reuses the same array until the tileset rebuilds the list. After adding tiles with `getTile(index, true)`, call `prepareTiles()` and read `tileset.tiles` again. An earlier array keeps its membership and order. Its tile objects still reflect loading, invalidation and changes to parent links.
+
+```
+const coarseFirst = tileset.tiles;
+
+const fineFirst = coarseFirst.slice().reverse();
+```
 
 ## Methods[​](#methods "Direct link to Methods")
 
