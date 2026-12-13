@@ -262,6 +262,12 @@ function getPlaceholderInAncestors(
   startTile: Tile2D,
   stateMap: Map<Tile2D, TileViewState>
 ): boolean {
+  // A selected tile with usable content no longer needs a coarser placeholder.
+  if (startTile.contentReady || startTile.content) {
+    getTileState(stateMap, startTile).state |= TILE_STATE_VISIBLE;
+    return true;
+  }
+
   let tile: Tile2D | null = startTile;
   while (tile?.parent) {
     tile = tile.parent;
