@@ -207,7 +207,7 @@ export class Tileset2D<DataT = any, ViewStateT = unknown> {
   /** Finalization releases the exclusive cache attachment. */
   private _finalized = false;
   private _dirty: boolean;
-  private _tiles: Tile2D<DataT>[];
+  private _tiles: readonly Tile2D<DataT>[];
 
   private _unloadedTileCount: number;
   private _listeners = new Set<Tile2DListener<DataT>>();
@@ -247,7 +247,7 @@ export class Tileset2D<DataT = any, ViewStateT = unknown> {
 
     this._requestScheduler = this._createRequestScheduler();
 
-    this._tiles = [];
+    this._tiles = Object.freeze([]);
     this._dirty = false;
 
     this._unloadedTileCount = 0;
@@ -298,8 +298,11 @@ export class Tileset2D<DataT = any, ViewStateT = unknown> {
     return this.opts.tileSource ?? null;
   }
 
-  /** All tiles currently present in the shared cache. */
-  get tiles(): Tile2D<DataT>[] {
+  /**
+   * Frozen list from the latest cache synchronization, ordered by zoom rank.
+   * Reads reuse the array until the next rebuild. Tile contents and links remain live.
+   */
+  get tiles(): readonly Tile2D<DataT>[] {
     return this._tiles;
   }
 
@@ -471,7 +474,7 @@ export class Tileset2D<DataT = any, ViewStateT = unknown> {
     const tiles = [...this._cache.getTiles()];
     this._cache.resetStorage();
     this.cache._detachTileset(this._cache);
-    this._tiles = [];
+    this._tiles = Object.freeze([]);
     this._consumers.clear();
 
     for (const tile of tiles) {
@@ -514,8 +517,8 @@ export class Tileset2D<DataT = any, ViewStateT = unknown> {
    */
   updateConsumer(
     id: symbol,
-    selectedTiles: Tile2D<DataT>[],
-    visibleTiles: Tile2D<DataT>[],
+    selectedTiles: readonly Tile2D<DataT>[],
+    visibleTiles: readonly Tile2D<DataT>[],
     {coverageTiles, preloadIndices = []}: Tileset2DConsumerOptions<DataT> = {}
   ): void {
     const previous = this._consumers.get(id);
@@ -1055,7 +1058,7 @@ export class Tileset2D<DataT = any, ViewStateT = unknown> {
   private _clearTileCache(onTileUnload: (tile: Tile2D<DataT>) => void): void {
     const discardedTiles = Array.from(this._cache.getTiles());
     this._cache.resetStorage();
-    this._tiles = [];
+    this._tiles = Object.freeze([]);
 
     this._lastTileContext = null;
     this._dirty = false;
@@ -1083,9 +1086,9 @@ export class Tileset2D<DataT = any, ViewStateT = unknown> {
 
   /** Updates the sorted tile list used by traversal and rendering. */
   private _syncTiles(): void {
-    this._tiles = Array.from(this._cache.getTiles()).sort(
-      (tile1, tile2) => tile1.zoom - tile2.zoom
-    );
+    const tiles = Array.from(this._cache.getTiles());
+    tiles.sort((tile1, tile2) => tile1.zoom - tile2.zoom);
+    this._tiles = Object.freeze(tiles);
   }
 
   /** Evicts unused cached tiles when configured cache limits are exceeded. */
