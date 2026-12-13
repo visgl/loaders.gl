@@ -101,8 +101,26 @@ test('Tiles3DSource lazily loads, installs and caches one implicit subtree', asy
   expect(root.children.length, 'installs only the requested subtree boundary').toBe(4);
   expect(root.children.every(child => child.hasUnloadedChildren)).toBeTruthy();
   expect(root.childrenState).toBe('ready');
-  const duplicateRoot = new Tile3D(tileset, createRootHeader());
-  await duplicateRoot.loadChildren({} as any);
+  const parent = new Tile3D(tileset, {
+    ...createRootHeader(),
+    implicitSubtree: undefined,
+    transform: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 100, 0, 0, 1]
+  });
+  source.onTileLoaded(tileset, parent, {
+    loaded: true,
+    nestedTileset: {
+      ...tilesetJson,
+      spatialMetadata: tileset.spatialReference,
+      root: {...createRootHeader(), transform: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 20, 0, 0, 1]}
+    }
+  });
+  const nestedRoot = parent.children[0];
+  await nestedRoot.loadChildren({} as any);
+  expect(nestedRoot.computedTransform[12]).toBe(120);
+  expect(nestedRoot.header.boundingVolume).toEqual(descriptor.rootBoundingVolume);
+  expect(nestedRoot.header._spatialTransform).toBeUndefined();
+  expect(nestedRoot.children[0].header._spatialReference.status).toBe('native');
+  expect(nestedRoot.children[0].computedTransform[12]).toBe(120);
   expect(requestedUrls.length, 'deduplicates the final subtree URL through parsed cache').toBe(1);
   expect(source.getImplicitTilingStats()).toEqual({
     requestedSubtrees: 1,
@@ -599,6 +617,60 @@ test('Tiles3DSource resolves nested CRS into the parent output frame', () => {
   expect(initializedNestedTileset.root._spatialTransform.slice(12, 15)).toEqual([
     0.0001, 0.0002, 0.0003
   ]);
+});
+test.each([
+  'EPSG:4978',
+  'epsg:4978',
+  'urn:ogc:def:crs:EPSG::4978',
+  'https://www.opengis.net/def/crs/EPSG/0/4978'
+])('Tiles3DSource keeps nested %s tilesets in their own frame', sourceCrs => {
+  const source = new Tiles3DSource({
+    url: 'https://example.com/root',
+    loader: Tiles3DLoader,
+    asset: {version: '1.1'},
+    root: {refine: 'REPLACE'}
+  } as any);
+  const discoveredSpatialReference = {
+    sourceCrs: 'EPSG:4978',
+    coordinateFrame: 'geocentric',
+    axisOrder: 'xyz',
+    heightReference: 'ellipsoidal',
+    provenance: 'format-default'
+  } as const;
+  const parentSpatialReference = createTilesetSpatialReference(discoveredSpatialReference);
+  const nestedSpatialReference = createTilesetSpatialReference({
+    ...discoveredSpatialReference,
+    sourceCrs
+  });
+  expect(parentSpatialReference.status).toBe('native');
+  let initializedNestedTileset: any;
+  const tileset = {
+    spatialReference: parentSpatialReference,
+    options: {spatial: {}},
+    _initializeTileHeaders(nestedTileset: any) {
+      initializedNestedTileset = nestedTileset;
+    }
+  } as any;
+  const region = [0.0854, 0.914, 0.0855, 0.9141, -10, 50];
+  const nestedTileset = {
+    shape: 'tileset3d',
+    asset: {version: '1.1'},
+    spatialMetadata: nestedSpatialReference,
+    root: {
+      boundingVolume: {region},
+      geometricError: 0,
+      content: {uri: 'content.glb'}
+    }
+  };
+
+  source.onTileLoaded(tileset, {contents: [], content: null} as any, {
+    loaded: true,
+    nestedTilesets: [nestedTileset]
+  });
+
+  expect(initializedNestedTileset.spatialMetadata.status).toBe('native');
+  expect(initializedNestedTileset.root.boundingVolume).toEqual({region});
+  expect(initializedNestedTileset.root._spatialTransform).toBeUndefined();
 });
 test('Tiles3DSource inherits the parent CRS for nested tilesets without metadata', () => {
   const source = new Tiles3DSource({
