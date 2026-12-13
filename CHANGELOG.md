@@ -2,6 +2,12 @@
 
 ## v5.0
 
+### v5.0.10
+
+- Expose a read-only Tileset2D tile list and replace ancestor placeholders when selected tiles finish loading (#4822, #4823).
+- Allow callers to skip unbounded TileMatrix underzoom (#4825).
+- Support tile-local MVT and MLT decoding in PMTiles sources (#4824).
+
 ### v5.0.9
 
 - Update Tileset2D traversal and scheduling for deck.gl consumers and request ranked coverage ancestors (#4809, #4819). Preserve adapter zoom ranks and geographic bounds on Tile2D (#4818).
