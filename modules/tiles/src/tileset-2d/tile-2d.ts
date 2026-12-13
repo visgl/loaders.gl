@@ -3,7 +3,7 @@
 // Copyright (c) vis.gl contributors
 
 /* eslint-env browser */
-import type {TileBoundingBox, TileIndex, TileLoadProps} from './types';
+import type {GeoBoundingBox, TileBoundingBox, TileIndex, TileLoadProps} from './types';
 
 /** One scheduler admission. Reloading a tile creates a fresh handle and signal. */
 export type Tile2DRequest<DataT = any> = {
@@ -68,6 +68,10 @@ export class Tile2D<DataT = any> {
   readonly zoom: number;
   /** Structured tile bounds. */
   readonly bbox: TileBoundingBox;
+  /** Approximate longitude/latitude ring for prioritization. Unsuitable for hard culling. */
+  readonly outline?: number[][] | null;
+  /** Conservative geographic bounds. Missing or null bounds cannot exclude a tile. */
+  readonly cullBoundingBox?: GeoBoundingBox | null;
   /** Native matrix identifier. */
   readonly tileMatrix?: string;
   /** Native coordinate reference system. */
@@ -80,7 +84,12 @@ export class Tile2D<DataT = any> {
   readonly boundingBox: [min: number[], max: number[]];
 
   /** Creates a tile from the resolved index and adapter metadata. */
-  constructor(readonly header: Tile2DHeader) {
+  constructor(
+    readonly header: Tile2DHeader,
+    geometry?: Pick<Tile2D<DataT>, 'outline' | 'cullBoundingBox'>
+  ) {
+    this.outline = geometry?.outline;
+    this.cullBoundingBox = geometry?.cullBoundingBox;
     const {bbox} = header;
     this.id = header.id;
     this.index = header.index;
