@@ -322,6 +322,24 @@ test.each([
   }
 });
 
+test('GLTFLoader preserves texture channels and respects bitmap overrides', () => {
+  const imagebitmap = {resizeWidth: 32};
+  expect(getGLTFImageOptions({imagebitmap}, 'image/png').imagebitmap).toEqual({
+    resizeWidth: 32,
+    premultiplyAlpha: 'none',
+    colorSpaceConversion: 'none'
+  });
+  expect(imagebitmap).toEqual({resizeWidth: 32});
+  expect(getGLTFImageOptions({imagebitmap: {premultiplyAlpha: 'premultiply'}}).imagebitmap).toEqual(
+    {
+      premultiplyAlpha: 'premultiply',
+      colorSpaceConversion: 'none'
+    }
+  );
+  const browserDefaults = {premultiplyAlpha: 'default', colorSpaceConversion: 'default'} as const;
+  expect(getGLTFImageOptions({imagebitmap: browserDefaults}).imagebitmap).toEqual(browserDefaults);
+});
+
 test('GLTFLoader#Basis image options', () => {
   const loaderOptions: GLTFLoaderOptions = {
     core: {worker: true},

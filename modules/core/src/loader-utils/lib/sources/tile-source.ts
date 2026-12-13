@@ -22,6 +22,15 @@ export interface TileSource {
   readonly localCoordinates?: boolean;
   // extends DataSource {
   getMetadata(): Promise<TileSourceMetadata>;
+  /**
+   * Optionally checks a batch without loading tile payloads. Results follow input order.
+   * False means known missing. Undefined means the source cannot determine availability.
+   * The signal cancels the entire query.
+   */
+  getTileAvailability?(
+    tiles: readonly Omit<GetTileParameters, 'signal'>[],
+    signal?: AbortSignal
+  ): Promise<(boolean | undefined)[]>;
   /** Flat parameters */
   getTile(parameters: GetTileParameters): Promise<unknown | null>;
   /** Flat parameters, batched */
