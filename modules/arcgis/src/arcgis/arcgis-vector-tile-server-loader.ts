@@ -105,7 +105,6 @@ export class ArcGISVectorTileServerSource
     const url = new URL(this.getResourceURL('/tilemap'));
     url.searchParams.set('f', 'json');
     const map = await readTilemap(await this.fetch(url.toString(), {signal}));
-    if (map === null) return tiles.map(() => false);
     return tiles.map(({x, y}, i) => getVectorAvailability(map?.index, levels[i], x, y));
   }
 
