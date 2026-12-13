@@ -760,3 +760,98 @@ test.each([
   expect(updates).toEqual([revision + 1, revision + 2]);
   tileset.finalize();
 });
+
+test('Tileset2D#orders parents by adapter rank while preserving source coordinates', async () => {
+  const root = {x: 0, y: 0, z: 10};
+  const child = {x: 0, y: 0, z: 8};
+  const requests: TileLoadProps[] = [];
+  const tileset = new Tileset2D({
+    adapter: {
+      ...TEST_ADAPTER,
+      getTileIndices: () => [child, root],
+      getTileZoom: index => 10 - index.z,
+      getParentIndex: index => (index.z === 10 ? null : {...index, z: index.z + 1})
+    },
+    getTileData: props => {
+      requests.push(props);
+      return [];
+    }
+  });
+  const [fine, coarse] = tileset
+    .getTileIndices({viewState: null, zRange: null})
+    .map(index => tileset.getTile(index, true));
+  await Promise.all([fine.whenReady(), coarse.whenReady()]);
+  tileset.prepareTiles();
+  expect(fine.parent).toBe(coarse);
+  expect(coarse.zoom).toBe(0);
+  expect(fine.zoom).toBe(2);
+  expect(requests).toContainEqual(expect.objectContaining({index: child, zoom: 2}));
+  tileset.finalize();
+});
+
+test('Tileset2D#rejects a non-finite adapter rank before scheduling', () => {
+  const tileset = new Tileset2D({
+    adapter: {...TEST_ADAPTER, getTileZoom: () => NaN},
+    getTileData: () => []
+  });
+  const [index] = tileset.getTileIndices({viewState: null, zRange: null});
+  expect(() => tileset.getTile(index, true)).toThrow('Tile zoom must be finite');
+  tileset.finalize();
+});
+
+test('Tileset2D#links and requests canonical ancestors below custom rank zero', () => {
+  const tileset = new Tileset2D({
+    adapter: {
+      ...TEST_ADAPTER,
+      resolveTileIndex: index => ({...index, x: 0}),
+      getTileZoom: index => index.z - 2,
+      getParentIndex: index => (index.z === 0 ? null : {x: 1, y: 0, z: index.z - 1})
+    },
+    getTileData: () => []
+  });
+  tileset.getTileIndices({viewState: null, zRange: null});
+  const root = tileset.getTile({x: 0, y: 0, z: 0}, true);
+  const child = tileset.getTile({x: 0, y: 0, z: 2}, true);
+  tileset.prepareTiles();
+  expect(child.parent).toBe(root);
+  const coverage = tileset.getCoverageTiles([child], {coverageZoom: -2});
+  expect([...coverage].map(([tile, rank]) => [tile.zoom, rank])).toEqual([
+    [-1, 0],
+    [-2, 1]
+  ]);
+  expect(coverage.get(root)).toBe(1);
+  tileset.finalize();
+});
+
+test('Tileset2D#respects an explicit minimum across sparse custom ranks', () => {
+  const tileset = new Tileset2D({
+    minZoom: -1,
+    adapter: {
+      ...TEST_ADAPTER,
+      getTileZoom: index => index.z - 2,
+      getParentIndex: index => (index.z === 0 ? null : {x: 0, y: 0, z: 0})
+    },
+    getTileData: () => []
+  });
+  tileset.getTileIndices({viewState: null, zRange: null});
+  tileset.getTile({x: 0, y: 0, z: 0}, true);
+  const child = tileset.getTile({x: 0, y: 0, z: 2}, true);
+  tileset.prepareTiles();
+  expect(child.parent).toBeNull();
+  expect(tileset.getCoverageTiles([child], {coverageZoom: -2}).size).toBe(0);
+  tileset.finalize();
+});
+
+test('Tileset2D#stops default XYZ parents at the native root with shifted ranks', () => {
+  const tileset = new Tileset2D({
+    adapter: {...TEST_ADAPTER, getTileZoom: index => index.z - 2},
+    getTileData: () => []
+  });
+  tileset.getTileIndices({viewState: null, zRange: null});
+  const child = tileset.getTile({x: 0, y: 0, z: 1}, true);
+  const coverage = tileset.getCoverageTiles([child], {coverageZoom: -4});
+  expect([...coverage.keys()].map(tile => tile.index.z)).toEqual([0]);
+  tileset.prepareTiles();
+  expect(child.parent?.zoom).toBe(-2);
+  tileset.finalize();
+});

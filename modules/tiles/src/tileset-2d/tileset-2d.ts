@@ -548,7 +548,7 @@ export class Tileset2D<DataT = any, ViewStateT = unknown> {
     ) {
       throw new RangeError('Expected finite levels with fallbackZoom <= coverageZoom.');
     }
-    const minimum = this._minZoom ?? 0;
+    const minimum = this._getMinimumTileZoom();
     const maximum = this._maxZoom ?? Infinity;
     const coverage = Math.max(minimum, Math.min(maximum, coverageZoom));
     const fallback = Math.max(minimum, Math.min(maximum, fallbackZoom));
@@ -560,14 +560,10 @@ export class Tileset2D<DataT = any, ViewStateT = unknown> {
       let zoom = tile.zoom;
       let immediate = true;
       while (zoom > fallback) {
-        const parent = this.getParentIndex(index);
+        const parent = this._getResolvedParent(index, zoom, minimum);
         if (!parent) break;
-        index = this.opts.adapter?.resolveTileIndex?.(parent) ?? parent;
-        const parentZoom = this.getTileZoom(index);
-        if (!Number.isFinite(parentZoom) || parentZoom >= zoom) {
-          throw new RangeError('A tile parent must have a lower level index.');
-        }
-        if (parentZoom < minimum) break;
+        index = parent.index;
+        const parentZoom = parent.zoom;
         // Detect crossings so sparse hierarchies and fractional targets retain coverage.
         let rank: number | null = null;
         if (immediate && parentZoom >= coverage) {
@@ -653,7 +649,9 @@ export class Tileset2D<DataT = any, ViewStateT = unknown> {
 
   /** Returns the zoom level represented by a tile index. */
   getTileZoom(index: TileIndex): number {
-    return index.z;
+    const zoom = this.opts.adapter?.getTileZoom?.(index) ?? index.z;
+    if (!Number.isFinite(zoom)) throw new RangeError('Tile zoom must be finite.');
+    return zoom;
   }
 
   /** Returns derived metadata used to initialize a tile header. */
@@ -690,12 +688,21 @@ export class Tileset2D<DataT = any, ViewStateT = unknown> {
     let needsReload = false;
 
     if (!tile && create) {
-      tile = new Tile2D<DataT>({
-        ...this.getTileMetadata(index),
-        index,
-        id,
-        zoom: this.getTileZoom(index)
-      });
+      const metadata = this.getTileMetadata(index);
+      const {adapter} = this.opts;
+      const context = this._lastTileContext!;
+      tile = new Tile2D<DataT>(
+        {
+          ...metadata,
+          index,
+          id,
+          zoom: this.getTileZoom(index)
+        },
+        {
+          outline: adapter?.getTileOutline?.(context, index),
+          cullBoundingBox: adapter?.getTileCullBoundingBox?.(context, index)
+        }
+      );
       needsReload = true;
       this._dirty = true;
       this._cache.touchTile(tile);
@@ -1107,21 +1114,41 @@ export class Tileset2D<DataT = any, ViewStateT = unknown> {
     }
   }
 
+  /** Custom ranks can extend below zero. XYZ traversal defaults to a root at level zero. */
+  private _getMinimumTileZoom(): number {
+    return this._minZoom ?? (this.opts.adapter?.getTileZoom ? -Infinity : 0);
+  }
+
+  /** Resolve aliases before comparing ranks or looking up an ancestor in the cache. */
+  private _getResolvedParent(
+    index: TileIndex,
+    zoom: number,
+    minimum: number
+  ): {index: TileIndex; zoom: number} | null {
+    const {adapter} = this.opts;
+    if (!adapter?.getParentIndex && adapter?.getTileZoom && index.z <= 0) return null;
+    const parent = this.getParentIndex(index);
+    if (!parent) return null;
+    const resolved = adapter?.resolveTileIndex?.(parent) ?? parent;
+    const parentZoom = this.getTileZoom(resolved);
+    if (parentZoom >= zoom) {
+      throw new RangeError('A tile parent must have a lower level index.');
+    }
+    return parentZoom < minimum ? null : {index: resolved, zoom: parentZoom};
+  }
+
   /** Finds the nearest cached ancestor tile for placeholder rendering. */
   private _getNearestAncestor(tile: Tile2D<DataT>): Tile2D<DataT> | null {
-    const {_minZoom = 0} = this;
+    const minimum = this._getMinimumTileZoom();
     let index = tile.index;
-    while (this.getTileZoom(index) > _minZoom) {
-      const parentIndex = this.getParentIndex(index);
-      if (!parentIndex) return null;
-      if (this.getTileZoom(parentIndex) >= this.getTileZoom(index)) {
-        throw new RangeError('A tile parent must have a lower level index.');
-      }
-      index = parentIndex;
-      const parent = this._cache.peekTile(this.getTileId(index));
-      if (parent) {
-        return parent;
-      }
+    let zoom = tile.zoom;
+    while (zoom > minimum) {
+      const parent = this._getResolvedParent(index, zoom, minimum);
+      if (!parent) return null;
+      index = parent.index;
+      zoom = parent.zoom;
+      const cached = this._cache.peekTile(this.getTileId(index));
+      if (cached) return cached;
     }
     return null;
   }
