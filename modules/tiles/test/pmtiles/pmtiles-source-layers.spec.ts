@@ -51,6 +51,29 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+// The MVT and MLT payloads encode the same point at one quarter of the tile width.
+test.each([
+  ['application/vnd.mapbox-vector-tile', 'Ghl4AQoFcGxhY2UogCASCxIAGAEiBQmAEIAg'],
+  ['application/vnd.maplibre-tile', 'GQEFcGxhY2WAIAEEAhACAQEAE0ICBIAQgCA=']
+] as const)('PMTiles decodes %s in geographic or tile-local coordinates', async (tileMIMEType, bytes) => {
+  vi.spyOn(PMTilesTileSource.prototype, 'getMetadata').mockResolvedValue({tileMIMEType} as Awaited<
+    ReturnType<PMTilesTileSource['getMetadata']>
+  >);
+  const payload = Uint8Array.from(atob(bytes), character => character.charCodeAt(0)).buffer;
+  for (const coordinates of [undefined, 'local'] as const) {
+    const source = createDataSourceSync(new Blob([]), [PMTilesLoaderWithParser], {
+      core: {worker: false},
+      pmtiles: {shape: 'geojson-table', ...(coordinates && {coordinates})}
+    }) as PMTilesTileSource;
+    vi.spyOn(source, 'getTile').mockResolvedValue(payload.slice(0));
+    const tile = await source.getVectorTile({x: 0, y: 0, z: 0});
+    expect(tile).toMatchObject({
+      shape: 'geojson-table',
+      features: [{geometry: {type: 'Point', coordinates: coordinates ? [0.25, 0.5] : [-90, 0]}}]
+    });
+  }
+});
+
 test.each([
   ['application/vnd.mapbox-vector-tile', 'mvt', MVTLoader],
   ['application/vnd.maplibre-tile', 'mlt', MLTLoader]
