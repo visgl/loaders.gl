@@ -153,6 +153,9 @@ test.each([
     finishFineTile('detail');
     expect(await fineTile.whenReady()).toBe('detail');
     expect(fineTile.contentReady).toBe(true);
+    view.update(fineViewport);
+    expect(view.isTileVisible(fineTile)).toBe(true);
+    expect(view.isTileVisible(leftCoarseTile)).toBe(false);
   } finally {
     view.finalize();
     tileset.finalize();
