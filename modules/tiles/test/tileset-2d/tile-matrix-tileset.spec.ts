@@ -270,6 +270,23 @@ test('native extent and compatibility level limits are applied before selection'
   tileset.finalize();
 });
 
+test('skip unbounded underzoom before enumerating the minimum matrix', () => {
+  const grid = {tileMatrixSet: GRID.tileMatrixSet};
+  const options = {cacheNamespace: 'underzoom', maximumTileCount: 1};
+  const adapter = createTileMatrixTileset2DAdapter(grid, {...options, underzoom: 'skip'});
+  const context = {viewState: {...FRAME, resolution: 4}, tileSize: 256, minZoom: 1};
+  // Clamping the entire frame to level one exceeds the one-tile safety limit.
+  expect(() => createTileMatrixTileset2DAdapter(grid, options).getTileIndices(context)).toThrow(
+    'maximumTileCount'
+  );
+  expect(adapter.getTileIndices(context)).toEqual([]);
+  expect(adapter.getTileIndices({...context, extent: [100, 198, 108, 200]})).toMatchObject([
+    {z: 1}
+  ]);
+  expect(() => adapter.getTileIndices({...context, zoomOffset: 1})).toThrow('maximumTileCount');
+  expect(adapter.getTileIndices({...context, minZoom: 0})).toMatchObject([{z: 0}]);
+});
+
 test('zoom offset scales sampling resolution while preserving original native level indices', () => {
   const adapter = createTileMatrixTileset2DAdapter(
     {tileMatrixSet: GRID.tileMatrixSet},
