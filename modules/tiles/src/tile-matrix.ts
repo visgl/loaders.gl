@@ -339,10 +339,15 @@ export function createTileMatrixTileset2DAdapter(
         const end = corners[(edge + 1) % corners.length];
         for (let segment = 0; segment < 4; segment++) {
           const fraction = segment / 4;
-          const position = toLngLat([
-            start[0] + (end[0] - start[0]) * fraction,
-            start[1] + (end[1] - start[1]) * fraction
-          ]);
+          let position;
+          try {
+            position = toLngLat([
+              start[0] + (end[0] - start[0]) * fraction,
+              start[1] + (end[1] - start[1]) * fraction
+            ]);
+          } catch {
+            return null;
+          }
           if (!position || !Number.isFinite(position[0]) || !Number.isFinite(position[1]))
             return null;
           outline.push([position[0], position[1]]);

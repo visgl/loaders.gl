@@ -428,7 +428,7 @@ test('parents map by center across offset origins and non-binary scales, includi
   expect(limited.getParentIndex!(child)).toBeNull();
 });
 
-test('tile outlines sample four segments on each edge when a synchronous conversion is supplied', () => {
+test('tile outlines sample four segments on each edge when a synchronous conversion is supplied', async () => {
   const grid: TileMatrixSelectionGrid = {
     tileMatrixSet: {
       crs: 'CRS:84',
@@ -471,6 +471,35 @@ test('tile outlines sample four segments on each edge when a synchronous convers
     [10, 22],
     [10, 21]
   ]);
+  const requests: unknown[] = [];
+  const tileset = new Tileset2D({
+    adapter,
+    getTileData: props => {
+      requests.push(props);
+      return [];
+    }
+  });
+  tileset.getTileIndices({viewState, zRange: null});
+  const tile = tileset.getTile(index, true);
+  await tile.whenReady();
+  expect(tile.outline).toEqual(adapter.getTileOutline!(context, index));
+  expect(tile.cullBoundingBox).toEqual(adapter.getTileCullBoundingBox!(context, index));
+  expect(tile.cullBoundingBox?.west).toBeLessThanOrEqual(10);
+  expect(tile.bbox).toEqual({left: 10, bottom: 20, right: 18, top: 24});
+  expect(tileset.getTile(index)?.outline).toBe(tile.outline);
+  expect(requests).toHaveLength(1);
+  expect(requests[0]).not.toHaveProperty('outline');
+  expect(requests[0]).not.toHaveProperty('cullBoundingBox');
+  tileset.finalize();
+
+  const failing = createTileMatrixTileset2DAdapter(grid, {
+    ...options,
+    toLngLat: () => {
+      throw new Error('Outside projection domain');
+    }
+  });
+  expect(failing.getTileOutline!(context, index)).toBeNull();
+  expect(failing.getTileCullBoundingBox!(context, index)).toBeNull();
   const invalid = createTileMatrixTileset2DAdapter(grid, {
     ...options,
     toLngLat: ([longitude, latitude]) => [longitude === 12 ? NaN : longitude, latitude]
