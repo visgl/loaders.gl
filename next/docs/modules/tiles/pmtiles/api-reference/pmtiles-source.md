@@ -102,7 +102,22 @@ See [Source options](https://loaders.gl/next/docs/developer-guide/using-sources.
 | ---------------------------- | ----------------------------------------------------- | -------------------- | ------------------------------------------------------------------------------------------------------------------- |
 | `pmtiles.tileBatchDelayMs`   | `number`                                              | `50`                 | Wait before starting a group of URL tile lookups.                                                                   |
 | `core.rangeRequestScheduler` | `RangeRequestScheduler \| RangeRequestSchedulerProps` | per-source scheduler | Pass a shared scheduler or configure a private one.                                                                 |
+| `pmtiles.coordinates`        | `'wgs84'` or `'local'`                                | `'wgs84'`            | Coordinate space for decoded MVT and MLT positions.                                                                 |
 | `pmtiles.shape`              | `string`                                              | `'arrow'`            | Output shape for vector tiles: `'arrow'`, `'geojson-table'`, `'binary-geometry'`, or `'columnar-table'` (MVT only). |
+
+For a renderer that positions each tile, request normalized tile-local XY. The top-left corner is `[0, 0]` and the bottom-right is `[1, 1]`. Buffered geometry can extend outside this range. The option affects `getVectorTile()` and vector `getTileData()`. It leaves archive addressing and raster tiles unchanged.
+
+```
+const source = await createDataSource(url, [PMTilesLoader], {
+
+  pmtiles: {coordinates: 'local', shape: 'geojson-table'}
+
+});
+
+const table = await source.getVectorTile({x: 0, y: 0, z: 0});
+
+const features = table?.features;
+```
 
 ## Notes[​](#notes "Direct link to Notes")
 
