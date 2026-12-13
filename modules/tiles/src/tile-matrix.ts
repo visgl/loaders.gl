@@ -189,6 +189,11 @@ export type TileMatrixTileset2DAdapterOptions = TileMatrixSelectionOptions & {
    */
   cacheNamespace: string;
   /**
+   * Behavior below minZoom when no explicit traversal extent limits tile requests.
+   * 'clamp' selects the minimum allowed level (default). 'skip' returns no tiles.
+   */
+  underzoom?: 'clamp' | 'skip';
+  /**
    * Converts a position in the grid CRS to [longitude, latitude] for tile outlines and culling
    * bounds. Supply a synchronous converter, for example `converter.WGS84.to` from a math.gl CRS
    * descriptor. It must be continuous and one-to-one on each tile. Return null where it fails;
@@ -266,6 +271,12 @@ export function createTileMatrixTileset2DAdapter(
         levels.length - 1,
         Math.floor(context.maxZoom ?? levels.length - 1)
       );
+      // Compare the unrestricted native rank before filtering to the allowed levels.
+      // A bounded extent can safely request a subset at the minimum level.
+      if (options.underzoom === 'skip' && !context.extent && minimumLevel > 0) {
+        const matrix = selectTileMatrix(matrixSet, resolution);
+        if (!matrix || rankById.get(matrix.id)! < minimumLevel) return [];
+      }
       const frame = context.extent
         ? clipTileMatrixFrame(context.viewState, context.extent)
         : context.viewState;

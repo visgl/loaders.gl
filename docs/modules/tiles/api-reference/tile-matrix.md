@@ -134,6 +134,13 @@ extent, because it may be in a different CRS. Explicit `minZoom` and `maxZoom` r
 coarse-to-fine ranks. An integer `zoomOffset` scales the target resolution by
 `2 ** -zoomOffset`, including for irregular level spacing.
 
+By default, the adapter clamps an underzoomed view to the minimum allowed rank.
+Set `underzoom: 'skip'` in `createTileMatrixTileset2DAdapter` to avoid requesting
+a large number of fine tiles when the view is zoomed out. The adapter compares
+the native rank after applying `zoomOffset` and returns an empty selection before
+enumerating tiles. An explicit traversal `extent` keeps the bounded selection at
+the allowed rank. The view frame itself always has an extent.
+
 A frame must already account for the relevant viewport and layer transform. Identity model matrices
 are accepted; non-identity matrices and non-null elevation ranges throw instead of silently
 producing an incorrect selection. A viewport integration must produce a conservative native frame
