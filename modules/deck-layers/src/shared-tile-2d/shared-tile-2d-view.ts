@@ -174,7 +174,7 @@ export class SharedTile2DView<DataT = any> {
     }
 
     if (typeof refinementStrategy === 'function') {
-      refinementStrategy(allTiles, (tile, isVisible) => {
+      refinementStrategy(allTiles.slice(), (tile, isVisible) => {
         const state = getTileState(this._state, tile);
         state.isVisible = isVisible;
       });
@@ -219,7 +219,7 @@ export class SharedTile2DView<DataT = any> {
   }
 }
 
-function updateTileStateDefault(allTiles: Tile2D[], stateMap: Map<Tile2D, TileViewState>) {
+function updateTileStateDefault(allTiles: readonly Tile2D[], stateMap: Map<Tile2D, TileViewState>) {
   for (const tile of allTiles) {
     getTileState(stateMap, tile).state = 0;
   }
@@ -234,7 +234,7 @@ function updateTileStateDefault(allTiles: Tile2D[], stateMap: Map<Tile2D, TileVi
   }
 }
 
-function updateTileStateReplace(allTiles: Tile2D[], stateMap: Map<Tile2D, TileViewState>) {
+function updateTileStateReplace(allTiles: readonly Tile2D[], stateMap: Map<Tile2D, TileViewState>) {
   for (const tile of allTiles) {
     getTileState(stateMap, tile).state = 0;
   }
