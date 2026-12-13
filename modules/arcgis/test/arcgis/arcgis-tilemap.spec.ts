@@ -108,6 +108,21 @@ test('VectorTileServer reads a single quadtree and leaves external subtrees unkn
   );
 });
 
+test.each([
+  {status: 422, body: null},
+  {status: 200, body: JSON.stringify({error: {code: 422}})}
+])('VectorTileServer leaves availability unknown for a tilemap 422 ($status)', async ({
+  status,
+  body
+}) => {
+  const source = ArcGISVectorTileServerLoader.createDataSourceSync(vectorURL, {});
+  source.fetch = vi.fn(async () => new Response(body, {status}));
+  expect(await source.getTileAvailability([tile, {...tile, x: 10}])).toEqual([
+    undefined,
+    undefined
+  ]);
+});
+
 test('Tilemap validates inputs, preserves cancellation and reports service failures', async () => {
   const source = ArcGISVectorTileServerLoader.createDataSourceSync(vectorURL, {});
   const fetch = vi
