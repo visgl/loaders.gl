@@ -46,6 +46,8 @@ export type PMTilesSourceLoaderOptions = DataSourceOptions &
       coordinateReferenceSystem?: 'EPSG:3857';
       /** Logical XYZ pixel frame, independent of encoded tile dimensions or vector extent. */
       tileSize?: number;
+      /** Decode MVT and MLT positions in WGS84 (default) or normalized tile-local coordinates. */
+      coordinates?: 'wgs84' | 'local';
       /** Shape of returned vector tile data. */
       shape?: 'geojson-table' | 'columnar-table' | 'binary-geometry' | 'arrow';
       /** Preferred encoding for Arrow geometry output. */
@@ -147,7 +149,6 @@ export class PMTilesTileSource
   }
 
   // Tile Source interface implementation: deck.gl compatible API
-  // TODO - currently only handles image tiles, not vector tiles
 
   async getTileData(tileParams: GetTileDataParameters): Promise<any> {
     const {x, y, z} = tileParams.index;
@@ -194,6 +195,7 @@ export class PMTilesTileSource
 
   // VectorTileSource interface implementation
 
+  /** Decode a vector tile using the configured output shape and coordinate space. */
   async getVectorTile(tileParams: GetTileParameters): Promise<VectorTile | null> {
     const metadata = await waitForPromiseWithSignal(this.metadata, tileParams.signal);
     const resolved = resolveXYZTileParameters(metadata.tileGrid, tileParams);
@@ -201,6 +203,7 @@ export class PMTilesTileSource
     tileParams = resolved;
     const arrayBuffer = await this.getTile(tileParams);
     const tileMIMEType = this.mimeType || metadata?.tileMIMEType;
+    const coordinates = this.options.pmtiles?.coordinates ?? 'wgs84';
 
     if (tileMIMEType === 'application/vnd.maplibre-tile') {
       const inheritedMLTOptions = (this.loadOptions as MLTLoaderOptions)?.mlt;
@@ -209,7 +212,7 @@ export class PMTilesTileSource
         mlt: {
           ...inheritedMLTOptions,
           shape: getMLTShape(this.options.pmtiles?.shape) || inheritedMLTOptions?.shape || 'arrow',
-          coordinates: 'wgs84',
+          coordinates,
           tileIndex: {x: tileParams.x, y: tileParams.y, z: tileParams.z},
           layers: normalizeTileLayers(tileParams.layers) || inheritedMLTOptions?.layers,
           geoarrow:
@@ -231,7 +234,7 @@ export class PMTilesTileSource
       mvt: {
         ...inheritedMVTOptions,
         shape: this.options.pmtiles?.shape || inheritedMVTOptions?.shape || 'arrow',
-        coordinates: 'wgs84',
+        coordinates,
         tileIndex: {x: tileParams.x, y: tileParams.y, z: tileParams.z},
         layers: selectedLayers,
         geoarrow:
