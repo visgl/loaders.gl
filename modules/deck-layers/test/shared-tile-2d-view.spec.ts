@@ -40,11 +40,13 @@ test('SharedTile2DView#custom refinement strategies can control visibility', () 
     refinementStrategy: (tiles, setVisible) => {
       setVisible(tiles[0], true);
       setVisible(tiles[1], false);
+      tiles.reverse();
     }
   });
   const view = new SharedTile2DView(tileset as any);
   view.update(TEST_VIEWPORT);
   const [firstTile, secondTile] = view.selectedTiles || [];
+  expect(tileset.tiles).toEqual([firstTile, secondTile]);
   expect(firstTile).toBeTruthy();
   expect(secondTile).toBeTruthy();
   expect(

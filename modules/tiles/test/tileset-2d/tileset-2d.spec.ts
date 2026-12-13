@@ -855,3 +855,37 @@ test('Tileset2D#stops default XYZ parents at the native root with shifted ranks'
   expect(child.parent?.zoom).toBe(-2);
   tileset.finalize();
 });
+
+test('Tileset2D#publishes stable frozen membership while tile contents load', async () => {
+  const tileset = new Tileset2D({adapter: TEST_ADAPTER, getTileData: ({id}) => id});
+  expect(Object.isFrozen(tileset.tiles)).toBe(true);
+  tileset.getTileIndices({viewState: null, zRange: null});
+  const child = tileset.getTile({x: 0, y: 0, z: 1}, true);
+  tileset.prepareTiles();
+  const initial = tileset.tiles;
+  expect(initial).toBe(tileset.tiles);
+  expect(child.contentState).toBe('loading');
+  await child.whenReady();
+  expect(tileset.tiles).toBe(initial);
+  expect(initial[0].content).toBe(child.id);
+
+  const root = tileset.getTile({x: 0, y: 0, z: 0}, true);
+  tileset.prepareTiles();
+  const current = tileset.tiles;
+  expect(current).not.toBe(initial);
+  expect(initial).toEqual([child]);
+  expect(current).toEqual([root, child]);
+  expect(Object.isFrozen(current)).toBe(true);
+  expect(() => Array.prototype.reverse.call(current)).toThrow(TypeError);
+  expect(current.slice().reverse()).toEqual([child, root]);
+  expect(tileset.tiles).toEqual([root, child]);
+  const view = Symbol();
+  tileset.attachConsumer(view);
+  tileset.updateConsumer(view, current, current);
+  tileset.cache.clearTiles();
+  expect(tileset.tiles).toHaveLength(0);
+  expect(Object.isFrozen(tileset.tiles)).toBe(true);
+  expect(current).toHaveLength(2);
+  tileset.finalize();
+  expect(Object.isFrozen(tileset.tiles)).toBe(true);
+});
