@@ -12,6 +12,8 @@ Update package imports first, then check the source APIs, output shapes, and cod
 
 ## Updating from 5.0.0[​](#updating-from-500 "Direct link to Updating from 5.0.0")
 
+`Tileset2D.tiles` is now a frozen, read-only array. Use `tileset.tiles.slice().sort(compare)` instead of `tileset.tiles.sort(compare)`. Functions that only read the list can accept `readonly Tile2D[]`. The individual tiles still update as content loads.
+
 In [Tileset2D](https://loaders.gl/docs/modules/tiles/api-reference/tileset-2d.md), replace the runtime `Tile2DHeader<T>` with `Tile2D<T>`. `Tile2DHeader` now describes only `tile.header`.
 
 * Replace `tile.data` with `tile.content` for synchronous access or `await tile.whenReady()` to wait.
