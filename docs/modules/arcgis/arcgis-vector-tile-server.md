@@ -205,3 +205,15 @@ After metadata loads, cached-tile URL methods select an exact `tileMatrix` ident
 This metadata does not add projected rendering or reprojection. Dynamic MapServer export remains an XYZ Web Mercator operation. Vector geographic decoding requires a matching XYZ zoom; use raw `getTile()` for native matrix bytes when the requested identifier differs from `z`.
 
 See [Tile matrices and tile matrix sets](https://loaders.gl/docs/developer-guide/tile-matrices.md).
+
+## Checking vector tile availability[​](#checking-vector-tile-availability "Direct link to Checking vector tile availability")
+
+`getTileAvailability(tiles, signal?)` reads one [Vector Tilemap](https://developers.arcgis.com/rest/services-reference/vector-tilemap.htm) quadtree per batch. Results follow request order. A leaf tile exists, but deeper descendants under that leaf are absent. A separate subtree reference or an unsupported endpoint yields `undefined` for unknown coverage. The source does not fetch external subtrees.
+
+```
+const availability = await source.getTileAvailability(tiles, signal);
+
+const candidates = tiles.filter((tile, index) => availability[index] !== false);
+```
+
+Only skip a tile when its result is `false`. Call `getMetadata()` before using level indices for non-contiguous grids. This optional query leaves normal tile requests unchanged.

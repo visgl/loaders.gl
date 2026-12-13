@@ -143,6 +143,8 @@ For large projected tiles, transforming only the center while retaining original
 
 An external tileset may declare a different CRS or coordinate epoch from its parent. Its descriptor is resolved independently before placing the child root in the parent's requested output frame, and the same nested descriptor is passed to glTF content decoding. A nonlinear datum or epoch operation is not approximated by one affine matrix; unresolved nested operations fail before child headers are installed.
 
+When the external CRS matches the parent output CRS and no spatial conversion is requested, explicit and implicit tiles keep their local transforms. The runtime composes the referencing tile's transform with the external root transform once. Geographic `region` bounds remain in EPSG:4979 and ignore those JSON transforms.
+
 Dynamic CRS epochs are preserved today. The loaders.gl spatial transformer does not execute coordinate-epoch operations, so an operation that changes epoch rejects. Copying an epoch number while transforming dynamic frames would overstate accuracy.
 
 ## Ellipsoids and local frames[​](#ellipsoids-and-local-frames "Direct link to Ellipsoids and local frames")

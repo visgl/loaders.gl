@@ -123,7 +123,7 @@ Key options:
 * `tileSize`: tile size in pixels
 * `maxCacheSize`: tile-count high-water mark, default `100`
 * `maxCacheByteSize`: retained-byte high-water mark, unlimited by default
-* `requestScheduler` accepts a shared `RequestScheduler` or an object implementing its `scheduleRequest` method. Set it to `null` to restore the local scheduler. Changes apply to future requests. Each load uses a distinct handle containing `tile` and `loaderId`.
+* `requestScheduler` accepts a shared `RequestScheduler` or an object implementing its `scheduleRequest` method. Set it to `null` to restore the local scheduler. Changes apply to future requests. Each load passes a distinct `Tile2DRequest` containing the shared `tile` and its request-specific `signal`. A custom `Tile2DRequestScheduler` can use that signal to detect cancellation.
 * `maxRequests` limits local concurrency and controls pruning of unused requests. A shared scheduler owns its concurrency and debounce settings.
 * `debounceTime`: request scheduling debounce in milliseconds
 * `zoomOffset`: integer zoom adjustment
@@ -134,6 +134,7 @@ Key options:
 
 ## Properties[​](#properties "Direct link to Properties")
 
+* `traversalRevision`: changes when options affecting traversal, source metadata or a cache clear invalidate the previous selection
 * `tiles`: current shared tile cache contents
 * `selectedTiles`: selected tiles across attached views
 * `visibleTiles`: visible tiles across attached views
@@ -147,10 +148,12 @@ Key options:
 * `updateConsumer(id, selectedTiles, visibleTiles, options?)`: update a consumer's retained tiles
 * `detachConsumer(id)`: remove a consumer and prune unused requests and cache entries
 * `getTileIndices(context)`: select indices through the configured traversal adapter
+* `getPreloadIndices(context)`: compute destination indices while preserving the active view for tile metadata
+* `getTileRequestPriority(tile)`: read the current request priority across views. Lower values run first.
 * `getTile(index, create?)`: access a tile, optionally creating and loading it
 * `invalidateTile(tile)`: mark one cached tile stale and cancel its pending request
 * `prepareTiles()`: rebuild cached parent/child links and the sorted `tiles` list
-* `setOptions(options)`: update runtime options
+* `setOptions(options, {replace}?)`: merge runtime options by default. Use `replace: true` for a complete configuration.
 * `reloadAll()`: mark selected and visible fallback tiles stale and evict unused entries
 * `subscribe(listener)`: observe tile and metadata events
 * `finalize()`: abort requests and clear the cache
@@ -192,6 +195,26 @@ The `stats` property is a probe.gl `Stats` object with these counters:
 
 Subscribe with `subscribe({onStatsChange})` and call the returned function to unsubscribe. Direct tile requests update cache and loading counts immediately; synchronous request notifications are coalesced into one microtask. Consumer updates, reload, detach, load/error completion, and finalization publish refreshed counters. Eviction emits `onTileUnload` for each removed tile, then publishes one consistent statistics snapshot for the batch. Read batch totals in `onStatsChange` rather than in individual unload callbacks.
 
+## Updating a stationary view[​](#updating-a-stationary-view "Direct link to Updating a stationary view")
+
+When reusing a selection, compare `traversalRevision` with the value saved at the previous traversal. Subscribe to `onUpdate` to schedule work while the view is stationary. A change to the scheduler alone leaves the selection valid.
+
+```
+tileset.setOptions({source, adapter, visibleMinZoom: 2}, {replace: true});
+
+const selected = tileset.getTileIndices({viewState, zRange: null});
+
+const preloadIndices = tileset.getPreloadIndices({viewState: destination, zRange: null});
+
+const selectedTiles = selected.map(index => tileset.getTile(index, true));
+
+tileset.updateConsumer(viewId, selectedTiles, selectedTiles, {preloadIndices});
+```
+
+Replacement must include a source or `getTileData`. Omitted options return to defaults or source metadata. A cache supplied at construction stays attached with its own limits. Changing the adapter, source or tile size clears tiles whose identity or bounds may have changed.
+
+Both selection methods accept `Tileset2DViewOptions`. The adapter receives `visibleMinZoom` and `visibleMaxZoom` as optional view visibility limits, independent of the source levels. The adapter decides how to interpret zoom. Select the active view before preloading so the tileset can derive metadata for newly created tiles.
+
 ## Tile2D[​](#tile2d "Direct link to Tile2D")
 
 Each cached `Tile2D` has a stable `header` with the resolved index, ID, zoom, bounds and adapter metadata. Views share the tile and track selection and visibility independently.
@@ -225,10 +248,13 @@ if (tile.contentState === 'failed') console.warn(tile.error);
 * `useSourceExtent: false` prevents a source's geographic metadata bounds from being mistaken for a native projected extent. `validateExtent(extent)` can reject unsupported explicit extents.
 * `resolveTileIndex(index)` canonicalizes an index before cache lookup and source loading.
 * `getTileId(index)` returns a stable source/grid-scoped cache key.
+* `getTileZoom(index)` supplies a finite coarse-to-fine rank for `tile.zoom`, sorting and parent traversal. It defaults to `index.z`. Supply `getParentIndex` for custom hierarchies. The native index passed to the source stays unchanged. Custom ranks can be negative. Without a minimum, a custom hierarchy must return `null` at its root. The default XYZ parent stops at native level 0.
 * `getTileMetadata(context, index)` supplies `tileMatrix`, `crs` and logical `[width, height]`. These fields are retained on the tile header and passed to `getTileData`.
-* `getParentIndex(index)` returns an established parent or `null`. A returned parent must have a lower compatibility level index; a non-decreasing parent throws rather than looping forever. With the TileMatrix adapter, the single parent is the coarse tile that contains the fine tile's center. In a nested grid, each fine tile fits inside one coarse tile, so its parent covers the full tile. In a non-nested grid, placeholder coverage is best effort. Any part of the fine tile outside that parent has no placeholder from refinement until the fine tile loads, even if another overlapping coarse tile is cached.
-* `getTileOutline(context, index)` optionally supplies an approximate geographic ring for deck.gl request priority. A sampled ring can be smaller than the tile. deck.gl versions without `getTileCullBoundingBox` also cull with it. It is unused by the loaders.gl `Tileset2D`.
-* `getTileCullBoundingBox(context, index)` optionally supplies a geographic box `{west, south, east, north}` that contains the whole tile, or `null`. deck.gl culls tiles outside this box in geospatial views. `west > east` or `east > 180` marks a box that crosses the antimeridian. A box 360 degrees or more wide matches all longitudes. Older deck.gl versions ignore the hook. It is unused by the loaders.gl `Tileset2D`.
+* `getParentIndex(index)` returns an established parent or `null`. A returned parent must have a lower zoom rank; a non-decreasing parent throws rather than looping forever. With the TileMatrix adapter, the single parent is the coarse tile that contains the fine tile's center. In a nested grid, each fine tile fits inside one coarse tile, so its parent covers the full tile. In a non-nested grid, placeholder coverage is best effort. Any part of the fine tile outside that parent has no placeholder from refinement until the fine tile loads, even if another overlapping coarse tile is cached.
+* `getTileOutline(context, index)` supplies `tile.outline`, a sampled geographic ring for request priority. Curved edges may extend beyond the samples. Never use this ring for hard culling.
+* `getTileCullBoundingBox(context, index)` supplies `tile.cullBoundingBox`, a geographic box containing the whole tile. A missing or null box cannot exclude a tile. `west > east` or `east > 180` indicates an antimeridian crossing. Widths of at least 360° cover all longitudes.
+
+Geometry hooks run when a tile is created. Their results must be stable across views sharing the cache. They leave `tile.bbox` in native coordinates and stay out of source requests.
 
 When these hooks are omitted, identity and parents retain their existing XYZ behavior. Custom non-quadtree adapters should explicitly return `null` for an unknown parent. Changing the source or adapter clears cache entries and consumer selections, aborts pending requests, and prevents late metadata from the previous source from replacing the new metadata. Consumers must reselect.
 
@@ -252,12 +278,36 @@ After traversal, pass a map of fallback tiles to nonnegative ranks as `coverageT
 
 Selected and visible tiles take precedence over speculative loads. Coverage takes precedence over destinations during eviction. With a finite byte budget, one destination can load before the first successful response. A missing or zero `byteLength` counts as zero bytes. The entry limit still applies. Subsequent updates reserve the largest observed payload size for each pending request. When data arrives, the cache uses actual byte lengths and evicts lower-priority entries as needed. Clearing the cache or replacing the source resets the estimate.
 
+### getCoverageTiles(selectedTiles, options)[​](#getcoveragetilesselectedtiles-options "Direct link to getCoverageTiles(selectedTiles, options)")
+
+Call this optional method after selecting tiles and before `prepareTiles()`. It starts loads and returns a map you can pass directly to `updateConsumer`. The view chooses its levels. For example, a selected tile at level 9 requests its parent at 8 (rank 0), coverage at 6 (rank 1) and a last-resort fallback at 4 (rank 2).
+
+```
+const coverageTiles = tileset.getCoverageTiles(selectedTiles, {
+
+  coverageZoom: 6,
+
+  fallbackZoom: 4
+
+});
+
+tileset.prepareTiles();
+
+tileset.updateConsumer(viewId, selectedTiles, visibleTiles, {
+
+  coverageTiles,
+
+  preloadIndices: destinationIndices
+
+});
+```
+
+Only immediate parents at or above `coverageZoom` receive rank 0. Omit `fallbackZoom` to request a single coarse level. Both levels must be finite, with `fallbackZoom <= coverageZoom`. Targets are clamped to the configured zoom limits. The default minimum of 0 applies to standard XYZ ranks. Each coarse target uses the first ancestor at or below that level, within the source zoom limits. For example, a 9 → 5 → 3 hierarchy with targets 6 and 4 uses levels 5 and 3. Fractional targets work the same way. Traversal follows the adapter hierarchy and stops at a null parent. Shared ancestors receive their best rank and selected tiles are excluded. You can also supply your own map.
+
 ```
 tileset.updateConsumer(viewId, selectedTiles, visibleTiles, {
 
-  coverageTiles: new Map([[parentTile, 0]]),
-
-  preloadIndices: destinationIndices
+  coverageTiles: new Map([[parentTile, 0]])
 
 });
 ```

@@ -238,6 +238,10 @@ In addition, certain glTF extensions, including Draco and [meshopt compression](
   are decoded through [`ImageLoader`](https://loaders.gl/docs/modules/images/api-reference/image-loader.md), producing `ImageBitmap` in browsers and the Node.js `ImageBitmap` polyfill when `@loaders.gl/core/polyfills` is installed.
 * Draco meshes can be decoded asynchronously on worker threads (in parallel!).
 
+### Raster texture decoding[​](#raster-texture-decoding "Direct link to Raster texture decoding")
+
+In browsers, `GLTFLoader` requests `imagebitmap.premultiplyAlpha: 'none'` to preserve RGB even where alpha is zero. It also requests `imagebitmap.colorSpaceConversion: 'none'` because [glTF](https://registry.khronos.org/glTF/specs/2.0/glTF-2.0.html#images) defines color encoding by texture usage and ignores embedded color profiles. Set either option to `'default'` to let the browser choose that behavior.
+
 ## Legacy Gaussian splats[​](#legacy-gaussian-splats "Direct link to Legacy Gaussian splats")
 
 Some draft SPZ2-compressed Gaussian glTF files, including the Cesium Gaussian splat test assets, omit the now-required kernel and color-space metadata. When the asset's color space is known, set `gltf.legacyGaussianSplatColorSpace` to `'srgb_rec709_display'` or `'lin_rec709_display'`. The loader then supplies the missing color space and an `ellipse` kernel in the returned Gaussian primitive descriptor. It retains the original JSON and never overrides authored values. Without the option, missing metadata remains an error. This option is an application-provided assumption, not a conversion of color values; choose it based on the asset's provenance. Inject an SPZ loader in the normal loader list to decode the payload.
