@@ -2,6 +2,13 @@
 
 ## v5.0
 
+### v5.0.9
+
+- Update Tileset2D traversal and scheduling for deck.gl consumers and request ranked coverage ancestors (#4809, #4819). Preserve adapter zoom ranks and geographic bounds on Tile2D (#4818).
+- Read embedded ICC profile names and color-space hints, and preserve glTF bitmap alpha and color channels (#4816, #4814).
+- Check sparse ArcGIS tile availability in batches (#4817).
+- Keep nested tilesets in the parent CRS in their own frame (#4813).
+
 ### v5.0.8
 
 - Add the celestial atlas and experimental HiPS imagery. Reuse Gaia sky reads across pans and serve galaxy previews (#4739, #4805).
