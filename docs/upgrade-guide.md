@@ -18,6 +18,10 @@ import {DocPageHeader} from '@site/src/components/docs/doc-page-header';
 
 ## Updating from 5.0.0
 
+`Tileset2D.tiles` is now a frozen, read-only array. Use `tileset.tiles.slice().sort(compare)`
+instead of `tileset.tiles.sort(compare)`. Functions that only read the list can accept
+`readonly Tile2D[]`. The individual tiles still update as content loads.
+
 In [Tileset2D](./modules/tiles/api-reference/tileset-2d.md), replace the runtime
 `Tile2DHeader<T>` with `Tile2D<T>`. `Tile2DHeader` now describes only `tile.header`.
 
