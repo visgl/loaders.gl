@@ -130,7 +130,7 @@ Supply `toLngLat` to add the `getTileOutline` and `getTileCullBoundingBox` hooks
 
 The geographic and Web Mercator boxes come from the CRS definition. The hook converts the four corners with `toLngLat` and returns `null` if a corner differs from the closed form by more than 1e-7 degrees. This check finds a swapped axis order or a wrong CRS identifier. It does not prove that `toLngLat` is the inverse of the CRS between the corners. Each side of a box gets a pad of 1e-10 degrees for floating-point noise. If the tile crosses the antimeridian, `east` is larger than 180. The hook also returns `null` if the conversion returns `null`, a non-finite value or a latitude outside \[-90, 90], or throws, at a position that it converts. The cost is 4 to 6 conversions per tile.
 
-The loaders.gl `Tileset2D` uses the tile's native bounding box and does not use either hook.
+With `toLngLat`, `Tileset2D` stores both results as `tile.outline` and `tile.cullBoundingBox`. The source still receives the native `tile.bbox`. Omit `toLngLat` to skip geographic conversion.
 
 ## Support by source[​](#support-by-source "Direct link to Support by source")
 
