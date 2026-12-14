@@ -67,4 +67,4 @@ npm install @loaders.gl/core
 
 ## Attribution
 
-The `MLTLoader` uses the [@maplibre/mlt](https://github.com/maplibre/mlt) package for tile decoding.
+The `MLTLoader` uses the [@maplibre/mlt](https://github.com/maplibre/maplibre-tile-spec) package for tile decoding.

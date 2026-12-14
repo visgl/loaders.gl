@@ -44,7 +44,7 @@ import {DocOrientation, ReferenceBoundary} from '@site/src/components/docs/desig
   ]}
 />
 
-- _[MapLibre Tile format](https://github.com/maplibre/mlt)_
+- _[MapLibre Tile format](https://github.com/maplibre/maplibre-tile-spec)_
 - _[@loaders.gl/tiles/mlt](/docs/modules/tiles/mlt)_
 - _[MLTLoader](/docs/modules/tiles/mlt/api-reference/mlt-loader)_
 - _[MLTLoader](/docs/modules/tiles/mlt/api-reference/mlt-source)_
