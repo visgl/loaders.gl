@@ -167,4 +167,4 @@ To preserve the legacy GeoJSON default, set `mlt.shape: 'geojson-table'` explici
 
 ## Attribution[​](#attribution "Direct link to Attribution")
 
-`MLTLoader` implements loaders.gl integration, GeoJSON table and binary geometry shaping, and coordinate projection around the [@maplibre/mlt](https://github.com/maplibre/mlt) decoder and the [MapLibre Tile specification](https://github.com/maplibre/maplibre-tile-spec).
+`MLTLoader` implements loaders.gl integration, GeoJSON table and binary geometry shaping, and coordinate projection around the [@maplibre/mlt](https://github.com/maplibre/maplibre-tile-spec) decoder and the [MapLibre Tile specification](https://github.com/maplibre/maplibre-tile-spec).
