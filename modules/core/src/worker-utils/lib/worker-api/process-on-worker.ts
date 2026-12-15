@@ -27,8 +27,11 @@ type RunnerState = {
   expiry?: ReturnType<typeof setTimeout>;
 };
 
-/** Retain initialized browser code between nearby tile requests. */
-const IDLE_MS = 30_000;
+/**
+ * Retain initialized browser code between nearby tile requests. 120 s kept three MVT workers
+ * across a four-view route on TVs, where 30 s let them stop between views.
+ */
+const IDLE_MS = 120_000;
 let runners = new WeakMap<WorkerObject, RunnerState>();
 const activeRunners = new Set<RunnerState>();
 /** Fallback shims only for nullable legacy factories; URL tasks are owned by math.gl. */
