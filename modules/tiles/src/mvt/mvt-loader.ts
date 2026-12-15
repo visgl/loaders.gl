@@ -55,6 +55,7 @@ export const MVTLoader = {
   batchType: null as never,
   version: VERSION,
   worker: true,
+  workerReusable: true,
   workerSourceNode: 'mvt/workers/mvt-worker-node.ts',
   options: {
     mvt: {
