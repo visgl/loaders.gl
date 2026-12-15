@@ -216,11 +216,21 @@ test('GeoZarrRasterSource reads spatial:transform_type and antimeridian bounding
       ]
     },
     {
-      name: 'declared box',
+      // spatial:bbox is approximate: the transform gives the bounds, for a larger box...
+      name: 'larger declared box',
       attributes: {'spatial:bbox': [0, 0, 4, 4]},
       boundingBox: [
         [0, 0],
-        [4, 4]
+        [2, 3]
+      ]
+    },
+    {
+      // ...and for a smaller box, which must not cut off valid cells.
+      name: 'smaller declared box',
+      attributes: {'spatial:bbox': [0, 0, 1, 1]},
+      boundingBox: [
+        [0, 0],
+        [2, 3]
       ]
     },
     {
