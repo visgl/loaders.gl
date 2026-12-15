@@ -44,8 +44,11 @@ source. It supports Zarr v2 and v3 stores through Zarrita.
 
 The source recognizes two interoperable metadata patterns:
 
-- GeoZarr `proj:code` / `proj:wkt2`, `spatial:dimensions`, `spatial:transform`, `spatial:bbox`, and
-  `spatial:registration` attributes.
+- GeoZarr `proj:code` / `proj:wkt2`, `spatial:dimensions`, `spatial:transform_type`,
+  `spatial:transform`, `spatial:bbox`, and `spatial:registration` attributes. The source uses
+  `spatial:transform` only when `spatial:transform_type` is `affine` or absent. A `spatial:bbox`
+  that crosses the antimeridian (`xmin` greater than `xmax`) does not set the bounds. The source
+  then computes the bounds from the transform.
 - Regular one-dimensional CF/xarray longitude/latitude or x/y coordinate variables. The source
   derives an affine transform when those coordinates are evenly spaced. It checks the data array's
   group first and then its ancestors up to the selected group when resolving coordinates and a
@@ -150,10 +153,10 @@ const source = openRaster(store);
   which is advertised finest first.
 - `spatialDimensions?: [y: string, x: string]` overrides GeoZarr metadata and common CF dimension
   names.
-- `transform?: [a, b, c, d, e, f]` supplies Rasterio/Affine coefficients when the store does not
-  provide a transform or regular coordinate variables.
-- `coordinateReferenceSystem?: string` supplies an authority identifier or WKT when the store does
-  not provide one.
+- `transform?: [a, b, c, d, e, f]` supplies Rasterio/Affine coefficients. They replace the
+  transform from the store for the selected array. Multiscale levels keep their own transforms.
+- `coordinateReferenceSystem?: string` supplies an authority identifier or WKT. It replaces the CRS
+  from the store.
 - `defaultSelection?: Record<string, number>` supplies default indices for non-spatial dimensions.
 - `fillValueAsNoData?: boolean` defaults to `false` for all dtypes because a storage fill value
   may also be a valid sample. Set it to `true` to use a finite Zarr `fill_value` when CF
