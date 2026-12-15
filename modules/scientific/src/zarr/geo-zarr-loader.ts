@@ -635,9 +635,10 @@ export class GeoZarrRasterSource
     const xDimensionIndex = dimensions.indexOf(spatialDimensions[1]);
     const width = array.shape[xDimensionIndex];
     const height = array.shape[yDimensionIndex];
+    const transformType = getSpatialTransformType(attributes);
     const coordinateTransform =
       (!levelArrayPath && options?.transform) ||
-      normalizeAffineTransform(attributes['spatial:transform']) ||
+      (transformType === 'affine' ? normalizeAffineTransform(attributes['spatial:transform']) : null) ||
       // An ancestor grid mapping can be shared by several multiscale levels: it gives the CRS only.
       normalizeGDALGeoTransform(
         await getGridMapping().then(mapping =>
@@ -647,7 +648,9 @@ export class GeoZarrRasterSource
       (await loadCFCoordinateTransform(group, arrayPath, spatialDimensions, signal));
     if (!coordinateTransform) {
       throw new UnsupportedGeoZarrLevelError(
-        'GeoZarrRasterSource requires spatial:transform metadata, explicit geozarr.transform, a CF grid-mapping GeoTransform, or regular 1D CF coordinate arrays.'
+        transformType === 'affine'
+          ? 'GeoZarrRasterSource requires spatial:transform metadata, explicit geozarr.transform, a CF grid-mapping GeoTransform, or regular 1D CF coordinate arrays.'
+          : `GeoZarrRasterSource does not support spatial:transform_type "${transformType}". Supply explicit geozarr.transform, a CF grid-mapping GeoTransform, or regular 1D CF coordinate arrays.`
       );
     }
 
@@ -658,7 +661,10 @@ export class GeoZarrRasterSource
         : coordinateTransform;
     const declaredBoundingBox = normalizeBoundingBox(attributes['spatial:bbox']);
     const boundingBox =
-      declaredRegistration === 'pixel' && declaredBoundingBox
+      declaredRegistration === 'pixel' &&
+      declaredBoundingBox &&
+      // An antimeridian box has xmin > xmax; RasterSource bounds cannot wrap, so use the grid extent.
+      declaredBoundingBox[0] <= declaredBoundingBox[2]
         ? toRasterBoundingBox(declaredBoundingBox)
         : getTransformBoundingBox(transform, width, height);
     const coordinateReferenceSystem =
@@ -865,6 +871,11 @@ function toRasterBoundingBox(boundingBox: [number, number, number, number]): Ras
     [boundingBox[0], boundingBox[1]],
     [boundingBox[2], boundingBox[3]]
   ];
+}
+
+/** Returns `spatial:transform_type`; the spatial convention defaults an omitted value to `affine`. */
+function getSpatialTransformType(attributes: Record<string, unknown>): string {
+  return normalizeString(attributes['spatial:transform_type']) || 'affine';
 }
 
 /** Normalizes GeoZarr grid registration. */
