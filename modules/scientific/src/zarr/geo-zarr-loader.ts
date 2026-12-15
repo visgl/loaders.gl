@@ -635,7 +635,15 @@ export class GeoZarrRasterSource
     const xDimensionIndex = dimensions.indexOf(spatialDimensions[1]);
     const width = array.shape[xDimensionIndex];
     const height = array.shape[yDimensionIndex];
-    const transformType = getSpatialTransformType(attributes);
+    // Read the type from the node that supplies the transform. A child transform with no type is
+    // affine, also when an ancestor declares another type for its own transform.
+    const transformSource = [
+      arrayAttributes,
+      level?.attributes,
+      levelGroupAttributes,
+      level ? undefined : groupAttributes
+    ].find(candidate => candidate && Object.hasOwn(candidate, 'spatial:transform'));
+    const transformType = getSpatialTransformType(transformSource || attributes);
     const coordinateTransform =
       (!levelArrayPath && options?.transform) ||
       (transformType === 'affine' ? normalizeAffineTransform(attributes['spatial:transform']) : null) ||

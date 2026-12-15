@@ -253,6 +253,34 @@ test('GeoZarrRasterSource reads spatial:transform_type and antimeridian bounding
   }
 });
 
+test('GeoZarrRasterSource reads spatial:transform_type with the transform that it describes', async () => {
+  // The parent group declares a non-affine type. The child array has its own transform with no
+  // type, so the spatial convention default (affine) applies to the child transform.
+  const baseUrl = 'https://example.com/inherited-transform-type.zarr';
+  const source = new GeoZarrRasterSource(baseUrl, {
+    zarr: {requireConsolidatedMetadata: false},
+    geozarr: {array: 'values'},
+    core: {
+      fetch: createDirectGeoZarrFetcher(
+        baseUrl,
+        'uint8',
+        ['y', 'x'],
+        [2, 4],
+        undefined,
+        {},
+        {
+          'spatial:transform_type': 'rpc'
+        }
+      )
+    }
+  });
+  const metadata = await source.getMetadata();
+  expect(metadata.boundingBox).toEqual([
+    [0, 0],
+    [2, 3]
+  ]);
+});
+
 /** Creates the minimal viewport shape accepted by raster sources. */
 function createViewport(
   bounds: RasterBoundingBox,
@@ -279,7 +307,8 @@ function createDirectGeoZarrFetcher(
   dimensionNames: readonly [string, string],
   shape: readonly [number, number],
   data?: Uint8Array,
-  arrayMetadataOverrides: Record<string, any> = {}
+  arrayMetadataOverrides: Record<string, any> = {},
+  groupAttributes: Record<string, unknown> = {}
 ): typeof fetch {
   const baseArrayMetadata = {
     zarr_format: 3,
@@ -309,7 +338,9 @@ function createDirectGeoZarrFetcher(
   const responses = new Map<string, BodyInit>([
     [
       `${baseUrl}/zarr.json`,
-      new TextEncoder().encode(JSON.stringify({zarr_format: 3, node_type: 'group', attributes: {}}))
+      new TextEncoder().encode(
+        JSON.stringify({zarr_format: 3, node_type: 'group', attributes: groupAttributes})
+      )
     ],
     [`${baseUrl}/values/zarr.json`, new TextEncoder().encode(JSON.stringify(arrayMetadata))],
     [`${baseUrl}/values/c/0/0`, data || new Uint8Array(0)]
