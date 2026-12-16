@@ -64,6 +64,7 @@ export type {
 export type {ImplicitTilingStats} from './tileset-3d/format-3d-tiles/tiles-3d-source';
 export type {
   ImplicitAvailability,
+  ImplicitCoordinateNames,
   ImplicitSubtreeReference,
   ImplicitTileHeader,
   ImplicitTilingDescriptor,
