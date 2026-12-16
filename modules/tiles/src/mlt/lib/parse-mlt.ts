@@ -7,6 +7,7 @@ import type {
   Feature,
   GeoJSONTable,
   BinaryFeatureCollection,
+  DataType,
   Field,
   Schema,
   GeoParquetGeometryType
@@ -23,11 +24,7 @@ import {
   type GeoArrowBuilderEncoding,
   type WKBGeometryWriter
 } from '@loaders.gl/core/arrow-geometry';
-import {
-  ArrowTableBuilder,
-  convertSchemaToArrow,
-  getDataTypeFromArray
-} from '@loaders.gl/core/schema-utils';
+import {ArrowTableBuilder, convertSchemaToArrow} from '@loaders.gl/core/schema-utils';
 import type {Feature as MLTFeature} from '@maplibre/mlt';
 import * as maplibreMLT from '../libs/mlt-decoder.mjs';
 
@@ -53,6 +50,9 @@ const decodeTile = (() => {
   // Its full integer path preserves null positions and exact IDs.
   return (tile: Uint8Array) => decodedTile(tile, undefined, false);
 })();
+
+/** Largest value of a signed 64-bit integer. */
+const MAXIMUM_INT64 = 2n ** 63n - 1n;
 
 type MLTOptions = Required<MLTLoaderOptions>['mlt'];
 const GEOMETRY_TYPE = ((): Record<string, number> => {
@@ -214,7 +214,7 @@ function makeWKBArrowTable(
   geometryWriters: (WKBGeometryWriter | null)[],
   geometries: MLTGeometry[]
 ): arrow.Table {
-  const propertySchema = getPropertySchema(propertyRows);
+  const propertySchema = normalizePropertyColumns(propertyRows);
   const schema: Schema = {
     fields: [...propertySchema.fields, makeWKBGeometryField('geometry')],
     metadata: {...(propertySchema.metadata || {})}
@@ -265,7 +265,7 @@ function makeNativeArrowTable(
     encoding === 'geoarrow.geometry'
       ? makeGeoArrowUnionVector(geometries, options, dimension)
       : makeGeoArrowVector(geometries, encoding, options, dimension);
-  const propertySchema = getPropertySchema(propertyRows);
+  const propertySchema = normalizePropertyColumns(propertyRows);
   const propertyTableBuilder = new ArrowTableBuilder(propertySchema);
   for (const propertyRow of propertyRows) {
     propertyTableBuilder.addObjectRow(propertyRow);
@@ -528,9 +528,9 @@ function getUnionFieldName(geometryType: string, dimension: GeoArrowBuilderDimen
 }
 
 /**
- * Builds the property schema using the same primitive normalization as GeoJSON-to-Arrow output.
+ * Infers one Arrow type per property across all layers and converts the row values to it in place.
  */
-function getPropertySchema(propertyRows: Record<string, unknown>[]): Schema {
+function normalizePropertyColumns(propertyRows: Record<string, unknown>[]): Schema {
   const fieldNames = new Set<string>();
   for (const propertyRow of propertyRows) {
     for (const fieldName of Object.keys(propertyRow)) {
@@ -538,32 +538,90 @@ function getPropertySchema(propertyRows: Record<string, unknown>[]): Schema {
     }
   }
 
-  return {
-    metadata: {},
-    fields: [...fieldNames].map((fieldName): Field => {
-      const inferredType = getDataTypeFromArray(
-        propertyRows.map(propertyRow => propertyRow[fieldName])
-      );
-      return {
-        name: fieldName,
-        type: inferredType.type === 'float32' ? 'float64' : inferredType.type,
-        nullable: inferredType.nullable
-      };
-    })
-  };
+  const fields = [...fieldNames].map((fieldName): Field => {
+    const type = getPropertyDataType(propertyRows.map(propertyRow => propertyRow[fieldName]));
+    for (const propertyRow of propertyRows) {
+      const value = propertyRow[fieldName];
+      if (type === 'utf8' && value !== null && value !== undefined) {
+        propertyRow[fieldName] = String(value);
+      } else if ((type === 'int64' || type === 'uint64') && typeof value === 'number') {
+        propertyRow[fieldName] = BigInt(value);
+      }
+    }
+    return {name: fieldName, type, nullable: true};
+  });
+
+  return {metadata: {}, fields};
 }
 
+/**
+ * Selects the Arrow type that represents every value of a property exactly.
+ *
+ * A property can be missing from the first features, and layers can use one name for different
+ * types. Values without a common exact type become text.
+ */
+function getPropertyDataType(values: unknown[]): DataType {
+  const valueTypes = new Set<string>();
+  let hasOnlySafeIntegerNumbers = true;
+  let minimum = 0n;
+  let maximum = 0n;
+  for (const value of values) {
+    if (value === null || value === undefined) {
+      continue;
+    }
+    valueTypes.add(typeof value);
+    if (typeof value === 'number') {
+      hasOnlySafeIntegerNumbers &&= Number.isSafeInteger(value);
+    } else if (typeof value === 'bigint') {
+      minimum = value < minimum ? value : minimum;
+      maximum = value > maximum ? value : maximum;
+    }
+  }
+
+  if (valueTypes.size === 0) {
+    return 'null';
+  }
+  if (valueTypes.size === 1 && valueTypes.has('boolean')) {
+    return 'bool';
+  }
+  if (valueTypes.size === 1 && valueTypes.has('number')) {
+    return 'float64';
+  }
+
+  const hasOnlyIntegers =
+    valueTypes.has('bigint') &&
+    (valueTypes.size === 1 ||
+      (valueTypes.size === 2 && valueTypes.has('number') && hasOnlySafeIntegerNumbers));
+  if (hasOnlyIntegers && maximum <= MAXIMUM_INT64) {
+    return 'int64';
+  }
+  const isNegativeNumber = (value: unknown) => typeof value === 'number' && value < 0;
+  if (hasOnlyIntegers && minimum === 0n && !values.some(isNegativeNumber)) {
+    return 'uint64';
+  }
+  return 'utf8';
+}
+
+/**
+ * Returns scalar property values unchanged and nested values as JSON text.
+ *
+ * 64-bit integers inside nested values become JSON strings, because JSON numbers of that size lose
+ * precision when parsed.
+ */
 function normalizePropertyValue(propertyValue: unknown): unknown {
   if (
     propertyValue === null ||
     propertyValue === undefined ||
     typeof propertyValue === 'string' ||
     typeof propertyValue === 'number' ||
-    typeof propertyValue === 'boolean'
+    typeof propertyValue === 'boolean' ||
+    typeof propertyValue === 'bigint'
   ) {
     return propertyValue ?? null;
   }
-  return JSON.stringify(propertyValue);
+  return JSON.stringify(propertyValue, (_key, value) =>
+    typeof value === 'bigint' ? value.toString() : value
+  );
 }
 
 function createWKBGeometryWriter(

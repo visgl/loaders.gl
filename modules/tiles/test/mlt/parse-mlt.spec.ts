@@ -19,6 +19,25 @@ function createFeature(type: number, coordinates: unknown, id = 1) {
   return {id, geometry: {type, coordinates}, properties: {kind: 'test'}} as any;
 }
 
+/** Creates a decoded layer of points from its property columns. */
+function createPointLayer(name: string, columns: Record<string, unknown[]>) {
+  const numGeometries = Math.max(...Object.values(columns).map(values => values.length));
+  return {
+    name,
+    extent: 4096,
+    geometryVector: {
+      numGeometries,
+      geometryType: () => 0,
+      getGeometries: () => Array.from({length: numGeometries}, () => [[POINTS[0]]])
+    },
+    propertyVectors: Object.entries(columns).map(([columnName, values]) => ({
+      name: columnName,
+      getValue: (index: number) => values[index]
+    })),
+    getFeatures: vi.fn()
+  };
+}
+
 describe('parseMLT', () => {
   beforeEach(() => {
     decodeTileMock.mockReset();
@@ -184,6 +203,58 @@ describe('parseMLT', () => {
     expect(result.getChild('kind')?.get(0)).toBe('feature-0');
     expect(result.getChild('geometry')?.length).toBe(6);
     expect(result.schema.metadata.get('geo')).toContain('geometry');
+  });
+
+  test.each([
+    ['text missing from the first feature', [null, 'a'], 'Utf8', [null, 'a']],
+    ['number missing from the first feature', [null, 5.5], 'Float64', [null, 5.5]],
+    ['boolean missing from the first feature', [undefined, true], 'Bool', [null, true]],
+    ['no values', [null, undefined], 'Null', [null, null]],
+    ['signed 64-bit integers', [2n ** 60n, null, -5n], 'Int64', [2n ** 60n, null, -5n]],
+    ['unsigned 64-bit integers', [2n ** 64n - 1n, 0n], 'Uint64', [2n ** 64n - 1n, 0n]],
+    [
+      'signed and unsigned 64-bit extremes',
+      [2n ** 64n - 1n, -1n],
+      'Utf8',
+      [`${2n ** 64n - 1n}`, '-1']
+    ],
+    ['32-bit and 64-bit integers', [-7, 2n ** 60n], 'Int64', [-7n, 2n ** 60n]],
+    [
+      'a negative number and an unsigned 64-bit integer',
+      [-7, 2n ** 63n],
+      'Utf8',
+      ['-7', `${2n ** 63n}`]
+    ],
+    ['decimals and 64-bit integers', [1.5, 2n ** 60n], 'Utf8', ['1.5', `${2n ** 60n}`]],
+    ['text and numbers', [5, 'a', true], 'Utf8', ['5', 'a', 'true']],
+    ['nested 64-bit integers', [{count: 2n ** 60n}], 'Utf8', [`{"count":"${2n ** 60n}"}`]]
+  ])('selects an exact Arrow type for %s', (_name, values, expectedType, expectedValues) => {
+    for (const encodingPreference of ['geoarrow.wkb', 'optimized'] as const) {
+      decodeTileMock.mockReturnValue([createPointLayer('points', {value: values})] as any);
+
+      const table = parseMLT(new Uint8Array([1]).buffer, {
+        geoarrow: {encodingPreference},
+        mlt: {shape: 'arrow'}
+      }) as any;
+
+      const column = table.getChild('value');
+      expect(String(column.type)).toBe(expectedType);
+      expect(values.map((_value, index) => column.get(index))).toEqual(expectedValues);
+    }
+  });
+
+  test('keeps Arrow properties that only some layers have', () => {
+    decodeTileMock.mockReturnValue([
+      createPointLayer('roads', {lanes: [2], kind_detail: [1]}),
+      createPointLayer('places', {name: ['Oslo'], kind_detail: ['city']})
+    ] as any);
+
+    const table = parseMLT(new Uint8Array([1]).buffer, {mlt: {shape: 'arrow'}}) as any;
+
+    expect([...table.getChild('lanes')]).toEqual([2, null]);
+    expect([...table.getChild('name')]).toEqual([null, 'Oslo']);
+    expect([...table.getChild('kind_detail')]).toEqual(['1', 'city']);
+    expect([...table.getChild('layerName')]).toEqual(['roads', 'places']);
   });
 
   test('honors native GeoArrow output preferences without GeoJSON conversion', () => {
