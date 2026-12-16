@@ -212,7 +212,7 @@ test('GeoZarrRasterSource reads spatial:transform_type and antimeridian bounding
       attributes: {'spatial:transform_type': 'affine'},
       boundingBox: [
         [0, 0],
-        [2, 3]
+        [4, 2]
       ]
     },
     {
@@ -221,7 +221,7 @@ test('GeoZarrRasterSource reads spatial:transform_type and antimeridian bounding
       attributes: {'spatial:bbox': [0, 0, 4, 4]},
       boundingBox: [
         [0, 0],
-        [2, 3]
+        [4, 2]
       ]
     },
     {
@@ -230,7 +230,7 @@ test('GeoZarrRasterSource reads spatial:transform_type and antimeridian bounding
       attributes: {'spatial:bbox': [0, 0, 1, 1]},
       boundingBox: [
         [0, 0],
-        [2, 3]
+        [4, 2]
       ]
     },
     {
@@ -287,8 +287,39 @@ test('GeoZarrRasterSource reads spatial:transform_type with the transform that i
   const metadata = await source.getMetadata();
   expect(metadata.boundingBox).toEqual([
     [0, 0],
-    [2, 3]
+    [4, 2]
   ]);
+});
+
+test('GeoZarrRasterSource reads cells outside a smaller declared spatial:bbox', async () => {
+  // The grid is four columns wide and two rows high. The declared box covers only one cell.
+  const baseUrl = 'https://example.com/smaller-declared-box-read.zarr';
+  const source = new GeoZarrRasterSource(baseUrl, {
+    zarr: {requireConsolidatedMetadata: false},
+    geozarr: {array: 'values'},
+    core: {
+      fetch: createDirectGeoZarrFetcher(
+        baseUrl,
+        'uint8',
+        ['y', 'x'],
+        [2, 4],
+        new Uint8Array([1, 2, 3, 4, 5, 6, 7, 8]),
+        {attributes: {'spatial:bbox': [0, 0, 1, 1]}}
+      )
+    }
+  });
+  const metadata = await source.getMetadata();
+  expect(metadata.metadata.sourceBoundingBox).toEqual([0, 0, 1, 1]);
+  const raster = await source.getRaster({
+    viewport: createViewport(
+      [
+        [3, 1],
+        [4, 2]
+      ],
+      'EPSG:4326'
+    )
+  });
+  expect(Array.from(raster.data as Uint8Array)).toEqual([8]);
 });
 
 /** Creates the minimal viewport shape accepted by raster sources. */
