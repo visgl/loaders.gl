@@ -13,10 +13,12 @@ import {expect, test} from 'vitest';
 import {parseAvro} from '../../src/avro/lib/parsers/parse-avro';
 import {
   AVRO_TIMESTAMP_TYPES,
+  SLICED_TIMESTAMP_COUNTS,
   TIMESTAMP_COUNTS,
   describeTimestampType,
   encodeAvroLongFixture,
   getTimestampCounts,
+  makeSlicedTimestampTable,
   makeTimestampVector,
   nullableAvroLong
 } from '../timestamp-fixtures';
@@ -189,6 +191,26 @@ test('ParquetWriter ignores overflowing seconds in null slots', async () => {
   (time.data[0].values as BigInt64Array)[1] = 9_300_000_000_000_000n;
   const output = await writeAndReadParquet(new arrow.Table({time}));
   expect(getTimestampCounts(output.getChild('time'))).toEqual([5_000n, null, -1_000n]);
+});
+
+test('ParquetWriter ignores overflowing seconds in null slots of a sliced column', async () => {
+  const time = makeTimestampVector([5n, null, -1n], new arrow.TimestampSecond());
+  (time.data[0].values as BigInt64Array)[1] = 9_300_000_000_000_000n;
+  const output = await writeAndReadParquet(new arrow.Table({time}).slice(1));
+  expect(getTimestampCounts(output.getChild('time'))).toEqual([null, -1_000n]);
+});
+
+test.each([
+  {unit: 'microsecond', type: new arrow.TimestampMicrosecond('UTC'), scale: 1n},
+  {unit: 'second', type: new arrow.TimestampSecond('UTC'), scale: 1000n}
+])('ParquetWriter writes exact counts from a sliced, chunked $unit column', async ({
+  type,
+  scale
+}) => {
+  const output = await writeAndReadParquet(makeSlicedTimestampTable(type));
+  expect(getTimestampCounts(output.getChild('time'))).toEqual(
+    SLICED_TIMESTAMP_COUNTS.map(count => (count === null ? null : count * scale))
+  );
 });
 
 test('ParquetWriter writes timestamps inside struct columns as exact counts', async () => {

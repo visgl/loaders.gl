@@ -8,10 +8,12 @@ import {AvroWriter} from '../../src/avro/avro-writer';
 import {parseAvro, parseAvroInBatches} from '../../src/avro/lib/parsers/parse-avro';
 import {
   AVRO_TIMESTAMP_TYPES,
+  SLICED_TIMESTAMP_COUNTS,
   TIMESTAMP_COUNTS,
   describeTimestampType,
   encodeAvroLongFixture,
   getTimestampCounts,
+  makeSlicedTimestampTable,
   makeTimestampVector,
   nullableAvroLong
 } from '../timestamp-fixtures';
@@ -123,6 +125,38 @@ test.each([
   });
   const table = await parseAvro(bytes, {encoding, schema: schema as never});
   expect(getTimestampCounts(table.getChild('time'))).toEqual([9_007_199_254_740_993n]);
+});
+
+/** Record schema with one nullable `timestamp-micros` field. */
+const MICROS_RECORD_SCHEMA = {
+  type: 'record',
+  name: 'TimestampFixture',
+  fields: [{name: 'time', type: nullableAvroLong('timestamp-micros')}]
+};
+
+test('AvroWriter writes same-unit counts from a sliced, chunked column', async () => {
+  const table = makeSlicedTimestampTable(new arrow.TimestampMicrosecond('UTC'));
+  // The slice keeps an offset in the first chunk and ends in the second.
+  expect(table.getChild('time')?.data.map(data => data.offset)).toEqual([1, 0]);
+  const bytes = await AvroWriter.encode(table, {avro: {schema: MICROS_RECORD_SCHEMA as never}});
+  const reread = await parseAvro(bytes);
+  expect(getTimestampCounts(reread.getChild('time'))).toEqual(SLICED_TIMESTAMP_COUNTS);
+});
+
+test.each([
+  'raw',
+  'single-object'
+] as const)('AvroWriter %s encoding writes the count of each sliced row', async encoding => {
+  const schema = MICROS_RECORD_SCHEMA as never;
+  const table = makeSlicedTimestampTable(new arrow.TimestampMicrosecond('UTC'));
+  const counts: (bigint | null)[] = [];
+  for (let row = 0; row < table.numRows; row++) {
+    const bytes = await AvroWriter.encode(table.slice(row, row + 1), {avro: {schema, encoding}});
+    counts.push(
+      ...getTimestampCounts((await parseAvro(bytes, {encoding, schema})).getChild('time'))
+    );
+  }
+  expect(counts).toEqual(SLICED_TIMESTAMP_COUNTS);
 });
 
 test('Avro chooses timestamp types from the schema, even for empty and all-null files', async () => {

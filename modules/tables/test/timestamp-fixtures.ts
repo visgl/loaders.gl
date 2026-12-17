@@ -114,6 +114,25 @@ export function makeTimestampVector(
   );
 }
 
+/** Counts of `makeSlicedTimestampTable`: rows 1 to 5 of its two chunks. */
+export const SLICED_TIMESTAMP_COUNTS: (bigint | null)[] = [
+  null,
+  9_007_199_254_740_993n,
+  -1n,
+  null,
+  9_007_199_254_740_992n
+];
+
+/**
+ * Builds a two-chunk timestamp table and slices it, as `Table.slice` does, so the first chunk
+ * keeps a non-zero offset and the rows cross the chunk boundary.
+ */
+export function makeSlicedTimestampTable(type: arrow.Timestamp): arrow.Table {
+  const first = makeTimestampVector([1n, null, 9_007_199_254_740_993n, -1n], type);
+  const second = makeTimestampVector([null, 9_007_199_254_740_992n, 7n], type);
+  return new arrow.Table({time: first.concat(second)}).slice(1, 6);
+}
+
 /** Describes a timestamp type as its unit and timezone, which tests compare across formats. */
 export function describeTimestampType(type: arrow.DataType | undefined): string {
   if (!(type instanceof arrow.Timestamp)) return `not a timestamp: ${String(type)}`;
