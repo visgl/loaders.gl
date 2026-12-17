@@ -12,6 +12,7 @@ import {
   describeTimestampType,
   encodeAvroLongFixture,
   getTimestampCounts,
+  makeTimestampVector,
   nullableAvroLong
 } from '../timestamp-fixtures';
 
@@ -77,6 +78,51 @@ test.each(
   const reread = await parseAvro(output);
   expect(describeTimestampType(reread.getChild('time')?.type)).toBe(arrowType);
   expect(getTimestampCounts(reread.getChild('time'))).toEqual(TIMESTAMP_COUNTS);
+});
+
+/** Writes one Arrow column with an explicit Avro field type and reads it back. */
+async function writeAndReadAvroField(column: arrow.Vector, type: unknown): Promise<arrow.Table> {
+  const schema = {type: 'record', name: 'TimestampFixture', fields: [{name: 'time', type}]};
+  return await parseAvro(
+    await AvroWriter.encode(new arrow.Table({time: column}), {avro: {schema: schema as never}})
+  );
+}
+
+test('AvroWriter converts a timestamp column of another unit through epoch milliseconds', async () => {
+  const time = makeTimestampVector(
+    [1_700_000_000_123_000n, -1_000n, null],
+    new arrow.TimestampMicrosecond('UTC')
+  );
+  const table = await writeAndReadAvroField(time, nullableAvroLong('timestamp-millis'));
+  expect(describeTimestampType(table.getChild('time')?.type)).toBe('MILLISECOND UTC');
+  expect(getTimestampCounts(table.getChild('time'))).toEqual([1_700_000_000_123n, -1n, null]);
+});
+
+test('AvroWriter writes exact counts to a wrapped Avro timestamp type', async () => {
+  const time = makeTimestampVector(TIMESTAMP_COUNTS, new arrow.TimestampMicrosecond('UTC'));
+  const table = await writeAndReadAvroField(time, [
+    'null',
+    {type: {type: 'long', logicalType: 'timestamp-micros'}}
+  ]);
+  expect(describeTimestampType(table.getChild('time')?.type)).toBe('MICROSECOND UTC');
+  expect(getTimestampCounts(table.getChild('time'))).toEqual(TIMESTAMP_COUNTS);
+});
+
+test.each([
+  'raw',
+  'single-object'
+] as const)('AvroWriter %s encoding writes exact same-unit timestamp counts', async encoding => {
+  const schema = {
+    type: 'record',
+    name: 'TimestampFixture',
+    fields: [{name: 'time', type: nullableAvroLong('timestamp-micros')}]
+  };
+  const time = makeTimestampVector([9_007_199_254_740_993n], new arrow.TimestampMicrosecond('UTC'));
+  const bytes = await AvroWriter.encode(new arrow.Table({time}), {
+    avro: {schema: schema as never, encoding}
+  });
+  const table = await parseAvro(bytes, {encoding, schema: schema as never});
+  expect(getTimestampCounts(table.getChild('time'))).toEqual([9_007_199_254_740_993n]);
 });
 
 test('Avro chooses timestamp types from the schema, even for empty and all-null files', async () => {

@@ -173,6 +173,24 @@ test('ParquetWriter writes Arrow seconds as exact milliseconds', async () => {
   expect(getTimestampCounts(output.getChild('time'))).toEqual([-1_000n, 1_700_000_000_000n, null]);
 });
 
+test('ParquetWriter rejects seconds that overflow Int64 milliseconds', async () => {
+  const time = makeTimestampVector(
+    [9_300_000_000_000_000n, null],
+    new arrow.TimestampSecond('UTC')
+  );
+  await expect(encode(new arrow.Table({time}), ParquetWriter, {worker: false})).rejects.toThrow(
+    '9300000000000000 seconds overflow Int64 milliseconds'
+  );
+});
+
+test('ParquetWriter ignores overflowing seconds in null slots', async () => {
+  const time = makeTimestampVector([5n, null, -1n], new arrow.TimestampSecond());
+  // A null slot may hold any value, so its count must not fail the write.
+  (time.data[0].values as BigInt64Array)[1] = 9_300_000_000_000_000n;
+  const output = await writeAndReadParquet(new arrow.Table({time}));
+  expect(getTimestampCounts(output.getChild('time'))).toEqual([5_000n, null, -1_000n]);
+});
+
 test('ParquetWriter writes timestamps inside struct columns as exact counts', async () => {
   // Whole milliseconds: this Parquet reader converts nested timestamps through Date.
   const time = makeTimestampVector(
