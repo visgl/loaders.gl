@@ -46,9 +46,10 @@ The source recognizes two interoperable metadata patterns:
 
 - GeoZarr `proj:code` / `proj:wkt2`, `spatial:dimensions`, `spatial:transform_type`,
   `spatial:transform`, `spatial:bbox`, and `spatial:registration` attributes. The source uses
-  `spatial:transform` only when `spatial:transform_type` is `affine` or absent. A `spatial:bbox`
-  that crosses the antimeridian (`xmin` greater than `xmax`) does not set the bounds. The source
-  then computes the bounds from the transform.
+  `spatial:transform` only when `spatial:transform_type` is `affine` or absent. The bounds always
+  come from the transform and the grid dimensions, so reads and viewport clipping use the grid
+  extent. The declared `spatial:bbox` does not set the bounds. The source keeps it as
+  `metadata.sourceBoundingBox`.
 - Regular one-dimensional CF/xarray longitude/latitude or x/y coordinate variables. The source
   derives an affine transform when those coordinates are evenly spaced. It checks the data array's
   group first and then its ancestors up to the selected group when resolving coordinates and a
