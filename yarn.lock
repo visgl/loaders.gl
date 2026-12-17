@@ -5949,7 +5949,7 @@ __metadata:
     "@loaders.gl/images": "npm:5.0.0"
     "@loaders.gl/tables": "npm:5.0.0"
     "@loaders.gl/tiles-3d": "npm:5.0.0"
-    "@maplibre/mlt": "npm:^1.1.6"
+    "@maplibre/mlt": "npm:^1.5.0"
     "@math.gl/core": "npm:^5.0.6"
     "@math.gl/geometry": "npm:^5.0.6"
     "@math.gl/geospatial": "npm:^5.0.6"
@@ -6177,21 +6177,21 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@maplibre/mlt@npm:^1.1.6":
-  version: 1.1.8
-  resolution: "@maplibre/mlt@npm:1.1.8"
-  dependencies:
-    "@mapbox/point-geometry": "npm:^1.1.0"
-  checksum: 10c0/633eaad44b26cbc2404cd4867b2050766c5ed9dcbcb886e7ba3ae407a7958a5df2209317a1fc24bf0f40cf4ad3079f084f1baa91c917e3b7ab6a066bbec28400
-  languageName: node
-  linkType: hard
-
 "@maplibre/mlt@npm:^1.3.0":
   version: 1.3.0
   resolution: "@maplibre/mlt@npm:1.3.0"
   dependencies:
     "@mapbox/point-geometry": "npm:^1.1.0"
   checksum: 10c0/b5a62767c49e56e68031d9b2b9c2284e8694946a1d6f12db361118d0c0d0a6c3961c04f0361ce44921692752c266bfe3f72b39a979db289e5479f6b511482b5a
+  languageName: node
+  linkType: hard
+
+"@maplibre/mlt@npm:^1.5.0":
+  version: 1.5.0
+  resolution: "@maplibre/mlt@npm:1.5.0"
+  dependencies:
+    "@mapbox/point-geometry": "npm:^1.1.0"
+  checksum: 10c0/2fd7fa48e75560212dd2c76d1a746765868096d60b5c16a413bf8593004d89a6df7d31b2a4dcdd668e7a5429183444a2304cf14f44eb14e548f6e9d2be8dc5bb
   languageName: node
   linkType: hard
 

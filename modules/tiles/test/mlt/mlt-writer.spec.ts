@@ -64,7 +64,12 @@ test('MLT public writer preserves nullable sliced dictionary attributes and safe
   expect(layer.name).toBe('points');
   expect(layer.extent).toBe(4096);
   const features = layer.getFeatures();
-  expect(features.map(feature => feature.id)).toEqual([BigInt(Number.MAX_SAFE_INTEGER), null, 0n]);
+  // @maplibre/mlt 1.4 and later report a missing ID as undefined rather than null.
+  expect(features.map(feature => feature.id)).toEqual([
+    BigInt(Number.MAX_SAFE_INTEGER),
+    undefined,
+    0n
+  ]);
   const parsed = MLTLoaderWithParser.parseSync(bytes, {mlt: {shape: 'geojson-table'}});
   if (!('features' in parsed)) throw new Error('Expected GeoJSON output');
   expect(parsed.features.map(feature => feature.id)).toEqual([
@@ -285,7 +290,7 @@ test('MLT Id preserves the unsigned 32-bit boundary in both upstream decoder mod
         decodeTile(bytes, undefined, safeIntegerMode)[0]
           .getFeatures()
           .map(feature => feature.id)
-      ).toEqual(identifiers);
+      ).toEqual(identifiers.map(identifier => identifier ?? undefined));
     }
   }
 });
