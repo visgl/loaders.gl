@@ -76,13 +76,15 @@ export const ParquetWriterWithEncoder = {
  */
 function getTimestampCountTable(table: ArrowTable): ArrowTable {
   const type = new Struct(table.schema.fields);
-  const storageType = getTimestampStorageType(type);
+  // The storage type of a struct is a struct.
+  const storageType = getTimestampStorageType(type) as Struct;
   if (storageType === type) return table;
   const schema = new ArrowSchema(storageType.children, table.schema.metadata);
   return new ArrowTable(
     schema,
     table.batches.map(
-      batch => new RecordBatch(schema, getTimestampCountData(batch.data, storageType))
+      batch =>
+        new RecordBatch(schema, getTimestampCountData(batch.data, storageType) as Data<Struct>)
     )
   );
 }
