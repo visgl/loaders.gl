@@ -30,7 +30,7 @@ export const DEFAULT_LOADER_OPTIONS: LoaderOptions = {
     workerInBatches: undefined,
     maxConcurrency: 3, // How many worker instances should be created for each loader.
     maxMobileConcurrency: 1, // How many worker instances should be created for each loader on mobile devices.
-    reuseWorkers: isBrowser, // By default reuse workers in browser (Node.js refuses to terminate if browsers are running)
+    reuseWorkers: isBrowser, // Retain idle browser workers for loaders that opt in.
     _nodeWorkers: false, // By default do not support node workers
     _workerType: '', // 'test' to use locally generated workers
 

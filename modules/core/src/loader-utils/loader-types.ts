@@ -92,7 +92,7 @@ export type StrictLoaderOptions = Pick<WorkerOptions, 'signal' | 'onProgress'> &
     maxConcurrency?: number;
     /** Number of concurrent workers (per loader) on mobile browsers */
     maxMobileConcurrency?: number;
-    /** @deprecated Task handles close after each atomic call or stream. */
+    /** Set to false to disable idle browser-worker reuse for loaders that support it. */
     reuseWorkers?: boolean;
     /** Controls whether worker result transfer prepares standalone ArrayBuffers. */
     workerTransferBufferCopy?: 'none' | 'sliced' | 'all';
@@ -178,6 +178,8 @@ export type Loader<
   version: string;
   /** A boolean, or a URL */
   worker?: string | boolean;
+  /** The module worker can initialize a fresh task after destroying its previous state. */
+  workerReusable?: boolean;
   /** Whether the worker and its batch transport support this loader's batch parser. */
   workerInBatches?: boolean;
   /** Browser worker filename when it differs from the loader id. */

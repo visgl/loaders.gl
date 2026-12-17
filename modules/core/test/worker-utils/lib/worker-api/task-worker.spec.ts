@@ -425,3 +425,41 @@ test('stream option validation failures close input before it is consumed', asyn
   expect(input.next).not.toHaveBeenCalled();
   expect(input.return).toHaveBeenCalledOnce();
 });
+
+test('reusable workers close callback ports and reset job state between requests', async () => {
+  const descriptor = {...worker, workerReusable: true};
+  const close = vi.spyOn(MessagePort.prototype, 'close');
+  const terminate = vi.spyOn(Worker.prototype, 'terminate');
+  try {
+    const process = vi.fn(async (_input, _options, _context, job) => job);
+    const call = (id: number) =>
+      processOnWorker(descriptor, 'input', {callback: true, maxConcurrency: 1}, {process}, {id});
+    await expect(call(1)).resolves.toEqual({id: 1});
+    expect(close).toHaveBeenCalledTimes(2);
+    await expect(call(2)).resolves.toEqual({id: 2});
+    expect(close).toHaveBeenCalledTimes(4);
+    expect(terminate).not.toHaveBeenCalled();
+    await destroyWorkerTasks();
+    expect(terminate).toHaveBeenCalledTimes(1);
+  } finally {
+    close.mockRestore();
+    terminate.mockRestore();
+  }
+});
+
+test('worker reuse requires loader support and respects the caller opt-out', async () => {
+  const terminate = vi.spyOn(Worker.prototype, 'terminate');
+  try {
+    const reusableWorker = {...worker, workerReusable: true};
+    await processOnWorker(worker, 'one');
+    await processOnWorker(reusableWorker, 'two', {reuseWorkers: false});
+    await processOnWorker(reusableWorker, 'three', {core: {reuseWorkers: false}});
+    await processOnWorker(reusableWorker, 'four', {null: {workerUrl: url}});
+    const loadWorker = vi.fn(() => new Worker(url, {type: 'module'}));
+    await processOnWorker({...reusableWorker, loadWorker}, 'five');
+    expect(loadWorker).toHaveBeenCalledOnce();
+    expect(terminate).toHaveBeenCalledTimes(5);
+  } finally {
+    terminate.mockRestore();
+  }
+});
