@@ -356,6 +356,12 @@ Additional current-frame memory headroom in bytes. When estimated usage exceeds
 `memoryAdjustedScreenSpaceError` rises incrementally to reduce future LOD demand. This value does
 not change the base target used to evict unused tiles.
 
+The tileset checks memory pressure after evicting unused tiles at the end of each traversal.
+The raised value is held while the view stays the same, even if the viewports change order. It can fall again only after the camera,
+the projection, the model matrix, `cacheBytes`, `maximumCacheOverflowBytes` or
+`maximumScreenSpaceError` changes. Thus a still view whose tiles do not fit in
+`cacheBytes + maximumCacheOverflowBytes` does not load and unload the same tiles again and again.
+
 ^default 536870912 \*
 ^exception `maximumCacheOverflowBytes` must be a finite number greater than or equal to zero.
 
