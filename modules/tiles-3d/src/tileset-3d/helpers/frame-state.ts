@@ -67,14 +67,6 @@ const scratchVector = new Vector3();
 const scratchPosition = new Vector3();
 const CAMERA_POSITION_EPSILON = 1e-5;
 const CAMERA_DIRECTION_EPSILON = 1e-7;
-const cullingVolume = new CullingVolume([
-  new Plane(),
-  new Plane(),
-  new Plane(),
-  new Plane(),
-  new Plane(),
-  new Plane()
-]);
 
 /**
  * Extracts a frame state appropriate for tile culling from a structural deck.gl viewport.
@@ -134,7 +126,7 @@ export function getFrameState(
     enuToFixedTransform.transformAsVector(new Vector3(cameraUp).scale(metersPerUnit))
   ).normalize();
 
-  commonSpacePlanesToWGS84(viewport);
+  const cullingVolume = commonSpacePlanesToWGS84(viewport);
 
   const topDownViewport = getTopDownViewport(viewport);
 
@@ -299,8 +291,17 @@ function getViewportLongitudeLatitude(viewport: TraversalViewport): [number, num
   return [centerLongitude, centerLatitude];
 }
 
-/** Updates the WGS84 Cartesian culling volume from the viewport's common-space frustum. */
-function commonSpacePlanesToWGS84(viewport: TraversalViewport): void {
+/** Creates a frame-owned WGS84 Cartesian culling volume from the viewport's common-space frustum. */
+function commonSpacePlanesToWGS84(viewport: TraversalViewport): CullingVolume {
+  // Traversals can retain several frame states at once. Each needs independent mutable planes.
+  const cullingVolume = new CullingVolume([
+    new Plane(),
+    new Plane(),
+    new Plane(),
+    new Plane(),
+    new Plane(),
+    new Plane()
+  ]);
   const {left, right, bottom, top, near, far} = viewport.getFrustumPlanes();
 
   // Get the near/far plane centers
@@ -324,6 +325,7 @@ function commonSpacePlanesToWGS84(viewport: TraversalViewport): void {
       scratchVector.copy(nearCenterCartesian).subtract(cartesianPos)
     );
   }
+  return cullingVolume;
 }
 
 /** Projects a common-space point onto a plane. */

@@ -383,6 +383,10 @@ export class Tileset3D {
 
   private _cacheBytes = DEFAULT_CACHE_BYTES;
   private _maximumCacheOverflowBytes = DEFAULT_MAXIMUM_CACHE_OVERFLOW_BYTES;
+  /** Whether memory pressure raised the threshold for the current view. */
+  private _holdMemoryAdjustedScreenSpaceError = false;
+  /** View state of the most recent traversal: cameras, projections and the model matrix. */
+  private _traversalViewState: string | null = null;
 
   _frameNumber = 0;
   private _tiles: Record<string, Tile3D> = {};
@@ -537,7 +541,11 @@ export class Tileset3D {
   }
 
   set cacheBytes(value: number) {
-    this._cacheBytes = validateCacheByteLength(value, 'cacheBytes');
+    const cacheBytes = validateCacheByteLength(value, 'cacheBytes');
+    if (cacheBytes !== this._cacheBytes) {
+      this._releaseMemoryAdjustedScreenSpaceError();
+    }
+    this._cacheBytes = cacheBytes;
     this.options.cacheBytes = this._cacheBytes;
   }
 
@@ -553,7 +561,11 @@ export class Tileset3D {
   }
 
   set maximumCacheOverflowBytes(value: number) {
-    this._maximumCacheOverflowBytes = validateCacheByteLength(value, 'maximumCacheOverflowBytes');
+    const maximumCacheOverflowBytes = validateCacheByteLength(value, 'maximumCacheOverflowBytes');
+    if (maximumCacheOverflowBytes !== this._maximumCacheOverflowBytes) {
+      this._releaseMemoryAdjustedScreenSpaceError();
+    }
+    this._maximumCacheOverflowBytes = maximumCacheOverflowBytes;
     this.options.maximumCacheOverflowBytes = this._maximumCacheOverflowBytes;
   }
 
@@ -574,6 +586,14 @@ export class Tileset3D {
       props,
       this.maximumCacheOverflowBytes
     );
+    if (
+      cacheBytes !== this._cacheBytes ||
+      maximumCacheOverflowBytes !== this._maximumCacheOverflowBytes ||
+      (props.maximumScreenSpaceError !== undefined &&
+        props.maximumScreenSpaceError !== this.options.maximumScreenSpaceError)
+    ) {
+      this._releaseMemoryAdjustedScreenSpaceError();
+    }
     this.options = {
       ...this.options,
       ...props,
@@ -633,17 +653,32 @@ export class Tileset3D {
    *
    * Usage below {@link Tileset3D.cacheBytes} restores quality in two-percent steps. Usage above
    * `cacheBytes + maximumCacheOverflowBytes` reduces refinement in two-percent steps. Values in
-   * the overflow window leave the threshold unchanged, preventing rapid load/evict oscillation.
+   * the overflow window leave the threshold unchanged.
+   *
+   * A raised threshold is held until the view, the model matrix, `cacheBytes`,
+   * `maximumCacheOverflowBytes` or `maximumScreenSpaceError` changes. Without the hold, a still view
+   * whose tiles do not fit in `cacheBytes + maximumCacheOverflowBytes` loads and unloads the same
+   * tiles again and again: the raised threshold drops tiles, usage falls below `cacheBytes`, the
+   * threshold falls and the same tiles load again. CesiumJS uses the same rule (CesiumJS PR #13999).
    */
   adjustScreenSpaceError(): void {
     if (this.gpuMemoryUsageInBytes < this.cacheBytes) {
-      this.memoryAdjustedScreenSpaceError = Math.max(
-        this.memoryAdjustedScreenSpaceError / 1.02,
-        this.options.maximumScreenSpaceError
-      );
+      if (!this._holdMemoryAdjustedScreenSpaceError) {
+        this.memoryAdjustedScreenSpaceError = Math.max(
+          this.memoryAdjustedScreenSpaceError / 1.02,
+          this.options.maximumScreenSpaceError
+        );
+      }
     } else if (this.gpuMemoryUsageInBytes > this.cacheBytes + this.maximumCacheOverflowBytes) {
       this.memoryAdjustedScreenSpaceError *= 1.02;
+      // Before the first traversal there is no view to hold the raised value for.
+      this._holdMemoryAdjustedScreenSpaceError = this._traversalViewState !== null;
     }
+  }
+
+  /** Ends the hold on a raised memory-adjusted SSE, so that it can fall again. */
+  private _releaseMemoryAdjustedScreenSpaceError(): void {
+    this._holdMemoryAdjustedScreenSpaceError = false;
   }
 
   /** Updates tile selection for each viewport. */
@@ -679,16 +714,32 @@ export class Tileset3D {
       }
     }
 
+    const frameStates: Record<string, FrameState> = Object.create(null);
+    for (const viewport of preparedViewports) {
+      if (viewportsToTraverse.includes(viewport.id)) {
+        frameStates[viewport.id] = getFrameState(viewport, this._frameNumber);
+      }
+    }
+    // Empty and mirror-only updates have no traversal, so keep the last traversed view.
+    // A traversal can finish synchronously and adjust SSE, so record the view before starting.
+    if (viewportsToTraverse.length > 0) {
+      const viewState = getTraversalViewState(frameStates, this.modelMatrix);
+      if (viewState !== this._traversalViewState) {
+        this._releaseMemoryAdjustedScreenSpaceError();
+        this._traversalViewState = viewState;
+      }
+    }
+
     for (const viewport of preparedViewports) {
       const id = viewport.id;
       if (!this.roots[id]) {
         this.roots[id] = this._initializeTileHeaders(this.tileset, null);
       }
 
-      if (!viewportsToTraverse.includes(id)) {
+      const frameState = frameStates[id];
+      if (!frameState) {
         continue;
       }
-      const frameState = getFrameState(viewport, this._frameNumber);
       const root = this.roots[id];
       const cameraMotionUpdate = updateCameraMotionState(
         this._cameraMotionStates[id],
@@ -1001,6 +1052,8 @@ export class Tileset3D {
 
   _unloadTiles(): void {
     this._cache.unloadTiles(this, (tileset, tile) => tileset._unloadTile(tile));
+    // Measure once after eviction. A late load from a previous view can temporarily exceed
+    // the budget without increasing the working set of this traversal.
     if (this.options.memoryAdjustedScreenSpaceError) {
       this.adjustScreenSpaceError();
     }
@@ -1186,10 +1239,6 @@ export class Tileset3D {
 
     this.gpuMemoryUsageInBytes += tile.gpuMemoryUsageInBytes || 0;
     this.stats.get(TILES_GPU_MEMORY).count = this.gpuMemoryUsageInBytes;
-
-    if (this.options.memoryAdjustedScreenSpaceError) {
-      this.adjustScreenSpaceError();
-    }
   }
 
   _unloadTile(tile: Tile3D): void {
@@ -1303,6 +1352,42 @@ export class Tileset3D {
       return null;
     }
   }
+}
+
+/**
+ * Returns a string that changes when a camera, a projection or the model matrix changes.
+ *
+ * Memory-adjusted SSE holds a raised value while this string stays the same.
+ * @param frameStates - Frame states of the traversed viewports.
+ * @param modelMatrix - Model matrix of the tileset.
+ * @returns The view state of one traversal.
+ */
+function getTraversalViewState(
+  frameStates: Record<string, FrameState>,
+  modelMatrix?: Matrix4 | null
+): string {
+  const parts: Array<string | number> = Array.from(modelMatrix || []);
+  // Canonicalize the snapshot without changing traversal or request priority.
+  for (const id of Object.keys(frameStates).sort()) {
+    const frameState = frameStates[id];
+    const {camera, viewport} = frameState;
+    parts.push(
+      viewport.id,
+      ...camera.position,
+      ...camera.direction,
+      ...camera.up,
+      frameState.height,
+      frameState.sseDenominator,
+      viewport.width,
+      viewport.orthographic ? 1 : 0,
+      viewport.metersPerPixel ?? 0
+    );
+    // Off-center projections and near/far changes can leave the camera and pixel scale unchanged.
+    for (const plane of frameState.cullingVolume.planes) {
+      parts.push(...plane.normal, plane.distance);
+    }
+  }
+  return parts.join(',');
 }
 
 /** Preserve a completed runtime operation when asynchronous source metadata describes the same request. */
