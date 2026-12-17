@@ -52,3 +52,26 @@ test('MLTLoader#parse skips MLT v2 layers and keeps the v1 layers of the same ti
 
   expect(result.features.map(feature => feature.properties?.label)).toEqual(['a', 'b']);
 });
+
+test.each([
+  'geoarrow.wkb',
+  'optimized'
+] as const)('MLTLoader keeps sparse properties named after Object members in %s', async encodingPreference => {
+  const geometry = {type: 'Point' as const, coordinates: [10, 20] as [number, number]};
+  const bytes = encodeTile([
+    {
+      name: 'roads',
+      features: [{geometry, properties: {constructor: 42, toString: 'road', ['__proto__']: 7}}]
+    },
+    {name: 'places', features: [{geometry, properties: {label: 'Oslo'}}]}
+  ]);
+
+  const table = await MLTLoader.parse(new Uint8Array(bytes).buffer, {
+    geoarrow: {encodingPreference},
+    mlt: {shape: 'arrow'}
+  });
+  if (!('getChild' in table)) throw new Error('Expected Arrow output');
+  expect([...table.getChild('constructor')!]).toEqual([42, null]);
+  expect([...table.getChild('toString')!]).toEqual(['road', null]);
+  expect([...table.getChild('__proto__')!]).toEqual([7, null]);
+});
