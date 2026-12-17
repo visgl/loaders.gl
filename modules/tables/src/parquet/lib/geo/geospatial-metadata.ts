@@ -8,8 +8,11 @@ import * as arrow from 'apache-arrow';
 import {
   getGeoMetadata,
   getMetadataValue,
+  parseJSONStringMetadata,
   setGeoMetadata,
   setMetadataValue,
+  type GeoArrowCRSMetadata,
+  type GeoArrowEdgeType,
   type GeoArrowEncoding,
   type GeoArrowMetadata,
   type GeoColumnMetadata,
@@ -27,6 +30,15 @@ import {convertArrowToSchema} from '@loaders.gl/core/schema-utils';
 const GEOARROW_EXTENSION_NAME_KEY = 'ARROW:extension:name';
 const GEOARROW_EXTENSION_METADATA_KEY = 'ARROW:extension:metadata';
 const GEOPARQUET_VERSION = '1.1.0';
+
+/** Converts Parquet GEOGRAPHY interpolation algorithms to GeoArrow edges. */
+const GEOGRAPHY_EDGES: ReadonlyMap<string, GeoArrowEdgeType> = new Map([
+  ['SPHERICAL', 'spherical'],
+  ['VINCENTY', 'vincenty'],
+  ['THOMAS', 'thomas'],
+  ['ANDOYER', 'andoyer'],
+  ['KARNEY', 'karney']
+]);
 
 const GEOARROW_ENCODINGS = [
   'geoarrow.geometry',
@@ -53,6 +65,16 @@ const GEOPARQUET_TO_GEOARROW_ENCODINGS = {
   multilinestring: 'geoarrow.multilinestring',
   multipolygon: 'geoarrow.multipolygon'
 } as const satisfies Record<string, GeoArrowEncoding>;
+
+/** Resolves a Parquet geometry encoding to its GeoArrow extension name. */
+export function getGeoArrowEncodingFromGeoParquet(encoding: string): GeoArrowEncoding | undefined {
+  const normalizedEncoding = encoding.toLowerCase();
+  return Object.hasOwn(GEOPARQUET_TO_GEOARROW_ENCODINGS, normalizedEncoding)
+    ? GEOPARQUET_TO_GEOARROW_ENCODINGS[
+        normalizedEncoding as keyof typeof GEOPARQUET_TO_GEOARROW_ENCODINGS
+      ]
+    : undefined;
+}
 
 const GEOARROW_TO_GEOPARQUET_ENCODINGS = {
   'geoarrow.wkb': 'wkb',
@@ -138,41 +160,112 @@ function parseGeoArrowMetadata(value: unknown): GeoArrowMetadata {
 }
 
 /**
- * Applies GeoParquet schema metadata to matching geometry fields as GeoArrow field metadata.
+ * Applies Parquet geospatial logical types and GeoParquet metadata as GeoArrow field metadata.
  *
  * @param schema - Schema to annotate.
  * @returns The same schema reference.
  */
 export function applyGeoParquetToFieldMetadata(schema: Schema): Schema {
   const geoMetadata = getGeoMetadata(schema.metadata);
-  if (!geoMetadata) {
-    return schema;
-  }
 
   for (const field of schema.fields) {
-    const columnMetadata = geoMetadata.columns?.[field.name];
-    if (!columnMetadata) {
+    const columnMetadata = geoMetadata?.columns?.[field.name];
+    const fieldMetadata =
+      columnMetadata && getGeoArrowMetadataFromGeoParquetField(field, columnMetadata);
+    const nativeMetadata = getNativeGeospatialMetadata(field, schema.metadata);
+    const extensionName = nativeMetadata ? 'geoarrow.wkb' : fieldMetadata?.extensionName;
+    if (!extensionName) {
       continue;
     }
 
-    const fieldMetadata = getGeoArrowMetadataFromGeoParquetField(field, columnMetadata);
-    if (!fieldMetadata) {
-      continue;
-    }
+    const embeddedExtensionMetadata =
+      nativeMetadata &&
+      field.metadata &&
+      getMetadataValue(field.metadata, GEOARROW_EXTENSION_METADATA_KEY);
+    const parsedEmbeddedMetadata =
+      embeddedExtensionMetadata && parseJSONStringMetadata(embeddedExtensionMetadata);
 
     field.metadata ||= {};
-    setMetadataValue(field.metadata, GEOARROW_EXTENSION_NAME_KEY, fieldMetadata.extensionName);
+    setMetadataValue(field.metadata, GEOARROW_EXTENSION_NAME_KEY, extensionName);
 
-    if (fieldMetadata.extensionMetadata) {
+    const extensionMetadata = nativeMetadata
+      ? {
+          ...(parsedEmbeddedMetadata && !Array.isArray(parsedEmbeddedMetadata)
+            ? parsedEmbeddedMetadata
+            : undefined),
+          ...fieldMetadata?.extensionMetadata,
+          crs: nativeMetadata.crs,
+          crs_type: nativeMetadata.crs_type,
+          edges: nativeMetadata.edges
+        }
+      : fieldMetadata?.extensionMetadata;
+    if (extensionMetadata) {
       setMetadataValue(
         field.metadata,
         GEOARROW_EXTENSION_METADATA_KEY,
-        JSON.stringify(fieldMetadata.extensionMetadata)
+        JSON.stringify(extensionMetadata)
       );
     }
   }
 
   return schema;
+}
+
+/** Reads GeoArrow CRS and edges from a native Parquet WKB logical type. */
+function getNativeGeospatialMetadata(
+  field: Field,
+  schemaMetadata: Schema['metadata']
+): GeoArrowMetadata | null {
+  if (!isBinaryFieldType(field.type) || !field.metadata) {
+    return null;
+  }
+  const serializedLogicalType = getMetadataValue(field.metadata, 'logicalType');
+  const logicalType = serializedLogicalType && parseJSONStringMetadata(serializedLogicalType);
+  if (!logicalType || (logicalType.type !== 'GEOMETRY' && logicalType.type !== 'GEOGRAPHY')) {
+    return null;
+  }
+
+  const crs = typeof logicalType.crs === 'string' ? logicalType.crs.trim() : undefined;
+  const crsMetadata = getNativeGeospatialCRSMetadata(crs, schemaMetadata);
+  if (logicalType.type === 'GEOMETRY') {
+    return crsMetadata;
+  }
+
+  const algorithm = typeof logicalType.algorithm === 'string' ? logicalType.algorithm : '';
+  return {...crsMetadata, edges: GEOGRAPHY_EDGES.get(algorithm) ?? 'spherical'};
+}
+
+/** WKT2 CRS keywords. WKT1 strings such as `GEOGCS[` have no GeoArrow `crs_type`. */
+const WKT2_CRS_KEYWORD =
+  /^(?:BOUNDCRS|COMPOUNDCRS|DERIVEDPROJCRS|ENGCRS|ENGINEERINGCRS|GEODCRS|GEODETICCRS|GEOGCRS|GEOGRAPHICCRS|PARAMETRICCRS|PROJCRS|PROJECTEDCRS|TIMECRS|VERTCRS|VERTICALCRS)\s*\[/i;
+
+/** Resolves the logical type's CRS string to GeoArrow metadata. */
+function getNativeGeospatialCRSMetadata(
+  crs: string | undefined,
+  schemaMetadata: Schema['metadata']
+): GeoArrowCRSMetadata {
+  if (crs === undefined) {
+    return {crs: 'OGC:CRS84', crs_type: 'authority_code'};
+  }
+  if (crs.startsWith('srid:')) {
+    const identifier = crs.slice('srid:'.length);
+    return identifier && identifier !== '0' ? {crs: identifier, crs_type: 'srid'} : {};
+  }
+  if (crs.startsWith('{') || crs.startsWith('projjson:')) {
+    const serializedPROJJSON = crs.startsWith('{')
+      ? crs
+      : schemaMetadata && getMetadataValue(schemaMetadata, crs.slice('projjson:'.length));
+    const projjson = serializedPROJJSON && parseJSONStringMetadata(serializedPROJJSON);
+    return projjson && !Array.isArray(projjson) ? {crs: projjson, crs_type: 'projjson'} : {};
+  }
+  if (/^[\w.-]+:[^:\s]+$/.test(crs)) {
+    return {crs, crs_type: 'authority_code'};
+  }
+  if (WKT2_CRS_KEYWORD.test(crs)) {
+    return {crs, crs_type: 'wkt2:2019'};
+  }
+  // Keep other CRS strings as they are, so that they are not lost.
+  return crs ? {crs} : {};
 }
 
 /**
@@ -311,10 +404,7 @@ function getGeoArrowMetadataFromGeoParquetField(
   columnMetadata: GeoColumnMetadata
 ): {extensionName: GeoArrowEncoding; extensionMetadata?: Record<string, unknown>} | null {
   const normalizedEncoding = String(columnMetadata.encoding || '').toLowerCase();
-  const extensionName =
-    GEOPARQUET_TO_GEOARROW_ENCODINGS[
-      normalizedEncoding as keyof typeof GEOPARQUET_TO_GEOARROW_ENCODINGS
-    ];
+  const extensionName = getGeoArrowEncodingFromGeoParquet(normalizedEncoding);
 
   if (!extensionName) {
     return null;

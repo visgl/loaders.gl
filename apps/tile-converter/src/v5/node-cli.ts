@@ -50,6 +50,7 @@ const HELP = `Usage: tile-converter inspect|convert|validate <input path or URL>
   --declare-egm2008-heights   Declare already orthometric heights for 3D Tiles/3TZ to SLPK
   --omit-feature-id           Omit the feature identifier attribute in SLPK
   --no-draco                  Write raw SLPK geometry
+  --generate-normals          Generate flat normals for SLPK meshes without normals
   --name NAME                 Set the SLPK layer name
   --profile                   Include elapsed conversion stage timings in JSON
   --help                      Show this help
@@ -80,6 +81,7 @@ export async function runTileConverterCLI(
         'declare-egm2008-heights': {type: 'boolean'},
         'omit-feature-id': {type: 'boolean'},
         'no-draco': {type: 'boolean'},
+        'generate-normals': {type: 'boolean'},
         name: {type: 'string'},
         'slpk-lod-threshold': {type: 'string'},
         'preserve-hierarchy': {type: 'boolean'},
@@ -127,12 +129,15 @@ export async function runTileConverterCLI(
       inspectNestedTilesets: true
     };
     if (
-      (values.name !== undefined || values['no-draco'] || values['omit-feature-id']) &&
+      (values.name !== undefined ||
+        values['no-draco'] ||
+        values['omit-feature-id'] ||
+        values['generate-normals']) &&
       (operation === 'inspect' || values['output-format'] !== 'slpk')
     ) {
       throw new TileConversionError(
         'CLI_USAGE_ERROR',
-        '--name, --no-draco and --omit-feature-id require SLPK output'
+        '--name, --no-draco, --omit-feature-id and --generate-normals require SLPK output'
       );
     }
     if (
@@ -183,6 +188,7 @@ export async function runTileConverterCLI(
         omitFeatureIdAttribute: values['omit-feature-id'],
         name: values.name,
         draco: values['no-draco'] ? false : undefined,
+        generateNormals: values['generate-normals'],
         slpkLodThreshold:
           values['slpk-lod-threshold'] === undefined
             ? undefined

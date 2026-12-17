@@ -3,7 +3,8 @@
   padding: 14px;
   border: 1px solid rgba(173, 200, 219, 0.16);
   border-radius: 14px;
-  background: rgba(6, 15, 27, 0.5);
+  /* Opaque so the light text stays readable on a light page; matches the old tint over the dark page. */
+  background: #07101d;
   color: #e4edf6;
 }
 

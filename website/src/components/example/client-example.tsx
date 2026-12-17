@@ -11,6 +11,7 @@ export type ClientExampleKind =
   | 'arcgis-items'
   | 'arcgis-feature-query'
   | 'arcgis-raster'
+  | 'celestial'
   | '3d-tiles'
   | 'benchmarks'
   | 'clustering'
@@ -51,6 +52,7 @@ const CLIENT_EXAMPLE_COMPONENTS: Record<ClientExampleKind, ClientExampleComponen
   'arcgis-items': React.lazy(() => import('../../examples/arcgis-items-app')),
   'arcgis-feature-query': React.lazy(() => import('../../examples/arcgis-feature-query-app')),
   'arcgis-raster': React.lazy(() => import('../../examples/arcgis-raster-app')),
+  celestial: React.lazy(() => import('examples/website/celestial/app')),
   '3d-tiles': React.lazy(() => import('examples/website/3d-tiles/app')),
   benchmarks: React.lazy(() => import('../../examples/benchmarks-app')),
   clustering: React.lazy(() => import('../../examples/clustering-app')),

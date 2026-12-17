@@ -139,4 +139,3 @@ jobs:
           clean: true
           clean-exclude: |
             next
-            .nojekyll

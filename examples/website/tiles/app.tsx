@@ -384,6 +384,7 @@ function createExampleSelect(options: {
   selectElement.style.border = '1px solid rgba(148, 163, 184, 0.55)';
   selectElement.style.borderRadius = '8px';
   selectElement.style.background = 'var(--menu-background, #fff)';
+  selectElement.style.color = 'inherit';
   selectElement.addEventListener('change', (event) => {
     const [categoryName, exampleName] = (event.target as HTMLSelectElement).value.split('.');
     options.onExampleChange({categoryName, exampleName});

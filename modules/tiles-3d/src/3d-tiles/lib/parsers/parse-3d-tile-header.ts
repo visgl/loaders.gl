@@ -374,6 +374,7 @@ export async function normalizeImplicitTileHeaders(
     useCanonicalContents: Boolean(tile.contents),
     subtreesUrlTemplate: resourceResolver.resolve(implicitTilingExtension.subtrees.uri),
     subdivisionScheme: implicitTilingExtension.subdivisionScheme,
+    coordinateNames: implicitTilingExtension._coordinateNames,
     subtreeLevels: implicitTilingExtension.subtreeLevels,
     maximumLevel: Number(maximumLevel),
     refine: getRefine(normalizedTile.refine || tileset.root?.refine) || TILE_REFINEMENT.REPLACE,

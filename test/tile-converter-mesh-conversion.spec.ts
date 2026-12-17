@@ -609,7 +609,9 @@ test('mesh codec retains integer appearance through spatial conversion', async (
   const before = structuredClone(input);
   const output = await encodeInput(input);
   const scenegraph = new GLTFScenegraph(
-    await parse(output.glb, GLTFLoader, {gltf: {postProcess: false}})
+    await parse(output.glb, GLTFLoader, {
+      gltf: {postProcess: false, repackWebGPUVertexAttributes: false}
+    })
   );
   const attributes = scenegraph.json.meshes![0].primitives[0].attributes;
   for (const name of ['COLOR_0', 'TEXCOORD_0']) {

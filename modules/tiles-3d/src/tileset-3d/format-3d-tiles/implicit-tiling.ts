@@ -26,6 +26,13 @@ export type ImplicitTileCoordinates = {
   z: number;
 };
 
+/**
+ * Template variable names of the implicit tile coordinate axes 0, 1 and 2.
+ * 3D Tiles 1.1 always uses `x`, `y` and `z`. The 3D Tiles 2.0 draft names the axes after the
+ * bounding volume shape, for example `right`, `forward` and `up` for a box.
+ */
+export type ImplicitCoordinateNames = readonly [string, string, string];
+
 /** Serializable information shared by every subtree in one implicit-tile hierarchy. */
 export type ImplicitTilingDescriptor = {
   /** Absolute template URL for render content, or an empty string for a contentless hierarchy. */
@@ -42,6 +49,8 @@ export type ImplicitTilingDescriptor = {
   subtreesUrlTemplate: string;
   /** Spatial subdivision used by the hierarchy. */
   subdivisionScheme: 'QUADTREE' | 'OCTREE';
+  /** Additional template variable names of the coordinate axes; set for draft 2.0 shapes. */
+  coordinateNames?: ImplicitCoordinateNames;
   /** Number of tile levels represented inside each subtree file. */
   subtreeLevels: number;
   /** Last valid global tile level, where the implicit root is level zero. */
@@ -186,14 +195,17 @@ export function createImplicitSubtreeReference(
   descriptor: ImplicitTilingDescriptor,
   coordinates: ImplicitTileCoordinates
 ): ImplicitSubtreeReference {
+  const subtreeUrl = replaceImplicitUrlTemplate(
+    descriptor.subtreesUrlTemplate,
+    coordinates,
+    {},
+    descriptor.coordinateNames
+  );
   return {
     coordinates,
-    subtreeUrl: replaceImplicitUrlTemplate(descriptor.subtreesUrlTemplate, coordinates),
+    subtreeUrl,
     descriptor,
-    resource: findImplicitPackageResource(
-      descriptor.resourceFiles,
-      replaceImplicitUrlTemplate(descriptor.subtreesUrlTemplate, coordinates)
-    )
+    resource: findImplicitPackageResource(descriptor.resourceFiles, subtreeUrl)
   };
 }
 
@@ -338,20 +350,29 @@ function validateAttributeLengths(
  *
  * @param templateUrl - URL containing level/x/y/z placeholders.
  * @param coordinates - Global coordinates to insert.
+ * @param properties - Tile and content property values, which take precedence over coordinates.
+ * @param coordinateNames - Additional names of coordinate axes 0, 1 and 2, such as the draft 2.0
+ *   `right`, `forward` and `up` names of a box. The `x`, `y` and `z` names always apply.
  * @returns URL with all coordinate placeholders replaced.
  */
 export function replaceImplicitUrlTemplate(
   templateUrl: string,
   coordinates: ImplicitTileCoordinates,
-  properties: Record<string, unknown> = {}
+  properties: Record<string, unknown> = {},
+  coordinateNames?: ImplicitCoordinateNames
 ): string {
   const values: Record<string, unknown> = {
     level: coordinates.level,
     x: coordinates.x,
     y: coordinates.y,
-    z: coordinates.z,
-    ...properties
+    z: coordinates.z
   };
+  if (coordinateNames) {
+    values[coordinateNames[0]] = coordinates.x;
+    values[coordinateNames[1]] = coordinates.y;
+    values[coordinateNames[2]] = coordinates.z;
+  }
+  Object.assign(values, properties);
   return templateUrl.replace(/{([^{}]+)}/g, (match, propertyName: string) => {
     const value = Object.hasOwn(values, propertyName)
       ? values[propertyName]
@@ -710,7 +731,12 @@ function formatImplicitTileHeader(
       if (!contentAvailability[contentIndex] || !templateUrl) {
         return null;
       }
-      const contentUrl = replaceImplicitUrlTemplate(templateUrl, coordinates, templateProperties);
+      const contentUrl = replaceImplicitUrlTemplate(
+        templateUrl,
+        coordinates,
+        templateProperties,
+        descriptor.coordinateNames
+      );
       if (/{[^{}]+}/.test(contentUrl)) {
         throw new Error(`Implicit content URI has unresolved template values: ${contentUrl}`);
       }

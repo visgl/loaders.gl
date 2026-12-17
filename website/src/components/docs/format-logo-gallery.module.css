@@ -34,7 +34,8 @@
 .tabSelected {
   background: var(--ifm-color-primary);
   border-color: var(--ifm-color-primary);
-  color: var(--ifm-color-white);
+  /* White on the primary fill is 2.6:1. */
+  color: var(--ifm-color-black);
 }
 
 .grid {

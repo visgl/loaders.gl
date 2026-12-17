@@ -16,7 +16,10 @@ export type {FeatureTableJson};
 import {LoaderWithParser} from '@loaders.gl/core/loader-utils';
 import {Matrix4, Vector3} from '@math.gl/core/matrix';
 import {TILESET_TYPE, LOD_METRIC_TYPE, TILE_TYPE, TILE_REFINEMENT} from '../constants';
-import type {ImplicitSubtreeReference} from '../tileset-3d/format-3d-tiles/implicit-tiling';
+import type {
+  ImplicitCoordinateNames,
+  ImplicitSubtreeReference
+} from '../tileset-3d/format-3d-tiles/implicit-tiling';
 import type {TilesetSpatialReference} from '../spatial/spatial-types';
 import type {TypedArray} from '@loaders.gl/core/schema';
 
@@ -539,6 +542,11 @@ export type ImplicitTilingExensionData = ImplicitTilingData & {
    * But it can be seen in some test datasets. It is handled as substitute of `availableLevels`
    */
   maximumLevel?: number;
+  /**
+   * Draft 2.0 template variable names of coordinate axes 0, 1 and 2, from the bounding volume
+   * shape. This property is not part of the schema. The draft 2.0 reader sets it.
+   */
+  _coordinateNames?: ImplicitCoordinateNames;
 };
 
 /** 3DTiles v1.1 types */

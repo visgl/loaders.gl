@@ -2,6 +2,12 @@
 @import '@fontsource-variable/space-grotesk';
 @import '@fontsource/ibm-plex-mono';
 
+/* Calcite, which the ArcGIS SDK bundles, sets its own font on `:root`. That outranks Infima's
+   `html` rule and changes the font of every page, so restate the site font above it. */
+html:root {
+  font-family: var(--ifm-font-family-base);
+}
+
 /**
  * Any CSS included here will be global. The classic template
  * bundles Infima by default. Infima is a CSS framework designed to
@@ -55,6 +61,14 @@
   --docs-table-link-hover: var(--ifm-color-primary-dark);
 }
 
+/* Browsers give form controls their own typeface; use the site font instead. */
+button,
+input,
+select,
+textarea {
+  font-family: inherit;
+}
+
 html[data-theme='dark'] {
   --ifm-background-color: #08111F;
   --ifm-background-surface-color: #0C1728;
@@ -104,6 +118,8 @@ html.docs-designed-page {
   --docs-table-text: rgba(244, 248, 251, 0.9);
   --docs-table-link: #70c7ff;
   --docs-table-link-hover: #9bdcff;
+  /* The tab strip shares that dark surface, so its accent text uses the dark-theme value. */
+  --docs-accent-text: #62D5FF;
 }
 
 html[data-theme='dark'] .navbar {
@@ -112,10 +128,14 @@ html[data-theme='dark'] .navbar {
 }
 
 /* A filtered navbar becomes the containing block for fixed descendants. On mobile
-   that traps the sidebar inside the navbar's height, leaving its menu invisible. */
+   that traps the sidebar inside the navbar's height, leaving its menu invisible.
+   Without the blur the translucent background lets page text show through, so
+   make it opaque here. */
 @media (max-width: 996px) {
   html[data-theme='dark'] .navbar {
+    --ifm-navbar-background-color: var(--ifm-background-color);
     backdrop-filter: none;
+    background-color: var(--ifm-background-color);
   }
 
   .navbar-sidebar {
@@ -321,6 +341,17 @@ main .container {
   scrollbar-color: var(--ifm-color-primary) transparent;
 }
 
+.markdown .docs-markdown-table[data-scrollable] {
+  margin-bottom: 0.4rem;
+}
+
+.markdown .docs-markdown-table__scroll-hint {
+  color: var(--ifm-font-color-secondary);
+  font-size: 0.85rem;
+  margin: 0 auto 2rem;
+  max-width: min(100%, 82rem);
+}
+
 .markdown .docs-markdown-table::before {
   background: linear-gradient(90deg, var(--ifm-color-primary), color-mix(in srgb, var(--ifm-color-primary) 10%, transparent));
   border-radius: 1rem 1rem 0 0;
@@ -427,15 +458,15 @@ main .container {
   font-weight: 700 !important;
   overflow-wrap: anywhere;
   white-space: normal !important;
-  width: 27% !important;
+  width: var(--docs-table-column-width, 27%) !important;
 }
 
 .markdown .docs-markdown-table__table:has(tbody td:nth-child(3)) tbody td:first-child {
-  width: 24% !important;
+  width: var(--docs-table-column-width, 24%) !important;
 }
 
 .markdown .docs-markdown-table__table:has(tbody td:nth-child(3)) tbody td:nth-child(2) {
-  width: 18% !important;
+  width: var(--docs-table-column-width, 18%) !important;
 }
 
 .markdown .docs-markdown-table__table:has(thead th [data-docs-table-status]) thead th:nth-child(2),
@@ -448,7 +479,7 @@ main .container {
 }
 
 .markdown .docs-markdown-table__table:not(:has(tbody td:nth-child(3))) tbody td:nth-child(2) {
-  width: 73% !important;
+  width: var(--docs-table-column-width, 73%) !important;
 }
 
 .markdown .docs-markdown-table__table tbody td + td {
@@ -526,7 +557,7 @@ html.examples-demo-page .docs-page-tabs__tab {
 .markdown .docs-page-tabs__tab:focus,
 html.examples-demo-page .docs-page-tabs__tab:hover,
 html.examples-demo-page .docs-page-tabs__tab:focus {
-  color: var(--ifm-color-primary);
+  color: var(--docs-accent-text);
   text-decoration: none;
 }
 
@@ -534,7 +565,24 @@ html.examples-demo-page .docs-page-tabs__tab:focus {
 html.examples-demo-page .docs-page-tabs__tab--active {
   background: linear-gradient(135deg, color-mix(in srgb, var(--ifm-color-primary) 20%, transparent), color-mix(in srgb, var(--ifm-color-primary) 7%, transparent));
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ifm-color-primary) 28%, transparent);
-  color: var(--ifm-color-primary-light);
+  color: var(--docs-accent-text);
+}
+
+/* One scrolling row on phones instead of up to five wrapped rows. */
+@media (max-width: 640px) {
+  .markdown .docs-page-tabs,
+  html.examples-demo-page .docs-page-tabs {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scrollbar-width: none;
+  }
+
+  .markdown .docs-page-tabs > *,
+  html.examples-demo-page .docs-page-tabs > * {
+    flex: 0 0 auto;
+    white-space: nowrap;
+  }
 }
 
 .markdown .docs-api-card-grid {
@@ -592,8 +640,16 @@ html[data-theme='dark'] .markdown .docs-api-card__meta {
     margin-right: auto;
   }
 
-  .markdown .docs-markdown-table__table {
+  .markdown .docs-markdown-table__table:has(> :is(thead, tbody) > tr > :nth-child(4)) {
     min-width: 40rem;
+  }
+
+  /* Let compact tables size their columns to the content, including merged headers. */
+  .markdown .docs-markdown-table__table:not(:has(> :is(thead, tbody) > tr > :nth-child(4))) {
+    --docs-table-column-width: auto;
+    display: table;
+    overflow: visible;
+    table-layout: auto;
   }
 
   .markdown .docs-api-card-grid {
@@ -687,7 +743,8 @@ body:has(.benchmark-page) footer.theme-layout-footer {
   background: var(--ifm-color-primary);
   border: 1px solid var(--ifm-color-primary);
   border-radius: 4px;
-  color: #fff;
+  /* White on the primary fill is 2.6:1. */
+  color: var(--ifm-color-black);
   cursor: pointer;
   font: inherit;
   font-weight: 600;

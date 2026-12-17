@@ -1,11 +1,11 @@
 import styled from 'styled-components';
 import {isMobile} from '../common';
 
+/** Themed heading for a category in the example gallery. */
 export const ExampleHeader = styled.div`
   font: bold 20px/28px var(--ifm-font-family-base);
-  color: var(--ifm-color-gray-800);
+  color: var(--ifm-heading-color);
   margin: 0 20px;
-  border-bottom: 1px solid 20px;
   display: inline-block;
   padding: 20px 20px 4px 0;
 `;
@@ -20,27 +20,24 @@ export const ExamplesGroup = styled.main`
   padding: 16px;
 `;
 
+/** Link containing the example thumbnail or logo and its title. */
 export const ExampleCard = styled.a`
   cursor: pointer;
   text-decoration: none;
   width: 50%;
   max-width: 240px;
   line-height: 0;
-  outline: none;
   padding: 4px;
   position: relative;
-  > img {
-    aspect-ratio: 16 / 9;
-    object-fit: cover;
-    transition-property: filter;
-    transition-duration: var(--ifm-transition-slow);
-    transition-timing-function: var(--ifm-transition-timing-default);
-  }
+
   &:hover {
     box-shadow: var(--ifm-global-shadow-md);
+    text-decoration: none;
   }
-  &:hover > img {
-    filter: contrast(0.2);
+
+  &:focus-visible {
+    outline: 2px solid var(--ifm-link-color);
+    outline-offset: -2px;
   }
   ${isMobile} {
     width: 33%;
@@ -51,6 +48,21 @@ export const ExampleCard = styled.a`
   }
 `;
 
+/** Reserves thumbnail space independently of the image's loading state. */
+export const ExampleThumbnail = styled.div`
+  aspect-ratio: 16 / 9;
+  background: var(--ifm-background-surface-color);
+  overflow: hidden;
+
+  > img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+`;
+
+/** Reserves the same thumbnail space for example logos. */
 export const ExampleLogo = styled.div`
   display: flex;
   justify-content: center;
@@ -66,6 +78,7 @@ export const ExampleLogo = styled.div`
   }
 `;
 
+/** Shows the title as a caption on touch and as an overlay on mouse or keyboard focus. */
 export const ExampleTitle = styled.div`
   position: absolute;
   display: flex;
@@ -84,7 +97,37 @@ export const ExampleTitle = styled.div`
   transition-property: opacity;
   transition-duration: var(--ifm-transition-slow);
   transition-timing-function: var(--ifm-transition-timing-default);
-  &:hover {
+  ${ExampleCard}:focus-visible & {
     opacity: 1;
+    background: rgba(8, 17, 31, 0.86);
+  }
+
+  @media (hover: hover) {
+    ${ExampleCard}:hover & {
+      opacity: 1;
+      background: rgba(8, 17, 31, 0.86);
+    }
+  }
+
+  @media (hover: none) {
+    position: static;
+    opacity: 1;
+    width: auto;
+    height: auto;
+    border: 0;
+    color: var(--ifm-font-color-base);
+    font-size: 0.875rem;
+    line-height: 1.3;
+    padding: 6px 2px 10px;
+    transition: none;
+
+    ${ExampleCard}:focus-visible & {
+      background: transparent;
+    }
+
+    small {
+      color: var(--ifm-font-color-secondary);
+      font-size: 0.75rem;
+    }
   }
 `;

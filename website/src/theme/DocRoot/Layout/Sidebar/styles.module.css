@@ -1,0 +1,28 @@
+.compactSidebar {
+  flex: 0 0 clamp(11rem, 25vw, 15rem);
+  min-width: 0;
+  border-inline-end: 1px solid var(--ifm-toc-border-color);
+}
+
+.compactSidebar > nav {
+  position: sticky;
+  top: var(--ifm-navbar-height);
+  max-height: calc(100dvh - var(--ifm-navbar-height));
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+}
+
+.compactSidebar + main {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+/* Keep the navigation and article in their respective viewport segments. */
+@media (horizontal-viewport-segments: 2) {
+  .compactSidebar {
+    flex-basis: env(viewport-segment-width 0 0, 25vw);
+    margin-inline-end: calc(
+      env(viewport-segment-left 1 0, 0px) - env(viewport-segment-right 0 0, 0px)
+    );
+  }
+}

@@ -33,6 +33,10 @@ and unknown layouts/attributes are outside this initial profile.
 
 ## Appearance
 
+Set `generateNormals: true` to generate one unit ECEF normal per face for a mesh without
+source normals. The raw and Draco outputs use the same face normals and preserve authored
+normals when present. Degenerate triangles are rejected when generating normals.
+
 Raw and Draco geometry store vertex colors as four UInt8 channels. Supply linear RGB or RGBA
 through `COLOR_0` as Float32 values in [0, 1] or normalized Uint8/Uint16 values. RGB channels
 use sRGB encoding. Alpha is linear and defaults to 255 for RGB input.

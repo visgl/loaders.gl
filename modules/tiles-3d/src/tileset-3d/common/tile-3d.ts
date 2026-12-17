@@ -121,12 +121,17 @@ export type Tile3DProps = {
 export type TileChildrenState = 'unloaded' | 'loading' | 'ready' | 'failed';
 
 /**
- * A Tile3DHeader represents a tile as Tileset3D. When a tile is first created, its content is not loaded;
+ * A Tile3D represents a tile in a Tileset3D. When a tile is first created, its content is not loaded;
  * the content is loaded on-demand when needed based on the view.
  * Do not construct this directly, instead access tiles through {@link Tileset3D#tileVisible}.
  */
 export class Tile3D {
   tileset: Tileset3D;
+  /**
+   * Source-specific tile descriptor retained for compatibility.
+   * @deprecated Use the runtime tile properties for traversal and rendering, metadata for
+   * the tile metadata entity, or getI3STileAttributeInfo(tile) for I3S attribute resources.
+   */
   header: any;
   id: string;
   url: string;

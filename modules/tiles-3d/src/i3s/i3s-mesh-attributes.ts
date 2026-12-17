@@ -16,6 +16,13 @@ export interface I3SMeshFeatures {
   readonly featureIdField: string;
   /** Original legacy batch-table row for each retained feature. */
   readonly sourceBatchRows?: readonly number[];
+  /** Original structural-metadata table and row for each retained feature. */
+  readonly sourcePropertyTableRows?: {
+    /** Index in the source glTF propertyTables array. */
+    readonly tableIndex: number;
+    /** Original property-table row indices in feature batch order. */
+    readonly rows: readonly number[];
+  };
   /** Explicit authorization to represent int64/uint64 values as exact decimal strings. */
   readonly integer64Encoding?: 'decimal-string';
   /** Explicit SLPK field names keyed by source Arrow column name. */

@@ -25,6 +25,7 @@ loaders.gl 5 organizes loaders, writers, and sources by data family. Install a p
 and import the format you use. See the [Upgrade Guide](./upgrade-guide.md#upgrading-to-v50)
 for stable v4 migrations.
 
+- **ArcGIS tile availability.** [MapServer](./modules/arcgis/arcgis-map-server.md#checking-cached-tile-availability) and [VectorTileServer](./modules/arcgis/arcgis-vector-tile-server.md#checking-vector-tile-availability) can check a batch of tile addresses before requesting payloads.
 - **CSV export.** [CSVWriter](./modules/tables/csv/api-reference/csv-writer.md) supports opt-in, precision-preserving ISO timestamp output. Table encoding helpers accept native Arrow tables with inferred writer types.
 - **Cloud and table data.** [Table sources](./modules/tables/README.md) support column and
   row selection across Parquet, Arrow, and lakehouse formats. [Core queries](./modules/core/query/README.md)
@@ -33,6 +34,7 @@ for stable v4 migrations.
   A remote `ParquetSource` discovers object identity with the four-byte header and can prefetch
   a configurable footer range. Sources on compatible hosts can opt into suffix ranges.
 - **Parquet footers from a manifest.** [ParquetSource](./modules/tables/parquet/api-reference/parquet-source.md#opening-with-a-supplied-footer) accepts a serialized footer with the file length and version, opens without reading the file's footer or tail, and rejects a stale footer.
+- **I3S attributes.** [`getI3STileAttributeInfo(tile)`](./modules/tiles-3d/api-reference/tile-3d.md#i3s-attribute-resources) returns attribute URLs, storage descriptors and fields without fetching data.
 - **Raster and scientific data.** [Raster](./modules/raster/README.md) supports range reads
   and terrain meshes. [Scientific](./modules/scientific/README.md) groups multidimensional
   arrays and VTK, NRRD, and PDB formats.
@@ -50,6 +52,9 @@ for stable v4 migrations.
   in MapView and GlobeView with either CPU or GPU styling.
 - **GeoTIFF transparency.** `RasterSourceLayer` honors alpha bands in RGB and grayscale GeoTIFFs,
   and shows tagged 8-bit RGB as stored. Grayscale with alpha uses CPU rendering.
+- **Read-only tile lists.** [Tileset2D](./modules/tiles/api-reference/tileset-2d.md#properties) protects shared tile order with a frozen array that is reused between rebuilds.
+- **Ranked ancestor coverage.** [Tileset2D.getCoverageTiles](./modules/tiles/api-reference/tileset-2d.md#getcoveragetilesselectedtiles-options) requests shared parents and coarse fallback tiles at levels chosen by each view.
+- **Shared 2D tile requests.** [Tileset2D](./modules/tiles/api-reference/tileset-2d.md) accepts a `source`, a shared request scheduler and a dedicated `Tile2DCache` with entry and byte limits. The new `Tile2D` class separates header metadata, content and request state. Views can retain ranked fallback tiles, preload a destination without changing the active traversal and detect option changes via `traversalRevision`. Adapters can supply a custom zoom rank, a geographic outline for prioritization and conservative culling bounds alongside native tile coordinates.
 - **Native raster tiles (experimental).** Discover GeoTIFF and GeoZarr matrices readable with the default bands through `nativeTileMatrixIds`. `readRasterTile` reads a storage tile or spatial chunk at its exact overview with edge padding and validity masks. The source validates explicit band selections against the requested matrix.
 - **3D content and tiles.** [Scene](./modules/scene/README.md) groups glTF, Draco, and mesh
   formats. [Tile Converter](./modules/tile-converter/README.md) defaults to the v5 engine.

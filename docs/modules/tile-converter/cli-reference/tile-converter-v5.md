@@ -89,6 +89,7 @@ tile tree and the dataset fits that profile.
 | `--integrated-mesh-policy as-3d-object` | | Authorize IntegratedMesh to SLPK as 3DObject. |
 | `--omit-feature-id` | Off | Omit the feature identifier attribute in SLPK. |
 | `--no-draco` | Off | Write uncompressed SLPK geometry. |
+| `--generate-normals` | Off | Generate flat normals for SLPK meshes that have no source normals. Degenerate triangles fail validation when normals must be generated. |
 | `--name NAME` | | Set the SLPK layer name. |
 | `--egm2008-grid PATH` | | Convert ellipsoidal heights with a local GeographicLib EGM2008 PGM grid up to 128 MiB. |
 | `--declare-egm2008-heights` | Off | Declare existing EGM2008 orthometric heights in 3D Tiles or 3TZ to SLPK output. |
@@ -268,11 +269,17 @@ nullable numeric fields that need an explicit I3S null replacement policy. The d
 `omitSourceProperties` list explicitly excludes unsupported legacy source columns.
 
 For inline GLBs, the draft uses the declared field types of one shared property-table class.
-Draft legacy and inline metadata separately. Review the returned mapping before using it,
+It proposes `utf8` for Boolean, enum, array, vector and matrix properties and lists their
+names in `schemaDraft.textPropertiesForReview`. Class-only conversion still requires an
+explicit mapping for those properties. Draft legacy and inline metadata separately. Review the returned mapping before using it,
 including the identifier field and any explicit I3S 64-bit or nullable field policies.
 
 Use `--feature-schema ./features.json` with either `convert` or `validate`. The local file
-contains the existing source mapping directly (no `features` or `i3sFeatures` wrapper):
+contains the existing source mapping directly (no `features` or `i3sFeatures` wrapper).
+Each primitive can reference one property table through its attribute-backed feature set.
+The referenced table must match `metadataClass`. Unreferenced property tables are ignored.
+
+For example:
 
 ```json
 {

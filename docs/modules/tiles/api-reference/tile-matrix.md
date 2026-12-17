@@ -117,7 +117,7 @@ const consumer = Symbol('native-frame');
 tileset.attachConsumer(consumer);
 const tiles = indices.map(index => tileset.getTile(index, true));
 tileset.updateConsumer(consumer, tiles, tiles);
-const payloads = await Promise.all(tiles.map(tile => tile.data));
+const payloads = await Promise.all(tiles.map(tile => tile.whenReady()));
 // Detach when this consumer no longer needs the tiles.
 tileset.detachConsumer(consumer);
 ```
@@ -133,6 +133,13 @@ the frame in the grid CRS. Source metadata's geographic `boundingBox` is not use
 extent, because it may be in a different CRS. Explicit `minZoom` and `maxZoom` restrict the
 coarse-to-fine ranks. An integer `zoomOffset` scales the target resolution by
 `2 ** -zoomOffset`, including for irregular level spacing.
+
+By default, the adapter clamps an underzoomed view to the minimum allowed rank.
+Set `underzoom: 'skip'` in `createTileMatrixTileset2DAdapter` to avoid requesting
+a large number of fine tiles when the view is zoomed out. The adapter compares
+the native rank after applying `zoomOffset` and returns an empty selection before
+enumerating tiles. An explicit traversal `extent` keeps the bounded selection at
+the allowed rank. The view frame itself always has an extent.
 
 A frame must already account for the relevant viewport and layer transform. Identity model matrices
 are accepted; non-identity matrices and non-null elevation ranges throw instead of silently
@@ -178,7 +185,8 @@ than 180. The hook also returns `null` if the conversion returns `null`, a non-f
 latitude outside [-90, 90], or throws, at a position that it converts. The cost is 4 to 6
 conversions per tile.
 
-The loaders.gl `Tileset2D` uses the tile's native bounding box and does not use either hook.
+With `toLngLat`, `Tileset2D` stores both results as `tile.outline` and `tile.cullBoundingBox`.
+The source still receives the native `tile.bbox`. Omit `toLngLat` to skip geographic conversion.
 
 ## Support by source
 

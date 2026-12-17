@@ -18,6 +18,10 @@ export type Tileset2DTraversalContext<ViewStateT> = {
   maxZoom?: number;
   /** Integer zoom offset applied during tile selection. */
   zoomOffset?: number;
+  /** Minimum view zoom at which the adapter should select tiles. */
+  visibleMinZoom?: number | null;
+  /** Maximum view zoom at which the adapter should select tiles. */
+  visibleMaxZoom?: number | null;
   /** Elevation range used during geospatial tile selection. */
   zRange?: ZRange | null;
   /** Optional model matrix applied by the surrounding layer stack. */
@@ -46,6 +50,8 @@ export type Tileset2DAdapter<ViewStateT> = {
   resolveTileIndex?: (index: TileIndex) => TileIndex;
   /** Returns a source/grid-scoped cache ID; omitted uses the legacy XYZ ID. */
   getTileId?: (index: TileIndex) => string;
+  /** Returns a finite coarse-to-fine rank for ordering and parent traversal. Defaults to index.z. */
+  getTileZoom?: (index: TileIndex) => number;
   /**
    * Returns a single parent, or null when no parent relationship is known.
    * In a nested TileMatrix grid, each fine tile fits inside one coarse tile, so its parent
@@ -73,9 +79,7 @@ export type Tileset2DAdapter<ViewStateT> = {
   ) => TileBoundingBox;
   /**
    * Returns an approximate ring of [longitude, latitude] positions, or null when unavailable.
-   * A sampled ring can be smaller than the tile. deck.gl uses it for request priority, and
-   * deck.gl versions without `getTileCullBoundingBox` also use it for culling. The loaders.gl
-   * `Tileset2D` does not use this hook.
+   * Stored on Tile2D for prioritization. Samples may miss curved edges, so never cull with them.
    */
   getTileOutline?: (
     context: Tileset2DTileContext<ViewStateT>,
@@ -85,7 +89,7 @@ export type Tileset2DAdapter<ViewStateT> = {
    * Returns a geographic box that contains the whole tile, or null when unavailable. deck.gl
    * culls tiles outside this box in geospatial views. `west > east` or `east > 180` marks a box
    * that crosses the antimeridian. A box 360 degrees or more wide matches all longitudes.
-   * deck.gl versions without this hook ignore it. The loaders.gl `Tileset2D` does not use it.
+   * Stored on Tile2D separately from native bounds and source request parameters.
    */
   getTileCullBoundingBox?: (
     context: Tileset2DTileContext<ViewStateT>,

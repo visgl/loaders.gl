@@ -6,7 +6,8 @@ import {Stats} from 'probe.gl/stats';
 
 type Handle = any;
 type DoneFunction = () => any;
-type GetPriorityFunction = () => number;
+/** Computes queue priority from the handle supplied when scheduling. */
+type GetPriorityFunction<HandleT = Handle> = (handle: HandleT) => number;
 type RequestResult = {
   done: DoneFunction;
 } | null;
@@ -100,15 +101,15 @@ export default class RequestScheduler {
    * @param handle
    * @param getPriority will be called when request "slots" open up,
    *    allowing the caller to update priority or cancel the request
-   *    Highest priority executes first, priority < 0 cancels the request
+   *    Lowest nonnegative value executes first, priority < 0 cancels the request
    * @returns a promise
    *   - resolves to a object (with a `done` field) when the request can be issued without queueing,
    *   - resolves to `null` if the request has been cancelled (by the callback return < 0).
    *     In this case the application should not issue the request
    */
-  scheduleRequest(
-    handle: Handle,
-    getPriority: GetPriorityFunction = () => 0
+  scheduleRequest<HandleT>(
+    handle: HandleT,
+    getPriority: GetPriorityFunction<HandleT> = () => 0
   ): Promise<RequestResult> {
     // Allows throttling to be disabled
     if (!this.props.throttleRequests) {
