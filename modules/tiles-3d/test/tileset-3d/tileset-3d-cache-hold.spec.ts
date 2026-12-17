@@ -214,3 +214,76 @@ test('Tileset3D#memory-adjusted SSE hold ends when the view or the cache budget 
   expect(tileset.selectedTiles.length, 'selects the root and its children').toBeGreaterThan(1);
   tileset.destroy();
 });
+
+test('Tileset3D culls each view against its own frustum in either traversal order', async () => {
+  const distant = new WebMercatorViewport({
+    id: 'distant',
+    width: 800,
+    height: 600,
+    longitude: -73,
+    latitude: 40,
+    zoom: 15
+  });
+  const tileset = await createTileset({});
+  try {
+    for (const views of [
+      [VIEWPORT, distant],
+      [distant, VIEWPORT]
+    ]) {
+      await tileset.selectTiles(views);
+      await waitForLoads(tileset);
+      expect(tileset.roots[VIEWPORT.id].isVisible).toBe(true);
+      expect(tileset.roots[distant.id].isVisible).toBe(false);
+    }
+  } finally {
+    tileset.destroy();
+  }
+});
+
+test('Tileset3D releases the SSE hold when only the projection mode changes', async () => {
+  const maximumScreenSpaceError = await getMaximumScreenSpaceError();
+  const tileset = await createTileset({
+    cacheBytes: CACHE_BYTES,
+    maximumCacheOverflowBytes: 0,
+    maximumScreenSpaceError
+  });
+  try {
+    await runFrames(tileset, VIEWPORT, FRAME_COUNT);
+    const held = tileset.memoryAdjustedScreenSpaceError;
+    expect(held).toBeGreaterThan(maximumScreenSpaceError);
+    // Keep the camera vectors, frustum and pixel scale identical to isolate the projection flag.
+    const orthographic = Object.create(VIEWPORT, {orthographic: {value: true}});
+    await tileset.selectTiles(orthographic);
+    expect(tileset.memoryAdjustedScreenSpaceError).toBeLessThan(held);
+  } finally {
+    tileset.destroy();
+  }
+});
+
+test('Tileset3D releases a held threshold only for changed cache and SSE settings', async () => {
+  const tileset = await createTileset({cacheBytes: 1000, maximumCacheOverflowBytes: 0});
+  try {
+    await runFrames(tileset, VIEWPORT, 1);
+    const usage = tileset.gpuMemoryUsageInBytes;
+    for (const setting of ['maximumCacheOverflowBytes', 'maximumScreenSpaceError'] as const) {
+      tileset.gpuMemoryUsageInBytes = tileset.cacheBytes + tileset.maximumCacheOverflowBytes + 1;
+      tileset.adjustScreenSpaceError();
+      const raised = tileset.memoryAdjustedScreenSpaceError;
+      tileset.gpuMemoryUsageInBytes = usage;
+
+      tileset.maximumCacheOverflowBytes = tileset.options.maximumCacheOverflowBytes;
+      tileset.setProps({maximumScreenSpaceError: tileset.options.maximumScreenSpaceError});
+      tileset.adjustScreenSpaceError();
+      expect(tileset.memoryAdjustedScreenSpaceError).toBe(raised);
+      if (setting === 'maximumCacheOverflowBytes') {
+        tileset.maximumCacheOverflowBytes = TILE_BYTES;
+      } else {
+        tileset.setProps({maximumScreenSpaceError: tileset.options.maximumScreenSpaceError / 2});
+      }
+      tileset.adjustScreenSpaceError();
+      expect(tileset.memoryAdjustedScreenSpaceError).toBeLessThan(raised);
+    }
+  } finally {
+    tileset.destroy();
+  }
+});

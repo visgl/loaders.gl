@@ -1376,8 +1376,13 @@ function getTraversalViewState(frameStates: FrameState[], modelMatrix?: Matrix4 
       frameState.height,
       frameState.sseDenominator,
       viewport.width,
+      viewport.orthographic ? 1 : 0,
       viewport.metersPerPixel ?? 0
     );
+    // Off-center projections and near/far changes can leave the camera and pixel scale unchanged.
+    for (const plane of frameState.cullingVolume.planes) {
+      parts.push(...plane.normal, plane.distance);
+    }
   }
   return parts.join(',');
 }
