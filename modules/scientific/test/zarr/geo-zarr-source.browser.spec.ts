@@ -12,10 +12,11 @@ test('GeoZarrLoader supports browser-relative store metadata', async () => {
   const metadata = await source.getMetadata();
   expect(metadata.crs).toBe('EPSG:4326');
   expect(metadata.spatialDimensions).toEqual(['y', 'x']);
-  expect(metadata.boundingBox).toEqual([
-    [-20, -6.7],
-    [23.9, 10]
-  ]);
+  const [[minimumX, minimumY], [maximumX, maximumY]] = metadata.boundingBox!;
+  expect(minimumX).toBeCloseTo(-20, 9);
+  expect(minimumY).toBeCloseTo(-6.7, 9);
+  expect(maximumX).toBeCloseTo(23.9, 9);
+  expect(maximumY).toBeCloseTo(10, 9);
 });
 test('GeoZarrRasterSource reads regular CF coordinates and raster windows in browsers', async () => {
   const source = createInMemoryGeoZarrSource();

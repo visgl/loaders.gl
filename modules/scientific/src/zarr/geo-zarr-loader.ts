@@ -667,14 +667,11 @@ export class GeoZarrRasterSource
       declaredRegistration === 'node'
         ? convertNodeTransformToPixelTransform(coordinateTransform)
         : coordinateTransform;
+    // spatial:bbox is approximate. The transform locates the data, so reads and clipping use the
+    // grid extent. A smaller declared box would otherwise cut off valid cells.
+    const boundingBox = getTransformBoundingBox(transform, width, height);
+    // Keep the declared box in the source metadata for discovery.
     const declaredBoundingBox = normalizeBoundingBox(attributes['spatial:bbox']);
-    const boundingBox =
-      declaredRegistration === 'pixel' &&
-      declaredBoundingBox &&
-      // An antimeridian box has xmin > xmax; RasterSource bounds cannot wrap, so use the grid extent.
-      declaredBoundingBox[0] <= declaredBoundingBox[2]
-        ? toRasterBoundingBox(declaredBoundingBox)
-        : getTransformBoundingBox(transform, width, height);
     const coordinateReferenceSystem =
       options?.coordinateReferenceSystem ||
       normalizeDeclaredCoordinateReferenceSystem(attributes) ||
@@ -871,14 +868,6 @@ function normalizeBoundingBox(value: unknown): [number, number, number, number] 
   return Array.isArray(value) && value.length === 4 && value.every(Number.isFinite)
     ? (value as [number, number, number, number])
     : null;
-}
-
-/** Converts a flat `[minimumX, minimumY, maximumX, maximumY]` box to RasterSource form. */
-function toRasterBoundingBox(boundingBox: [number, number, number, number]): RasterBoundingBox {
-  return [
-    [boundingBox[0], boundingBox[1]],
-    [boundingBox[2], boundingBox[3]]
-  ];
 }
 
 /** Returns `spatial:transform_type`; the spatial convention defaults an omitted value to `affine`. */
