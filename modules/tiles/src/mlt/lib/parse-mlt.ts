@@ -29,49 +29,12 @@ import {
   getDataTypeFromArray
 } from '@loaders.gl/core/schema-utils';
 import type {Feature as MLTFeature} from '@maplibre/mlt';
-import * as maplibreMLT from '../libs/mlt-decoder.mjs';
+import {decodeTile, GEOMETRY_TYPE} from '@maplibre/mlt';
 
 import type {MLTLoaderOptions} from '../mlt-loader';
 import {MLT_DEFAULT_OPTIONS} from '../mlt-loader';
 
-type DecodeTile = (
-  tile: Uint8Array,
-  geometryScaling?: undefined,
-  idWithinMaxSafeInteger?: boolean
-) => any;
-
-const decodeTile = (() => {
-  const mltModule = maplibreMLT as unknown as {
-    decodeTile?: DecodeTile;
-    default?: {decodeTile?: DecodeTile};
-  };
-  const decodedTile = mltModule.decodeTile ?? mltModule.default?.decodeTile;
-  if (!decodedTile) {
-    throw new Error('MLT Loader: decodeTile export missing from @maplibre/mlt');
-  }
-  // The upstream Float64 ID fast path does not expand nullable LongId values.
-  // Its full integer path preserves null positions and exact IDs.
-  return (tile: Uint8Array) => decodedTile(tile, undefined, false);
-})();
-
 type MLTOptions = Required<MLTLoaderOptions>['mlt'];
-const GEOMETRY_TYPE = ((): Record<string, number> => {
-  const mltModule = maplibreMLT as unknown as {
-    GEOMETRY_TYPE?: {[name: string]: number};
-    default?: {GEOMETRY_TYPE?: {[name: string]: number}};
-  };
-  return (
-    mltModule.GEOMETRY_TYPE ||
-    mltModule.default?.GEOMETRY_TYPE || {
-      POINT: 0,
-      LINESTRING: 1,
-      POLYGON: 2,
-      MULTIPOINT: 3,
-      MULTILINESTRING: 4,
-      MULTIPOLYGON: 5
-    }
-  );
-})();
 
 type MLTFeatureTable = {
   name?: string;
@@ -152,7 +115,8 @@ function parseToArrowTable(arrayBuffer: ArrayBuffer, options: MLTOptions): arrow
   }
 
   const tile = new Uint8Array(arrayBuffer);
-  const featureTables = getFeatureTables(decodeTile(tile));
+  // Use the full integer path to preserve nullable and exact 64-bit IDs.
+  const featureTables = getFeatureTables(decodeTile(tile, undefined, false));
   const selectedLayers =
     options.layers && options.layers.length > 0
       ? options.layers
@@ -671,7 +635,8 @@ function parseToGeojsonFeatures(arrayBuffer: ArrayBuffer, options: MLTOptions): 
   }
 
   const tile = new Uint8Array(arrayBuffer);
-  const featureTables = getFeatureTables(decodeTile(tile));
+  // Use the full integer path to preserve nullable and exact 64-bit IDs.
+  const featureTables = getFeatureTables(decodeTile(tile, undefined, false));
 
   const features: Feature[] = [];
 
