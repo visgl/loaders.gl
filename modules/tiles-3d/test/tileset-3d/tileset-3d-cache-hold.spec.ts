@@ -191,6 +191,19 @@ test('Tileset3D#memory-adjusted SSE hold ends when the view or the cache budget 
     heldScreenSpaceError
   );
 
+  // Neither an empty update nor a mirror-only update traverses a new camera.
+  await tileset.selectTiles([]);
+  await runFrames(tileset, VIEWPORT, 1);
+  expect(tileset.memoryAdjustedScreenSpaceError, 'an empty update keeps the hold').toBe(
+    heldScreenSpaceError
+  );
+  tileset.setProps({viewportTraversersMap: {view: 'view', distant: 'view'}});
+  await tileset.selectTiles(DISTANT_VIEWPORT);
+  await runFrames(tileset, VIEWPORT, 1);
+  expect(tileset.memoryAdjustedScreenSpaceError, 'a skipped update keeps the hold').toBe(
+    heldScreenSpaceError
+  );
+
   // Setting the same budget again does not end the hold.
   tileset.setProps({cacheBytes: CACHE_BYTES});
   await runFrames(tileset, VIEWPORT, 1);

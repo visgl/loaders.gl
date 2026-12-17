@@ -720,11 +720,14 @@ export class Tileset3D {
         frameStates[viewport.id] = getFrameState(viewport, this._frameNumber);
       }
     }
-    // Set the view state before traversal: traversal can end synchronously and adjust the SSE.
-    const viewState = getTraversalViewState(frameStates, this.modelMatrix);
-    if (viewState !== this._traversalViewState) {
-      this._releaseMemoryAdjustedScreenSpaceError();
-      this._traversalViewState = viewState;
+    // Empty and mirror-only updates have no traversal, so keep the last traversed view.
+    // A traversal can finish synchronously and adjust SSE, so record the view before starting.
+    if (viewportsToTraverse.length > 0) {
+      const viewState = getTraversalViewState(frameStates, this.modelMatrix);
+      if (viewState !== this._traversalViewState) {
+        this._releaseMemoryAdjustedScreenSpaceError();
+        this._traversalViewState = viewState;
+      }
     }
 
     for (const viewport of preparedViewports) {
