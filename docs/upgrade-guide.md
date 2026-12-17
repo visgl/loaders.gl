@@ -30,10 +30,6 @@ Timestamp columns change Arrow type and timezone. This is a public change:
   `Timestamp<MILLISECOND, UTC>` and `timestamp-nanos` fields `Timestamp<NANOSECOND, UTC>`. The
   `local-timestamp-*` types read as timestamps in their unit without a timezone. Before, the
   nanosecond and local types were numbers or `bigint` values.
-- `ParquetLoader` and `ParquetSource` return `TIMESTAMP` columns with `isAdjustedToUTC` as
-  timestamps with timezone `UTC`. Local timestamps keep no timezone.
-- `ParquetWriter` writes a timestamp without a timezone as a local `TIMESTAMP`, which reads back
-  without a timezone. Give the Arrow type a timezone, such as `UTC`, to write an instant.
 - loaders.gl schemas describe a timestamp with a timezone as
   `{type: 'timestamp', unit, timezone}`. Timestamps without a timezone keep the
   `timestamp-*` names.
@@ -45,10 +41,6 @@ that compares Arrow types by class or string must accept the unit and timezone. 
 `arrow.DataType.isTimestamp(type)` and read `type.unit` and `type.timezone`, rather than
 `instanceof arrow.TimestampMicrosecond`: after worker transport, the type is the base
 `arrow.Timestamp` class.
-
-`AvroWriter` now throws when a timestamp conversion would lose precision or overflow, and when a
-timestamp with a timezone is written to an Avro `local-timestamp-*` type. Write to a finer unit,
-or to an Avro `timestamp-*` type.
 
 `GLBLoader` returns native Arrow tables and record batches. Replace reads of the former
 `glb.json` property with `getGLBJSONBytes(table)` from `@loaders.gl/scene/glb` followed by

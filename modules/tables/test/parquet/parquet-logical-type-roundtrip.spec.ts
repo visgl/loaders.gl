@@ -93,8 +93,40 @@ test('ParquetJS logical types round-trip into exact Arrow vectors', async () => 
   const timeNanosSchema = metadata.schema.find(field => field.name === 'timeNanos');
   const timestampNanosSchema = metadata.schema.find(field => field.name === 'timestampNanos');
   expect(timeNanosSchema?.logicalType?.TIME?.isAdjustedToUTC).toBe(true);
-  // A timestamp without a timezone is a local timestamp, as in Arrow C++.
-  expect(timestampNanosSchema?.logicalType?.TIMESTAMP?.isAdjustedToUTC).toBe(false);
+  expect(timestampNanosSchema?.logicalType?.TIMESTAMP?.isAdjustedToUTC).toBe(true);
+});
+
+test('ParquetWriter writes a timestamp with a timezone as it writes one without', async () => {
+  const input: ObjectRowTable = {
+    shape: 'object-row-table',
+    schema: {
+      fields: [
+        {name: 'instant', type: {type: 'timestamp', unit: 'nanosecond', timezone: 'UTC'}},
+        {name: 'local', type: 'timestamp-nanosecond'}
+      ],
+      metadata: {}
+    },
+    data: [{instant: TIMESTAMP_NANOS, local: TIMESTAMP_NANOS}]
+  };
+
+  const parquetBuffer = await encode(input, ParquetWriter, {worker: false});
+  const metadata = await new ParquetReader(new BlobFile(parquetBuffer)).getFileMetadata();
+  const {name: _instantName, ...instantSchema} = metadata.schema.find(
+    field => field.name === 'instant'
+  )!;
+  const {name: _localName, ...localSchema} = metadata.schema.find(
+    field => field.name === 'local'
+  )!;
+  expect(instantSchema).toEqual(localSchema);
+  expect(instantSchema.logicalType?.TIMESTAMP?.isAdjustedToUTC).toBe(true);
+
+  const output = await load(parquetBuffer, ParquetJSLoader, {
+    core: {worker: false},
+    parquet: {shape: 'arrow'}
+  });
+  expect(output).toHaveProperty('numRows');
+  if (!('numRows' in output)) return;
+  expect(output.getChild('instant')?.data[0].values[0]).toBe(TIMESTAMP_NANOS);
 });
 
 /** Reads one little-endian signed Arrow Decimal128/256 value from its word buffer. */

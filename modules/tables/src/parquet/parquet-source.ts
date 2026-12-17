@@ -4,8 +4,6 @@
 
 import {convertParquetRowGroupToArrow} from './lib/parsers/parse-parquet-to-arrow-js';
 import {
-  convertParquetColumnsToArrow,
-  convertTimestampColumnsToDates,
   hasNativeGeoArrowList,
   materializeParquetArrowColumns
 } from './lib/arrow/materialize-parquet-arrow-columns';
@@ -32,6 +30,7 @@ import type {
   TableScanSource
 } from '@loaders.gl/core/loader-utils';
 import type {ArrayType, Schema} from '@loaders.gl/core/schema';
+import {convertTable} from '@loaders.gl/core/schema-utils';
 import {getGeoMetadata} from '@loaders.gl/core/schema';
 
 import {getSchemaFromParquetReader} from './lib/parsers/get-parquet-schema';
@@ -1181,11 +1180,7 @@ export class ParquetSource
       : undefined;
     const localRowCount = sourceRowIndices?.length ?? Number(rowGroup.num_rows);
     const localRowIndices = predicate
-      ? filterParquetRowIndices(
-          predicate,
-          convertTimestampColumnsToDates(initialization.parquetSchema, columns),
-          localRowCount
-        )
+      ? filterParquetRowIndices(predicate, columns, localRowCount)
       : undefined;
     const rowIndices = localRowIndices?.map(rowIndex => sourceRowIndices?.[rowIndex] ?? rowIndex);
     const outputColumns = localRowIndices
@@ -1942,7 +1937,7 @@ function createParquetBatch(
   rowCount: number,
   rowGroupRowIndices?: readonly number[]
 ): ParquetDecodedBatch {
-  const arrowTable = convertParquetColumnsToArrow(schema, columns);
+  const arrowTable = convertTable({shape: 'columnar-table', schema, data: columns}, 'arrow');
   return createParquetBatchFromArrow(
     metadata,
     rowGroupIndex,

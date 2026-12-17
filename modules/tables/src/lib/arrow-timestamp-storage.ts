@@ -45,18 +45,3 @@ export function viewTimestampStorageData<T extends arrow.DataType>(
   // Omitted buffers default to the existing ones.
   return data.clone(type, data.offset, data.length, data.nullCount, undefined, children);
 }
-
-/**
- * Builds a vector from JavaScript values in which timestamps are exact bigint epoch counts in
- * the unit of their Arrow type.
- */
-export function makeTimestampCountVector<T extends arrow.DataType>(
-  values: readonly unknown[],
-  type: T
-): arrow.Vector<T> {
-  const storageType = getTimestampStorageType(type);
-  if (storageType === type)
-    return arrow.vectorFromArray(values as unknown[], type) as arrow.Vector<T>;
-  const storage = arrow.vectorFromArray(values as unknown[], storageType);
-  return new arrow.Vector(storage.data.map(data => viewTimestampStorageData(data, type)));
-}
