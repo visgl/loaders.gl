@@ -2,6 +2,16 @@
 
 ## v5.0
 
+### v5.0.11
+
+- Decode nested MLT properties and give each MLT property column one exact Arrow type. Import the published MLT decoder directly (#4835–#4837).
+- Read GeoZarr `spatial:transform_type` and antimeridian boxes, and take GeoZarr bounds from `spatial:transform` (#4828, #4830).
+- Resolve the coordinate names in 3D Tiles draft 2.0 implicit templates (#4833).
+- Hold the memory-adjusted screen-space error of `Tileset3D` while the view does not change (#4832).
+- Read FlatGeobuf `DateTime` columns as ISO 8601 text. Before, `FlatGeobufLoader` failed on these columns (#4767).
+- Reuse idle browser workers for MVT tile requests. Set `core.reuseWorkers: false` to disable reuse (#4829).
+- Upgrade math.gl to 5.0.7, update the semver and vite lockfile entries, and fix the MapLibre Tile repository link (#4827, #4831, #4834, #4838).
+
 ### v5.0.10
 
 - Expose a read-only Tileset2D tile list and replace ancestor placeholders when selected tiles finish loading (#4822, #4823).
