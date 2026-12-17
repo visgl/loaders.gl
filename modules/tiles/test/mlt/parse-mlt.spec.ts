@@ -4,9 +4,12 @@
 
 import {beforeEach, describe, expect, test, vi} from 'vitest';
 
-vi.mock('../../src/mlt/libs/mlt-decoder.mjs', () => ({decodeTile: vi.fn()}));
+vi.mock('@maplibre/mlt', async importOriginal => ({
+  ...(await importOriginal<typeof import('@maplibre/mlt')>()),
+  decodeTile: vi.fn()
+}));
 
-import {decodeTile} from '../../src/mlt/libs/mlt-decoder.mjs';
+import {decodeTile} from '@maplibre/mlt';
 import {parseMLT} from '../../src/mlt/lib/parse-mlt';
 
 const decodeTileMock = vi.mocked(decodeTile);
