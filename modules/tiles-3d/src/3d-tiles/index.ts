@@ -73,6 +73,7 @@ export type {
 export {Tiles3DSource} from '../tileset-3d/format-3d-tiles/tiles-3d-source';
 export type {ImplicitTilingStats} from '../tileset-3d/format-3d-tiles/tiles-3d-source';
 export type {ImplicitAvailability} from '../tileset-3d/format-3d-tiles/implicit-tiling';
+export type {ImplicitCoordinateNames} from '../tileset-3d/format-3d-tiles/implicit-tiling';
 export type {ImplicitSubtreeReference} from '../tileset-3d/format-3d-tiles/implicit-tiling';
 export type {ImplicitTileHeader} from '../tileset-3d/format-3d-tiles/implicit-tiling';
 export type {ImplicitTilingDescriptor} from '../tileset-3d/format-3d-tiles/implicit-tiling';

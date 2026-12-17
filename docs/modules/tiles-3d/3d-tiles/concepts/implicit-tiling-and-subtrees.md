@@ -57,7 +57,11 @@ An explicit tile stores its child headers directly in `children`. An implicit ro
 - a `QUADTREE` or `OCTREE` subdivision scheme;
 - `subtreeLevels`, the number of tile levels described by each subtree file;
 - `availableLevels`, the total number of available global levels, including level zero;
-- content and subtree URI templates containing `{level}`, `{x}`, `{y}`, and, for octrees, `{z}`;
+- content and subtree URI templates containing `{level}`, `{x}`, `{y}`, and, for octrees, `{z}`.
+  Draft 2.0 templates can also use the coordinate names of the bounding volume shape:
+  `{right}`, `{forward}`, `{up}` for a box, `{longitude}`, `{latitude}`, `{height}` for an
+  ellipsoid region, `{radius}`, `{angle}`, `{height}` for a cylinder region, and `{x}`, `{y}`,
+  `{height}` for an S2 cell;
 - one bounding volume and geometric error from which descendant values are derived.
 
 The source tileset is still authoritative. Lazy loading changes when availability metadata is requested, not the tile coordinates, refinement mode, geometric error, or final selected LOD.

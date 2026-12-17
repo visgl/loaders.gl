@@ -23,8 +23,15 @@ type RunnerState = {
   runner: TaskRunner;
   /** Queued and active loader requests. */
   requests: number;
+  /** Keep idle workers reachable by destroyWorkerTasks until they expire. */
+  expiry?: ReturnType<typeof setTimeout>;
 };
 
+/**
+ * Retain initialized browser code between nearby tile requests. 120 s kept three MVT workers
+ * across a four-view route on TVs, where 30 s let them stop between views.
+ */
+const IDLE_MS = 120_000;
 let runners = new WeakMap<WorkerObject, RunnerState>();
 const activeRunners = new Set<RunnerState>();
 /** Fallback shims only for nullable legacy factories; URL tasks are owned by math.gl. */
@@ -146,6 +153,7 @@ export async function preloadWorker(
 export async function destroyWorkerTasks(reason?: unknown): Promise<void> {
   const previous = [...activeRunners];
   activeRunners.clear();
+  for (const state of previous) clearTimeout(state.expiry);
   runners = new WeakMap();
   const previousUrls = [...moduleWorkerUrls.values()];
   moduleWorkerUrls.clear();
@@ -170,6 +178,14 @@ function getTask(worker: WorkerObject, options: WorkerOptions): WorkerTask {
       ...(create
         ? {create: () => create() ?? createModuleWorker(getWorkerURL(worker, options))}
         : {url: getWorkerURL(worker, options)}),
+      ...(isBrowser &&
+      !create &&
+      !getConfiguredWorkerURL(worker, options) &&
+      worker.workerReusable &&
+      options.reuseWorkers !== false &&
+      options.core?.reuseWorkers !== false
+        ? {reuseVersion: worker.version}
+        : {}),
       capabilities: {atomic: true, streaming: true}
     }
   };
@@ -207,6 +223,7 @@ async function openSession(
   if (!state) {
     state = {
       runner: new TaskRunner({
+        workerIdleTimeoutMs: IDLE_MS,
         maxConcurrency: isMobile
           ? (options.maxMobileConcurrency ?? 1)
           : (options.maxConcurrency ?? 3)
@@ -257,6 +274,7 @@ async function openSession(
     };
     channel.port1.start();
   }
+  clearTimeout(runnerState.expiry);
   runnerState.requests++;
   activeRunners.add(runnerState);
   let released = false;
@@ -265,7 +283,13 @@ async function openSession(
     if (released) return;
     released = true;
     runnerState.requests--;
-    if (!runnerState.requests) activeRunners.delete(runnerState);
+    if (!runnerState.requests) {
+      if (worker.workerReusable && isBrowser && activeRunners.has(runnerState)) {
+        runnerState.expiry = setTimeout(() => activeRunners.delete(runnerState), IDLE_MS);
+      } else {
+        activeRunners.delete(runnerState);
+      }
+    }
   };
   let handle: InitializedTask<WorkerTask>;
   try {
@@ -288,9 +312,9 @@ async function openSession(
     /** Releases the worker and callback channel on success, failure, and early stream return. */
     async close() {
       try {
+        closeChannel();
         await handle.close();
       } finally {
-        closeChannel();
         releaseRunner();
       }
     }

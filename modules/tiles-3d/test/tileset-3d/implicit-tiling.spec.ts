@@ -400,6 +400,37 @@ test('implicit URL templates replace coordinates case-insensitively', () => {
     '/3/4/5/6'
   );
 });
+test('implicit URL templates keep 1.1 names and leave draft 2.0 names unresolved', () => {
+  expect(
+    replaceImplicitUrlTemplate('/{level}/{x}/{y}/{z}/{right}/{longitude}/{height}', {
+      level: 3,
+      x: 4,
+      y: 5,
+      z: 6
+    })
+  ).toBe('/3/4/5/6/{right}/{longitude}/{height}');
+});
+test.each([
+  ['box', ['right', 'forward', 'up']],
+  ['ellipsoid region', ['longitude', 'latitude', 'height']],
+  ['cylinder region', ['radius', 'angle', 'height']],
+  ['s2', ['x', 'y', 'height']]
+] as const)('implicit URL templates replace draft 2.0 %s coordinate names', (_shape, names) => {
+  const coordinates = {level: 3, x: 4, y: 5, z: 6};
+  const template = `/{level}/{${names[0]}}/{${names[1]}}/{${names[2]}}`;
+  expect(replaceImplicitUrlTemplate(template, coordinates, {}, names)).toBe('/3/4/5/6');
+  expect(replaceImplicitUrlTemplate('/{x}/{y}/{z}', coordinates, {}, names)).toBe('/4/5/6');
+});
+test('implicit URL template properties take precedence over draft 2.0 coordinate names', () => {
+  expect(
+    replaceImplicitUrlTemplate(
+      '/{level}/{longitude}/{latitude}/{height}',
+      {level: 3, x: 4, y: 5, z: 6},
+      {height: 'tall'},
+      ['longitude', 'latitude', 'height']
+    )
+  ).toBe('/3/4/5/tall');
+});
 test('draft subtree attributes and property rows override computed implicit values', () => {
   const descriptor = createDescriptor({
     contentUrlTemplate: 'https://example.com/{level}/{tileId}/{timestamp}.glb',

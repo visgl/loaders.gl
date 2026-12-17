@@ -86,6 +86,8 @@ export type WorkerObject<
   version: string;
   /** Built-in capability or explicit worker URL. */
   worker?: string | boolean;
+  /** The module worker can initialize a fresh task after destroying its previous state. */
+  workerReusable?: boolean;
   /** Whether the parser supports stateful streaming. */
   workerInBatches?: boolean;
   /** Browser artifact name. */
