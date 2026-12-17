@@ -29,6 +29,7 @@ import {GeoJSONFormat, NDGeoJSONFormat} from '@loaders.gl/tables/geojson';
 import {JSONFormat, NDJSONFormat} from '@loaders.gl/tables/json';
 import {KMLFormat, KMZFormat} from '@loaders.gl/geospatial/kml';
 import {GPXFormat} from '@loaders.gl/geospatial/gpx';
+import {TopoJSONFormat} from '@loaders.gl/geospatial/topojson';
 import {TCXFormat} from '@loaders.gl/geospatial/tcx';
 import {ADSBFormat} from '@loaders.gl/scientific/adsb';
 import {AISFormat} from '@loaders.gl/scientific/ais';
@@ -113,6 +114,7 @@ const FORMAT_EXPORTS = [
   ['KMZFormat', KMZFormat, 'zip'],
   ['GPXFormat', GPXFormat, 'xml'],
   ['TCXFormat', TCXFormat, 'xml'],
+  ['TopoJSONFormat', TopoJSONFormat, 'json'],
   ['ADSBFormat', ADSBFormat, 'json'],
   ['AISFormat', AISFormat, 'text'],
   ['GTFSFormat', GTFSFormat, 'zip'],

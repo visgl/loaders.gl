@@ -250,6 +250,7 @@ export type {
 export type {
   getGLTFAccessor,
   getGLTFAccessorValue,
+  getGLTFAccessorFloatValue,
   setGLTFAccessorValue,
   GLTFAccessorReference
 } from './gltf/lib/api/gltf-accessors';

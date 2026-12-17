@@ -3,7 +3,11 @@
 // Copyright (c) vis.gl contributors
 
 import {Matrix4} from '@math.gl/core/matrix';
-import {get3DTilesSpatialReference} from '@loaders.gl/tiles-3d/spatial';
+import {
+  get3DTilesSpatialReference,
+  type TilesetSpatialReference
+} from '@loaders.gl/tiles-3d/spatial';
+import {inheritMeshSourceSpatialReference} from './spatial-conversion.js';
 import {
   TileConversionError,
   createBoundedMemoryTileConversionSink,
@@ -113,6 +117,8 @@ export interface MeshHierarchyTilesetSinkOptions {
   readonly resourceSink?: BoundedMemoryTileConversionSink;
   /** Expanded inspection (inspectNestedTilesets: true) used by the selected source; at most 32 document placements. */
   readonly inspection: BrowserTilesetConversionInspection;
+  /** Caller-declared fallback when the root has no CRS. */
+  readonly sourceSpatialReference?: TilesetSpatialReference;
   /** Every inspected content placement, with no duplicates or omissions; at most 64. */
   readonly resourceIds: readonly string[];
   /** Maximum combined GLB and final JSON bytes retained by the sink. */
@@ -121,28 +127,41 @@ export interface MeshHierarchyTilesetSinkOptions {
   readonly maxPositionError: number;
 }
 
+/** Explicit budgets for complete replacement hierarchy qualification. */
+export interface MeshHierarchyLimits {
+  /** Maximum binary content placements in the input hierarchy. */
+  readonly maxMeshes: number;
+  /** Maximum tiles including contentless ancestors and external references. */
+  readonly maxTiles: number;
+  /** Maximum expanded document placements. */
+  readonly maxDocuments: number;
+}
+
 /** Qualifies a complete explicit tree of inspected document placements before any geometry is read. */
 export function prepareMeshHierarchy(
   inspection: BrowserTilesetConversionInspection,
-  resourceIds: readonly string[]
+  resourceIds: readonly string[],
+  sourceSpatialReference?: TilesetSpatialReference,
+  limits: MeshHierarchyLimits = {maxMeshes: 64, maxTiles: 256, maxDocuments: 32}
 ): MeshHierarchy {
   /** Rejects hierarchy profiles whose semantics cannot be retained. */
   const rejectHierarchy: (message: string) => never = message => {
     throw new TileConversionError('MESH_HIERARCHY_UNSUPPORTED', message);
   };
-  if (!inspection.documents?.length || inspection.documents.length > 32)
+  if (!inspection.documents?.length || inspection.documents.length > limits.maxDocuments)
     rejectHierarchy(
-      'Hierarchy preservation requires expanded metadata inspection of at most 32 explicit document placements'
+      `Hierarchy preservation requires expanded metadata inspection of at most ${limits.maxDocuments} explicit document placements`
     );
+  const requested = new Set(resourceIds);
   if (
     !resourceIds.length ||
-    resourceIds.length > 64 ||
-    new Set(resourceIds).size !== resourceIds.length ||
+    resourceIds.length > limits.maxMeshes ||
+    requested.size !== resourceIds.length ||
     resourceIds.length !== inspection.resources.length ||
-    inspection.resources.some(resource => !resourceIds.includes(resource.resourceId))
+    inspection.resources.some(resource => !requested.has(resource.resourceId))
   )
     rejectHierarchy(
-      'Hierarchy preservation requires every content placement, without duplicates (at most 64)'
+      `Hierarchy preservation requires every content placement, without duplicates (at most ${limits.maxMeshes})`
     );
   const entryTransform = new Matrix4();
   if (
@@ -189,7 +208,7 @@ export function prepareMeshHierarchy(
     get3DTilesSpatialReference(document as Parameters<typeof get3DTilesSpatialReference>[0])
   );
   const spatialReference = createTiles3DConversionSpatialContext(
-    spatialReferences[0]
+    inheritMeshSourceSpatialReference(spatialReferences[0], sourceSpatialReference)
   ).spatialReference;
   if (
     spatialReference.status !== 'native' ||
@@ -204,12 +223,9 @@ export function prepareMeshHierarchy(
     );
   for (const reference of spatialReferences.slice(1)) {
     // Match selected-mesh decoding: only an absent, unambiguous declaration inherits the entry frame.
-    const inherited =
-      reference.crs.state === 'absent' &&
-      reference.coordinateEpoch === undefined &&
-      !reference.verticalCrs &&
-      !reference.warnings.length;
-    const context = createTiles3DConversionSpatialContext(inherited ? spatialReference : reference);
+    const context = createTiles3DConversionSpatialContext(
+      inheritMeshSourceSpatialReference(reference, spatialReference)
+    );
     if (
       context.spatialReference.status !== 'native' ||
       context.spatialReference.sourceCrs !== spatialReference.sourceCrs ||
@@ -245,7 +261,8 @@ export function prepareMeshHierarchy(
       refine: inheritedRefine
     } = stack.pop()!;
     const document = documents[documentIndex];
-    if (nodes.length >= 256) rejectHierarchy('Hierarchy preservation supports at most 256 tiles');
+    if (nodes.length >= limits.maxTiles)
+      rejectHierarchy(`Hierarchy preservation supports at most ${limits.maxTiles} tiles`);
     if (
       !tile ||
       typeof tile !== 'object' ||
@@ -379,8 +396,8 @@ export function prepareMeshHierarchy(
         refine: undefined
       });
     }
-    if (nodes.length + stack.length + (tile.children?.length ?? 0) > 256)
-      rejectHierarchy('Hierarchy preservation supports at most 256 tiles');
+    if (nodes.length + stack.length + (tile.children?.length ?? 0) > limits.maxTiles)
+      rejectHierarchy(`Hierarchy preservation supports at most ${limits.maxTiles} tiles`);
     for (let child = (tile.children?.length ?? 0) - 1; child >= 0; child--)
       stack.push({
         tile: tile.children![child],
@@ -421,7 +438,11 @@ export function prepareMeshHierarchy(
 export function createMeshHierarchyTilesetSink(
   options: MeshHierarchyTilesetSinkOptions
 ): MeshTilesetSink {
-  const hierarchy = prepareMeshHierarchy(options.inspection, options.resourceIds);
+  const hierarchy = prepareMeshHierarchy(
+    options.inspection,
+    options.resourceIds,
+    options.sourceSpatialReference
+  );
   const extensions = structuredClone(
     (options.inspection.tileset as {extensions?: Record<string, unknown>}).extensions
   );

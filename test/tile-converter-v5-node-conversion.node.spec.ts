@@ -13,11 +13,12 @@ import {
   convertFeatureAttributesToArrowBatches
 } from '@loaders.gl/tile-converter/v5/adapters';
 import {GLTFLoader} from '@loaders.gl/scene/gltf';
-import {GLTFScenegraph} from '@loaders.gl/scene/api';
+import {GLTFScenegraph, getGLTFAccessorValue} from '@loaders.gl/scene/api';
 import {GLTFWriter} from '@loaders.gl/scene/gltf/bundled';
 import {BlobFile} from '@loaders.gl/core/loader-utils';
 import {parse3DTilesArchive} from '@loaders.gl/tiles-3d/api';
 import {Tile3DWriter, Tiles3DArchiveWriter} from '@loaders.gl/tiles-3d/3d-tiles/bundled';
+import {I3SContentLoader} from '@loaders.gl/tiles-3d/i3s';
 import {parseSLPKArchive} from '@loaders.gl/tiles-3d/api';
 import {
   convertNodeTileset,
@@ -679,10 +680,120 @@ test('CLI feature schema preserves exact identifiers and nullable strings throug
     expect.arrayContaining([expect.objectContaining({code: 'I3S_INTEGER_DECIMAL_STRING'})])
   );
 
+  await writeFile(
+    mapping,
+    JSON.stringify({
+      metadataClass: 'building',
+      sourceFeatureIdProperty: 'feature_id',
+      integer64Encoding: 'decimal-string'
+    })
+  );
+  expect(await runTileConverterCLI(slpkArguments, destinations), stderr.join('\n')).toBe(0);
+  expect(JSON.parse(stdout.pop()!).report.outputResources).toBe(1);
+  expect(
+    await runTileConverterCLI(['inspect', input, '--draft-feature-schema'], destinations)
+  ).toBe(0);
+  expect(JSON.parse(stdout.pop()!)).toMatchObject({
+    featureSchema: {
+      metadataClass: 'building',
+      featureIdField: 'feature_id_2',
+      schema: {
+        fields: [
+          {name: 'feature_id', type: 'uint64'},
+          {name: 'feature_id_2', type: 'uint32', nullable: false},
+          {name: 'label', type: 'utf8', nullable: true}
+        ]
+      }
+    },
+    schemaDraft: {sampledTables: 1, skippedContents: 0}
+  });
+
   expect(
     await runTileConverterCLI(['inspect', input, '--feature-schema', mapping], destinations)
   ).toBe(1);
   expect(JSON.parse(stderr.pop()!).code).toBe('CLI_USAGE_ERROR');
+});
+
+test('CLI schema drafting proposes explicit text mappings for composite GLB properties', async () => {
+  const input = join(directory, 'input', 'composite-schema.json');
+  const mesh = GLTFWriter.encodeSync!({
+    json: {
+      asset: {version: '2.0'},
+      extensionsUsed: ['EXT_structural_metadata'],
+      extensions: {
+        EXT_structural_metadata: {
+          schema: {
+            enums: {state: {values: [{name: 'open', value: 0}]}},
+            classes: {
+              building: {
+                properties: {
+                  enabled: {type: 'BOOLEAN'},
+                  state: {type: 'ENUM', enumType: 'state'},
+                  tags: {type: 'STRING', array: true},
+                  offset: {type: 'VEC3', componentType: 'FLOAT32'},
+                  basis: {type: 'MAT2', componentType: 'FLOAT64'},
+                  label: {type: 'STRING'}
+                }
+              }
+            }
+          },
+          propertyTables: [{class: 'building', count: 1}]
+        }
+      }
+    },
+    buffers: []
+  });
+  await writeFile(join(directory, 'input', 'composite-schema.glb'), new Uint8Array(mesh));
+  await writeFile(
+    input,
+    JSON.stringify({...root, root: {...root.root, content: {uri: 'composite-schema.glb'}}})
+  );
+  const stdout: string[] = [];
+  const stderr: string[] = [];
+  const status = await runTileConverterCLI(['inspect', input, '--draft-feature-schema'], {
+    stdout: line => stdout.push(line),
+    stderr: line => stderr.push(line)
+  });
+  expect(status, stderr.join('\n')).toBe(0);
+  const report = JSON.parse(stdout[0]);
+  const textFields = ['basis', 'enabled', 'offset', 'state', 'tags'];
+  expect(report.schemaDraft.textPropertiesForReview).toEqual(textFields);
+  expect(report.featureSchema.schema.fields).toEqual(
+    expect.arrayContaining(textFields.map(name => ({name, type: 'utf8', nullable: true})))
+  );
+});
+
+test('CLI schema drafting reports an external glTF schema explicitly', async () => {
+  const input = join(directory, 'input', 'external-feature-schema.json');
+  const mesh = GLTFWriter.encodeSync!({
+    json: {
+      asset: {version: '2.0'},
+      extensionsUsed: ['EXT_structural_metadata'],
+      extensions: {
+        EXT_structural_metadata: {
+          schemaUri: 'unloaded-schema.json',
+          propertyTables: [{class: 'building', count: 1}]
+        }
+      }
+    },
+    buffers: []
+  });
+  await writeFile(join(directory, 'input', 'external-feature.glb'), new Uint8Array(mesh));
+  await writeFile(
+    input,
+    JSON.stringify({...root, root: {...root.root, content: {uri: 'external-feature.glb'}}})
+  );
+  const stderr: string[] = [];
+  expect(
+    await runTileConverterCLI(['inspect', input, '--draft-feature-schema'], {
+      stdout: () => {},
+      stderr: message => stderr.push(message)
+    })
+  ).toBe(1);
+  expect(JSON.parse(stderr[0])).toMatchObject({
+    code: 'SCHEMA_DRAFT_EXTERNAL',
+    message: 'Schema drafting uses only inline GLB metadata'
+  });
 });
 
 test('CLI converts ordered multi-content and multi-primitive tiles into indexed 3TZ without flattening', async () => {
@@ -834,7 +945,7 @@ test('CLI validates inline ECEF metadata and converts unchanged box bounds into 
   }
 });
 
-test('CLI names a raw SLPK and declares its EGM2008 heights', async () => {
+test('CLI names a raw SLPK, generates normals and declares its EGM2008 heights', async () => {
   /** Destination for the existing tiny nested triangle fixture. */
   const output = join(directory, 'named-raw.slpk');
   expect(
@@ -849,6 +960,7 @@ test('CLI names a raw SLPK and declares its EGM2008 heights', async () => {
         '--output',
         output,
         '--no-draco',
+        '--generate-normals',
         '--declare-egm2008-heights',
         '--max-output-bytes',
         String(128 * 1024 * 1024),
@@ -870,6 +982,9 @@ test('CLI names a raw SLPK and declares its EGM2008 heights', async () => {
       JSON.parse(new TextDecoder().decode(await archive.getFile('3dSceneLayer.json')))
     ).toMatchObject({
       name: 'Buildings',
+      geometryDefinitions: [
+        {geometryBuffers: [expect.objectContaining({normal: {type: 'Float32', component: 3}})]}
+      ],
       spatialReference: {wkid: 4326, vcsWkid: 3855, latestVcsWkid: 3855},
       heightModelInfo: {
         heightModel: 'gravity_related_height',
@@ -887,10 +1002,13 @@ test('CLI inspects B3DM feature tables and drafts a separate mapping', async () 
   const scene = new GLTFScenegraph({json: {asset: {version: '2.0'}}});
   const mesh = scene.addMesh({
     attributes: {
-      POSITION: {value: new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0]), size: 3},
-      _BATCHID: {value: new Uint16Array([0, 0, 0]), size: 1}
+      POSITION: {
+        value: new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0, 2, 0, 0, 3, 0, 0, 2, 1, 0]),
+        size: 3
+      },
+      _BATCHID: {value: new Uint16Array([0, 0, 0, 1, 1, 1]), size: 1}
     },
-    indices: new Uint16Array([0, 1, 2])
+    indices: new Uint16Array([0, 1, 2, 3, 4, 5])
   });
   scene.setDefaultScene(scene.addScene({nodeIndices: [scene.addNode({meshIndex: mesh})]}));
   scene.createBinaryChunk();
@@ -947,14 +1065,17 @@ test('CLI inspects B3DM feature tables and drafts a separate mapping', async () 
     mappingPath,
     JSON.stringify({...report.featureSchema, i3sNumericNullValues: {height: -1}})
   );
+  const slpk = join(directory, 'draft-statistics.slpk');
   expect(
     await runTileConverterCLI(
       [
-        'validate',
+        'convert',
         input,
         '--all-contents',
         '--output-format',
         'slpk',
+        '--output',
+        slpk,
         '--no-draco',
         '--feature-schema',
         mappingPath
@@ -963,6 +1084,47 @@ test('CLI inspects B3DM feature tables and drafts a separate mapping', async () 
     ),
     stderr.join('\n')
   ).toBe(0);
+  const archive = await parseSLPKArchive(
+    new BlobFile(new Blob([new Uint8Array(await readFile(slpk))]))
+  );
+  try {
+    const layer = JSON.parse(new TextDecoder().decode(await archive.getFile('3dSceneLayer.json')));
+    const numeric = layer.statisticsInfo.find((field: {name: string}) => field.name === 'height');
+    const category = layer.statisticsInfo.find((field: {name: string}) => field.name === 'gml_id');
+    expect(
+      JSON.parse(
+        new TextDecoder().decode(
+          await archive.getFile(
+            new URL(numeric.href, 'https://example.invalid/').pathname.slice(1),
+            'http'
+          )
+        )
+      )
+    ).toMatchObject({
+      count: 2,
+      min: -1,
+      max: 10.5,
+      avg: 4.75
+    });
+    expect(
+      JSON.parse(
+        new TextDecoder().decode(
+          await archive.getFile(
+            new URL(category.href, 'https://example.invalid/').pathname.slice(1),
+            'http'
+          )
+        )
+      )
+    ).toMatchObject({
+      totalValuesCount: 2,
+      mostFrequentValues: [
+        {value: 'B0', count: 1},
+        {value: 'B1', count: 1}
+      ]
+    });
+  } finally {
+    await archive.close();
+  }
 });
 
 test('CLI validates all nested 3D Tiles content without explicit resource IDs', async () => {
@@ -1016,9 +1178,12 @@ test('Node CLI can raise the inspection budget above 32 document placements', as
   expect(JSON.parse(output[0]).resources).toHaveLength(32);
 });
 
-test('Node CLI raises the SLPK content and primitive budget above 64', async () => {
-  const input = join(directory, 'input', 'mesh-budget.json');
-  const output = join(directory, 'mesh-budget.slpk');
+test.each([
+  false,
+  true
+])('Node CLI raises the SLPK mesh budget above 64 (preserve hierarchy %s)', async preserveHierarchy => {
+  const input = join(directory, 'input', `mesh-budget-${preserveHierarchy}.json`);
+  const output = join(directory, `mesh-budget-${preserveHierarchy}.slpk`);
   await writeFile(
     input,
     JSON.stringify({
@@ -1026,9 +1191,11 @@ test('Node CLI raises the SLPK content and primitive budget above 64', async () 
       root: {
         ...root.root,
         content: undefined,
+        refine: 'REPLACE',
+        boundingVolume: preserveHierarchy ? {sphere: [0, 0, 0, 10]} : root.root.boundingVolume,
         children: Array.from({length: 65}, () => ({
           ...nested.root,
-          boundingVolume: root.root.boundingVolume,
+
           content: {uri: 'nested/triangle.glb'}
         }))
       }
@@ -1042,12 +1209,15 @@ test('Node CLI raises the SLPK content and primitive budget above 64', async () 
     'slpk',
     '--output',
     output,
-    '--no-draco'
+    '--no-draco',
+    ...(preserveHierarchy
+      ? ['--preserve-hierarchy', '--slpk-lod-threshold', '64', '--source-crs', 'EPSG:4978']
+      : [])
   ];
   const errors: string[] = [];
   const callbacks = {stdout: () => {}, stderr: (line: string) => errors.push(line)};
   expect(await runTileConverterCLI(argumentsList, callbacks)).toBe(1);
-  expect(errors.pop()).toContain('1 and 64');
+  expect(errors.pop()).toContain(preserveHierarchy ? 'at most 64' : '1 and 64');
   expect(await runTileConverterCLI([...argumentsList, '--max-meshes', '65'], callbacks)).toBe(0);
   const archive = await parseSLPKArchive(
     new BlobFile(new Blob([new Uint8Array(await readFile(output))]))
@@ -1168,7 +1338,7 @@ test('SLPK replacement hierarchy retains parent geometry, child links and explic
       {index: 2, parentIndex: 1, children: [], lodThreshold: 0, mesh: {geometry: {resource: 2}}}
     ]);
     expect(page.nodes[2].obb.center[2] - page.nodes[1].obb.center[2]).toBeCloseTo(5);
-    expect(page.nodes[1].obb.halfSize[0]).toBeGreaterThan(5);
+    expect(Math.max(...page.nodes[1].obb.halfSize)).toBeGreaterThan(5);
     const parent = JSON.parse(
       new TextDecoder().decode(await archive.getFile('nodes/1/3dNodeIndexDocument.json'))
     );
@@ -1184,6 +1354,220 @@ test('SLPK replacement hierarchy retains parent geometry, child links and explic
       new TextDecoder().decode(await archive.getFile('nodes/2/3dNodeIndexDocument.json'))
     );
     expect(child).toMatchObject({level: 2, parentNode: {id: '1', href: '../1'}});
+  } finally {
+    await archive.close();
+  }
+});
+
+test('CLI converts the meshopt fixture with nonzero geometry and both feature IDs', async () => {
+  const fixture = join('test', 'data', 'i3s-meshopt-positions');
+  const destination = join(directory, 'quantized.3tz');
+  const errors: string[] = [];
+  expect(
+    await runTileConverterCLI(
+      [
+        'convert',
+        join(fixture, 'tileset.json'),
+        '--all-contents',
+        '--feature-schema',
+        join(fixture, 'schema.i3s.json'),
+        '--output-format',
+        '3tz',
+        '--output',
+        destination
+      ],
+      {stdout: () => {}, stderr: line => errors.push(line)}
+    ),
+    errors.join('\n')
+  ).toBe(0);
+  const archive = await parse3DTilesArchive(
+    new BlobFile(new Blob([new Uint8Array(await readFile(destination))]))
+  );
+  try {
+    const tileset = JSON.parse(new TextDecoder().decode(await archive.getFile('tileset.json')));
+    const box = tileset.root.boundingVolume.box;
+    // ECEF half extents of the uncompressed fixture, within its original quantization error.
+    for (const [index, extent] of [
+      [3, 30.55],
+      [7, 23.25],
+      [11, 17.16]
+    ]) {
+      expect(Math.abs(box[index] - extent)).toBeLessThan(0.01);
+    }
+    const gltf = await parse(await archive.getFile('meshes/0.glb'), GLTFLoader, {
+      core: {worker: false, useLocalLibraries: true}
+    });
+    const mesh = gltf.json.meshes![0].primitives[0];
+    expect(
+      Array.from(new Set(mesh.extensions!.EXT_mesh_features.featureIds[0].data)).sort()
+    ).toEqual([0, 1]);
+    expect(getGLTFAccessorValue(gltf, mesh.indices!).length).toBe(72);
+  } finally {
+    await archive.close();
+  }
+});
+
+test('CLI declares native ECEF for a root box without source CRS metadata', async () => {
+  const input = join(directory, 'input', 'root-box-crs.json');
+  const output = join(directory, 'root-box-crs.slpk');
+  await writeFile(
+    input,
+    JSON.stringify({
+      ...root,
+      root: {
+        ...root.root,
+        boundingVolume: {box: [0, 0, 0, 10, 0, 0, 0, 10, 0, 0, 0, 10]},
+        content: {uri: 'nested/triangle.glb'}
+      }
+    })
+  );
+  const argumentsList = [input, '--all-contents', '--output-format', 'slpk'];
+  const errors: string[] = [];
+  const streams = {
+    stdout: () => {},
+    stderr: (message: string) => errors.push(message)
+  };
+  expect(await runTileConverterCLI(['validate', ...argumentsList], streams)).toBe(1);
+  expect(JSON.parse(errors.pop()!)).toMatchObject({
+    code: 'MESH_SOURCE_FRAME_UNSUPPORTED',
+    message: expect.stringContaining('TILESET_CRS_GEOCENTRIC')
+  });
+  expect(
+    await runTileConverterCLI(['validate', ...argumentsList, '--source-crs', 'EPSG:4326'], streams)
+  ).toBe(1);
+  expect(JSON.parse(errors.pop()!)).toMatchObject({
+    code: 'INVALID_NODE_CONVERSION_OPTIONS'
+  });
+  expect(
+    await runTileConverterCLI(
+      ['convert', ...argumentsList, '--source-crs', 'EPSG:4978', '--output', output, '--no-draco'],
+      streams
+    ),
+    errors.join('\n')
+  ).toBe(0);
+  const archive = await parseSLPKArchive(
+    new BlobFile(new Blob([new Uint8Array(await readFile(output))]))
+  );
+  try {
+    const page = JSON.parse(new TextDecoder().decode(await archive.getFile('nodepages/0.json')));
+    expect(page.nodes[1].obb.center[0]).toBeCloseTo(0, 3);
+    expect(page.nodes[1].obb.center[1]).toBeCloseTo(0, 3);
+    expect(page.nodes[1].obb.center[2]).toBeCloseTo(0.5, 4);
+  } finally {
+    await archive.close();
+  }
+});
+
+test.each([
+  {format: 'slpk', options: ['--slpk-lod-threshold', '64', '--no-draco']},
+  {format: '3d-tiles', options: []}
+])('CLI applies the declared ECEF fallback when preserving $format hierarchy', async ({
+  format,
+  options
+}) => {
+  const input = join(directory, 'input', 'hierarchy-without-crs.json');
+  const hierarchy = JSON.parse(await readFile(join(directory, 'input', 'hierarchy.json'), 'utf8'));
+  delete hierarchy.extensions;
+  await writeFile(input, JSON.stringify(hierarchy));
+
+  const stdout: string[] = [];
+  const stderr: string[] = [];
+  const streams = {
+    stdout: (message: string) => stdout.push(message),
+    stderr: (message: string) => stderr.push(message)
+  };
+  expect(
+    await runTileConverterCLI(
+      [
+        'validate',
+        input,
+        '--all-contents',
+        '--preserve-hierarchy',
+        '--source-crs',
+        'EPSG:4978',
+        '--output-format',
+        format,
+        ...options
+      ],
+      streams
+    ),
+    stderr.join('\n')
+  ).toBe(0);
+  expect(JSON.parse(stdout.pop()!).report.outputResources).toBeGreaterThanOrEqual(2);
+});
+
+test('CLI preserves portable RGB colors and both feature IDs from issue 4752', async () => {
+  const fixture = join('test', 'data', 'i3s-portable-vertex-colors');
+  const output = join(directory, 'portable-colors.slpk');
+  const errors: string[] = [];
+  expect(
+    await runTileConverterCLI(
+      [
+        'convert',
+        join(fixture, 'tileset.json'),
+        '--all-contents',
+        '--feature-schema',
+        join(fixture, 'schema.i3s.json'),
+        '--output-format',
+        'slpk',
+        '--output',
+        output
+      ],
+      {stdout: () => {}, stderr: message => errors.push(message)}
+    ),
+    errors.join('\n')
+  ).toBe(0);
+  const archive = await parseSLPKArchive(
+    new BlobFile(new Blob([new Uint8Array(await readFile(output))]))
+  );
+  try {
+    const layer = JSON.parse(new TextDecoder().decode(await archive.getFile('3dSceneLayer.json')));
+    const [raw, draco] = layer.geometryDefinitions[0].geometryBuffers;
+    expect(raw.color).toEqual({type: 'UInt8', component: 4});
+    expect(draco.compressedAttributes.attributes).toContain('color');
+    const geometry = await archive.getFile('nodes/1/geometries/0.bin');
+    const header = new DataView(geometry);
+    expect([header.getUint32(0, true), header.getUint32(4, true)]).toEqual([72, 2]);
+    const colors = new Uint8Array(geometry, 8 + 72 * 12, 72 * 4);
+    // Source vertices have linear RGB (0.8, 0.8, 0.8), encoded as opaque sRGB.
+    expect(Array.from(colors)).toEqual(Array.from({length: 72}, () => [231, 231, 231, 255]).flat());
+    const featureOffset = colors.byteOffset + colors.byteLength;
+    expect([
+      header.getBigUint64(featureOffset, true),
+      header.getBigUint64(featureOffset + 8, true)
+    ]).toEqual([0n, 1n]);
+    expect(Array.from(new Uint32Array(geometry, featureOffset + 16))).toEqual([0, 11, 12, 23]);
+    const field = layer.attributeStorageInfo.find(
+      (storage: {name: string}) => storage.name === 'feature_id'
+    );
+    const rows = await archive.getFile(`nodes/1/attributes/${field.key}/0.bin`);
+    expect(Array.from(new Int32Array(rows, 4))).toEqual([0, 1]);
+    const page = JSON.parse(new TextDecoder().decode(await archive.getFile('nodepages/0.json')));
+    const content = (await parse(
+      await archive.getFile('nodes/1/geometries/1.bin'),
+      I3SContentLoader,
+      {
+        core: {worker: false, useLocalLibraries: true},
+        i3s: {
+          _tileOptions: {isDracoGeometry: true, mbs: [...page.nodes[1].obb.center, 50]},
+          _tilesetOptions: {store: layer.store, geometryDefinitions: layer.geometryDefinitions}
+        }
+      }
+    ))!;
+    const trianglesPerFeature = [0, 0];
+    const indices = content.indices!;
+    for (let triangle = 0; triangle < indices.length; triangle += 3) {
+      const owner = Number(content.featureIds[indices[triangle]]);
+      for (let corner = 0; corner < 3; corner++) {
+        const vertex = Number(indices[triangle + corner]);
+        expect(content.featureIds[vertex]).toBe(owner);
+        expect(
+          Array.from(content.attributes.colors.value.slice(vertex * 4, vertex * 4 + 4))
+        ).toEqual([231, 231, 231, 255]);
+      }
+      trianglesPerFeature[owner]++;
+    }
+    expect(trianglesPerFeature).toEqual([12, 12]);
   } finally {
     await archive.close();
   }

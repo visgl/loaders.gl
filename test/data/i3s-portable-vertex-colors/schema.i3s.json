@@ -1,0 +1,113 @@
+{
+ "metadataClass": "fme_feature",
+ "integer64Encoding": "decimal-string",
+ "schema": {
+  "fields": [
+   {
+    "name": "feature_id",
+    "type": "int32",
+    "nullable": false
+   },
+   {
+    "name": "demo_buffer",
+    "type": "utf8",
+    "nullable": true
+   },
+   {
+    "name": "demo_char",
+    "type": "utf8",
+    "nullable": true
+   },
+   {
+    "name": "demo_date",
+    "type": "utf8",
+    "nullable": true
+   },
+   {
+    "name": "demo_datetime",
+    "type": "utf8",
+    "nullable": true
+   },
+   {
+    "name": "demo_int16",
+    "type": "int32",
+    "nullable": true
+   },
+   {
+    "name": "demo_int32",
+    "type": "int32",
+    "nullable": true
+   },
+   {
+    "name": "demo_int64",
+    "type": "int64",
+    "nullable": true
+   },
+   {
+    "name": "demo_int8",
+    "type": "int32",
+    "nullable": true
+   },
+   {
+    "name": "demo_json",
+    "type": "utf8",
+    "nullable": true
+   },
+   {
+    "name": "demo_logical",
+    "type": "utf8",
+    "nullable": true
+   },
+   {
+    "name": "demo_number",
+    "type": "float64",
+    "nullable": true
+   },
+   {
+    "name": "demo_real32",
+    "type": "float64",
+    "nullable": true
+   },
+   {
+    "name": "demo_real64",
+    "type": "float64",
+    "nullable": true
+   },
+   {
+    "name": "demo_time",
+    "type": "utf8",
+    "nullable": true
+   },
+   {
+    "name": "demo_uint16",
+    "type": "int32",
+    "nullable": true
+   },
+   {
+    "name": "demo_uint32",
+    "type": "float64",
+    "nullable": true
+   },
+   {
+    "name": "demo_uint64",
+    "type": "uint64",
+    "nullable": true
+   },
+   {
+    "name": "demo_uint8",
+    "type": "int32",
+    "nullable": true
+   },
+   {
+    "name": "demo_varchar",
+    "type": "utf8",
+    "nullable": true
+   },
+   {
+    "name": "demo_xml",
+    "type": "utf8",
+    "nullable": true
+   }
+  ]
+ }
+}

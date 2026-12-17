@@ -387,7 +387,29 @@ test.each([
   }).rejects.toThrow();
 });
 
+test('class-only mapping uses the table referenced by the feature set', async () => {
+  const {runtime} = await createRuntime(true, payload => {
+    const gltf = payload.gltf.json;
+    const tables = gltf.extensions.EXT_structural_metadata.propertyTables;
+    tables.unshift({...tables[0], properties: {}});
+    gltf.meshes[0].primitives[0].extensions.EXT_mesh_features.featureIds[0].propertyTable = 1;
+  });
+  const source = createMeshTilesetConversionSource(runtime, {
+    features: {metadataClass: FEATURES.metadataClass, sourceFeatureIdProperty: 'source_id'}
+  });
+  const identifiers = [];
+  for await (const resource of source.read(await source.inspect())) {
+    identifiers.push(resource.features?.batches[0].getChild('feature_id')?.get(0));
+  }
+  expect(identifiers).toEqual([9007199254740993n]);
+});
+
 test.each([
+  [
+    'out-of-range property table',
+    (payload: any) =>
+      (payload.gltf.json.meshes[0].primitives[0].extensions.EXT_mesh_features.featureIds[0].propertyTable = 1)
+  ],
   [
     'class',
     (payload: any) =>
@@ -634,7 +656,10 @@ test.each([
   await expect(async () => {
     for await (const _resource of source.read(await source.inspect())) {
     }
-  }).rejects.toMatchObject({code: 'MESH_FEATURE_PROPERTY_UNSUPPORTED'});
+  }).rejects.toMatchObject({
+    code:
+      kind === 'array' ? 'MESH_FEATURE_PROPERTY_UNAVAILABLE' : 'MESH_FEATURE_PROPERTY_UNSUPPORTED'
+  });
 });
 
 test('the I3S codec raw opt-out retains a readable raw geometry resource', async () => {
@@ -676,3 +701,126 @@ function updateFeatureRow(payload: any, row: number): void {
   value[0] = row;
   setGLTFAccessorValue(payload.gltf, reference, value);
 }
+
+test.each([
+  {uv: new Int8Array([-128, 64]), normalized: true, expected: [-1, 64 / 127]},
+  {uv: new Uint16Array([4, 10]), normalized: false, expected: [4, 10]}
+])('decodes quantized positions, normals, and UVs before applying node transforms', async ({
+  uv,
+  normalized,
+  expected
+}) => {
+  const component = 32768;
+  const {runtime} = await createRuntime(false, ({gltf}) => {
+    const attributes = gltf.json.meshes[0].primitives[0].attributes;
+    const accessorIndex = attributes.POSITION;
+    const values = new Uint16Array(getGLTFAccessorValue(gltf, accessorIndex).length);
+    values[0] = component;
+    setGLTFAccessorValue(gltf, accessorIndex, values);
+    gltf.json.accessors[accessorIndex].normalized = true;
+    const normalValues = new Int8Array(values.length);
+    const textureCoordinates = new (uv instanceof Int8Array ? Int8Array : Uint16Array)(
+      (values.length / 3) * 2
+    );
+    for (let vertex = 0; vertex < values.length / 3; vertex++) {
+      normalValues.set([90, 90, 0], vertex * 3);
+      textureCoordinates.set(uv, vertex * 2);
+    }
+    setGLTFAccessorValue(gltf, attributes.NORMAL, normalValues);
+    gltf.json.accessors[attributes.NORMAL].normalized = true;
+    attributes.TEXCOORD_0 =
+      gltf.json.accessors.push({type: 'VEC2', count: textureCoordinates.length / 2, normalized}) -
+      1;
+    setGLTFAccessorValue(gltf, attributes.TEXCOORD_0, textureCoordinates);
+    gltf.json.extensionsRequired = ['KHR_mesh_quantization'];
+  });
+  try {
+    const source = createMeshTilesetConversionSource(runtime);
+    const resources = [];
+    for await (const resource of source.read(await source.inspect())) resources.push(resource);
+    expect(resources).toHaveLength(1);
+    const position = resources[0].mesh.attributes.POSITION.value;
+    expect(position).toBeInstanceOf(Float64Array);
+    expect(position[0]).toBeCloseTo(6378145 + (2 * component) / 65535, 8);
+    expect(Array.from(position.slice(1, 3))).toEqual([14, 33]);
+    const normal = resources[0].mesh.attributes.NORMAL.value;
+    expect(normal).toBeInstanceOf(Float32Array);
+    expect(Math.hypot(...normal.slice(0, 3))).toBeCloseTo(1, 6);
+    expect(normal[0]).toBeCloseTo(3 / Math.sqrt(13), 6);
+    expect(normal[1]).toBeCloseTo(0, 6);
+    expect(normal[2]).toBeCloseTo(2 / Math.sqrt(13), 6);
+    const texture = resources[0].mesh.attributes.TEXCOORD_0;
+    expect(texture.value).toBeInstanceOf(Float32Array);
+    expect(texture.normalized).toBeUndefined();
+    expect(Array.from(texture.value.slice(0, 2))).toEqual(Array.from(new Float32Array(expected)));
+  } finally {
+    runtime.destroy();
+  }
+});
+
+test('maps explicitly selected Boolean, enum and composite properties, and omits named source properties', async () => {
+  const {runtime} = await createRuntime(true, ({gltf}) => {
+    const metadata = gltf.json.extensions.EXT_structural_metadata;
+    metadata.schema.enums = {
+      status: {
+        values: [
+          {name: 'ready', value: 0},
+          {name: 'retired', value: 1}
+        ]
+      }
+    };
+    Object.assign(metadata.schema.classes.building.properties, {
+      enabled: {type: 'BOOLEAN'},
+      status: {type: 'ENUM', enumType: 'status'},
+      vector: {type: 'VEC2', componentType: 'FLOAT32', noData: [0.1, 0.2], default: [1.1, 2.2]},
+      samples: {
+        type: 'SCALAR',
+        componentType: 'FLOAT32',
+        array: true,
+        noData: [0.1, 0.2],
+        default: [5.5]
+      },
+      labels: {type: 'STRING', array: true},
+      matrices: {type: 'MAT2', componentType: 'INT64', array: true, count: 1},
+      ignored: {type: 'BOOLEAN'}
+    });
+    Object.assign(metadata.propertyTables[0].properties, {
+      enabled: {data: [true, false]},
+      status: {data: ['ready', 'retired']},
+      vector: {data: new Float32Array([0.1, 0.2, 3, 4])},
+      samples: {data: [new Float32Array([0.1, 0.2]), new Float32Array([6, 7])]},
+      labels: {data: [['a', 'b'], []]},
+      matrices: {data: [new BigInt64Array([9007199254740993n, 0n, 0n, 1n]), new BigInt64Array(4)]},
+      ignored: {data: [false, true]}
+    });
+  });
+  const fields = ['enabled', 'status', 'vector', 'samples', 'labels', 'matrices'].map(name => ({
+    name,
+    type: 'utf8' as const,
+    nullable: false
+  }));
+  const source = createMeshTilesetConversionSource(runtime, {
+    features: {
+      ...FEATURES,
+      schema: {fields: [...FEATURES.schema.fields, ...fields]},
+      omitSourceProperties: ['ignored']
+    }
+  });
+  try {
+    for await (const resource of source.read(await source.inspect())) {
+      const batch = resource.features!.batches[0];
+      expect(Array.from(batch.getChild('enabled')!)).toEqual(['true', 'false']);
+      expect(Array.from(batch.getChild('status')!)).toEqual(['ready', 'retired']);
+      expect(Array.from(batch.getChild('vector')!)).toEqual(['[1.1,2.2]', '[3,4]']);
+      expect(Array.from(batch.getChild('samples')!)).toEqual(['[5.5]', '[6,7]']);
+      expect(Array.from(batch.getChild('labels')!)).toEqual(['["a","b"]', '[]']);
+      expect(Array.from(batch.getChild('matrices')!)).toEqual([
+        '[["9007199254740993","0","0","1"]]',
+        '[["0","0","0","0"]]'
+      ]);
+      expect(batch.getChild('ignored')).toBeNull();
+    }
+  } finally {
+    runtime.destroy();
+  }
+});

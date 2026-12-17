@@ -12,6 +12,7 @@ const fallbackPaths: Readonly<Record<string, string>> = {
   hdf5: 'modules/scientific/hdf5',
   grib2: 'modules/scientific/grib2',
   vtk: 'modules/scientific/vtk',
+  topojson: 'modules/geospatial/topojson',
   tar: 'modules/archives/tar',
   dot: 'modules/graphs',
   graphml: 'modules/graphs',

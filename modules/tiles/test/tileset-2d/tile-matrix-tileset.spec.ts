@@ -52,7 +52,7 @@ test('TileMatrix traversal carries canonical IDs and metadata through shared sou
   const first = tileset.getTile({...indices[0], x: 1}, true);
   const alias = tileset.getTile(indices[0], true);
   expect(alias).toBe(first);
-  await first.data;
+  await first.whenReady();
   expect(requests).toHaveLength(1);
   expect(requests[0]).toMatchObject({
     index: indices[0],
@@ -125,7 +125,7 @@ test('source and adapter changes invalidate cached content and stale metadata', 
   });
   const [index] = tileset.getTileIndices({viewState: FRAME, zRange: null});
   const first = tileset.getTile(index, true);
-  await first.data;
+  await first.whenReady();
   const consumer = Symbol('consumer');
   tileset.attachConsumer(consumer);
   tileset.updateConsumer(consumer, [first], [first]);
@@ -143,7 +143,7 @@ test('source and adapter changes invalidate cached content and stale metadata', 
   const [newIndex] = tileset.getTileIndices({viewState: FRAME, zRange: null});
   const replacement = tileset.getTile(newIndex, true);
   expect(replacement).not.toBe(first);
-  expect(await replacement.data).toBe('new');
+  expect(await replacement.whenReady()).toBe('new');
   tileset.setOptions({
     adapter: createTileMatrixTileset2DAdapter(GRID, {cacheNamespace: 'content-v2'})
   });
@@ -226,7 +226,7 @@ test('switching a source aborts pending requests and suppresses their late resul
   let loads = 0;
   tileset.subscribe({onTileLoad: () => loads++});
   await started;
-  const oldLoad = oldTile.data as Promise<unknown>;
+  const oldLoad = oldTile.whenReady();
   tileset.setOptions({
     tileSource: replacement as any,
     onTileDiscard: (_tile, content) => newDiscards.push(content as string)
@@ -239,7 +239,7 @@ test('switching a source aborts pending requests and suppresses their late resul
   expect(loads).toBe(0);
   const [newIndex] = tileset.getTileIndices({viewState: FRAME, zRange: null});
   const newTile = tileset.getTile(newIndex, true);
-  expect(await newTile.data).toBe('new');
+  expect(await newTile.whenReady()).toBe('new');
   expect(loads).toBe(1);
   tileset.finalize();
 });
@@ -268,6 +268,23 @@ test('native extent and compatibility level limits are applied before selection'
   tileset.setOptions({extent: [1, 2, 3]});
   expect(() => tileset.getTileIndices({viewState: FRAME, zRange: null})).toThrow('extent');
   tileset.finalize();
+});
+
+test('skip unbounded underzoom before enumerating the minimum matrix', () => {
+  const grid = {tileMatrixSet: GRID.tileMatrixSet};
+  const options = {cacheNamespace: 'underzoom', maximumTileCount: 1};
+  const adapter = createTileMatrixTileset2DAdapter(grid, {...options, underzoom: 'skip'});
+  const context = {viewState: {...FRAME, resolution: 4}, tileSize: 256, minZoom: 1};
+  // Clamping the entire frame to level one exceeds the one-tile safety limit.
+  expect(() => createTileMatrixTileset2DAdapter(grid, options).getTileIndices(context)).toThrow(
+    'maximumTileCount'
+  );
+  expect(adapter.getTileIndices(context)).toEqual([]);
+  expect(adapter.getTileIndices({...context, extent: [100, 198, 108, 200]})).toMatchObject([
+    {z: 1}
+  ]);
+  expect(() => adapter.getTileIndices({...context, zoomOffset: 1})).toThrow('maximumTileCount');
+  expect(adapter.getTileIndices({...context, minZoom: 0})).toMatchObject([{z: 0}]);
 });
 
 test('zoom offset scales sampling resolution while preserving original native level indices', () => {
@@ -337,7 +354,7 @@ test('finest-first storage matrices use coarse-to-fine ranks and retain native I
     expect(coarse.parent).toBeNull();
     expect(middle.parent).toBe(coarse);
     expect(fine.parent).toBe(middle);
-    expect(await Promise.all(tiles.map(tile => tile.data))).toEqual(['4', '2', '0']);
+    expect(await Promise.all(tiles.map(tile => tile.whenReady()))).toEqual(['4', '2', '0']);
   } finally {
     tileset.finalize();
   }
@@ -428,7 +445,7 @@ test('parents map by center across offset origins and non-binary scales, includi
   expect(limited.getParentIndex!(child)).toBeNull();
 });
 
-test('tile outlines sample four segments on each edge when a synchronous conversion is supplied', () => {
+test('tile outlines sample four segments on each edge when a synchronous conversion is supplied', async () => {
   const grid: TileMatrixSelectionGrid = {
     tileMatrixSet: {
       crs: 'CRS:84',
@@ -471,6 +488,35 @@ test('tile outlines sample four segments on each edge when a synchronous convers
     [10, 22],
     [10, 21]
   ]);
+  const requests: unknown[] = [];
+  const tileset = new Tileset2D({
+    adapter,
+    getTileData: props => {
+      requests.push(props);
+      return [];
+    }
+  });
+  tileset.getTileIndices({viewState, zRange: null});
+  const tile = tileset.getTile(index, true);
+  await tile.whenReady();
+  expect(tile.outline).toEqual(adapter.getTileOutline!(context, index));
+  expect(tile.cullBoundingBox).toEqual(adapter.getTileCullBoundingBox!(context, index));
+  expect(tile.cullBoundingBox?.west).toBeLessThanOrEqual(10);
+  expect(tile.bbox).toEqual({left: 10, bottom: 20, right: 18, top: 24});
+  expect(tileset.getTile(index)?.outline).toBe(tile.outline);
+  expect(requests).toHaveLength(1);
+  expect(requests[0]).not.toHaveProperty('outline');
+  expect(requests[0]).not.toHaveProperty('cullBoundingBox');
+  tileset.finalize();
+
+  const failing = createTileMatrixTileset2DAdapter(grid, {
+    ...options,
+    toLngLat: () => {
+      throw new Error('Outside projection domain');
+    }
+  });
+  expect(failing.getTileOutline!(context, index)).toBeNull();
+  expect(failing.getTileCullBoundingBox!(context, index)).toBeNull();
   const invalid = createTileMatrixTileset2DAdapter(grid, {
     ...options,
     toLngLat: ([longitude, latitude]) => [longitude === 12 ? NaN : longitude, latitude]
@@ -538,10 +584,10 @@ test('source-switch unload callbacks see the old tile but may safely reselect wi
   });
   const [index] = tileset.getTileIndices({viewState: FRAME, zRange: null});
   const oldTile = tileset.getTile(index, true);
-  await oldTile.data;
+  await oldTile.whenReady();
   tileset.setOptions({tileSource: newSource as any, onTileUnload: () => {}});
   expect(replacement!).not.toBe(oldTile);
-  expect(await replacement!.data).toBe('new');
+  expect(await replacement!.whenReady()).toBe('new');
   expect(tileset.getTile(index)).toBe(replacement);
   tileset.finalize();
 });
@@ -577,10 +623,10 @@ test('superseded requests deliver discarded content without overwriting the new 
   const [index] = tileset.getTileIndices({viewState: FRAME, zRange: null});
   const tile = tileset.getTile(index, true);
   await started;
-  const oldLoad = tile.data as Promise<unknown>;
-  tile.setNeedsReload();
+  const oldLoad = tile.whenReady();
+  tileset.invalidateTile(tile);
   tileset.getTile(index, true);
-  expect(await tile.data).toBe('new');
+  expect(await tile.whenReady()).toBe('new');
   resolveOld('stale');
   await oldLoad;
   expect(tile.content).toBe('new');

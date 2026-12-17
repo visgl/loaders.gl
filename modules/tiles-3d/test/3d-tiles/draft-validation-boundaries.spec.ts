@@ -83,6 +83,45 @@ test('draft implicit tiling rejects spherical bounding volumes', async () => {
   ).rejects.toThrow('cannot use a sphere');
 });
 
+test.each([
+  [{type: 'box', box: {size: [1, 1, 1]}}, ['right', 'forward', 'up'], '{right}/{forward}/{up}'],
+  [
+    {
+      type: 'ellipsoid region',
+      extensions: {'3DTILES_shape_ellipsoid_region': {minimumHeight: 0, maximumHeight: 10}}
+    },
+    ['longitude', 'latitude', 'height'],
+    '{longitude}/{latitude}/{height}'
+  ],
+  [
+    {
+      type: 's2',
+      extensions: {'3DTILES_shape_s2': {token: '1', minimumHeight: 0, maximumHeight: 10}}
+    },
+    ['x', 'y', 'height'],
+    '{x}/{y}/{height}'
+  ]
+])('draft implicit tiling resolves coordinate names of a %j shape', async (shape, names, path) => {
+  const json = {
+    ...createImplicitTileset({
+      contentUri: `tiles/{level}/${path}.glb`,
+      subtreeUri: `subtrees/{level}/${path}.gltf`,
+      subdivisionScheme: 'OCTREE'
+    }),
+    shapes: [shape]
+  };
+  const tileset = await parse(
+    new TextEncoder().encode(JSON.stringify(json)).buffer,
+    Tiles3DLoader,
+    {
+      core: {worker: false},
+      '3d-tiles': {loadGLTF: false}
+    }
+  );
+  expect(tileset.root.implicitSubtree.descriptor.coordinateNames).toEqual(names);
+  expect(tileset.root.implicitSubtree.subtreeUrl).toMatch(/subtrees\/0\/0\/0\/0\.gltf$/);
+});
+
 /** Creates a minimal already-decoded subtree for validation of its owning parser. */
 function createSubtree(extension: Record<string, unknown> = {}) {
   return {

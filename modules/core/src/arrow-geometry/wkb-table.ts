@@ -11,43 +11,58 @@ import type {
   Schema
 } from '@loaders.gl/core/schema';
 import {getTableLength, getTableRowAsObject} from '@loaders.gl/core/schema-utils';
-import type {GeoColumnMetadata} from '@loaders.gl/core/schema';
 import {getGeoMetadata} from '@loaders.gl/core/schema';
 import {convertWKBToGeometry} from '@loaders.gl/core/arrow-geometry/geometry-codecs';
 import {convertWKTToGeometry} from '@loaders.gl/core/arrow-geometry/geometry-codecs';
 
 /**
- * Converts a WKB- or WKT-encoded table with GeoParquet-style metadata to a GeoJSON table.
+ * Converts a WKB- or WKT-encoded table to a GeoJSON table.
+ * @param table Source table.
+ * @param schema Source schema, including the default geometry column when available.
+ * @param geometryColumn Selected column and encoding. Defaults to the schema's primary geometry.
  */
 export function convertWKBTableToGeoJSON(
   table: ArrayRowTable | ObjectRowTable,
-  schema: Schema
+  schema: Schema,
+  geometryColumn?: {
+    /** Name of the column to use as the feature geometry. */
+    name: string;
+    /** Geometry encoding. Omission uses WKB. */
+    encoding?: string;
+  }
 ): GeoJSONTable {
-  const geoMetadata = getGeoMetadata(schema.metadata);
-  const primaryColumn = geoMetadata?.primary_column;
-  if (!primaryColumn) {
-    throw new Error('no geometry column');
-  }
+  if (!geometryColumn) {
+    const geoMetadata = getGeoMetadata(schema.metadata);
+    const primaryColumn = geoMetadata?.primary_column;
+    if (!primaryColumn) {
+      throw new Error('no geometry column');
+    }
 
-  const columnMetadata = geoMetadata.columns?.[primaryColumn];
-  if (!columnMetadata) {
-    throw new Error(`missing metadata for geometry column "${primaryColumn}"`);
+    const columnMetadata = geoMetadata.columns?.[primaryColumn];
+    if (!columnMetadata) {
+      throw new Error(`missing metadata for geometry column "${primaryColumn}"`);
+    }
+    geometryColumn = {name: primaryColumn, encoding: columnMetadata.encoding};
   }
+  const {name, encoding} = geometryColumn;
 
   const features: Feature[] = [];
   const length = getTableLength(table);
   for (let rowIndex = 0; rowIndex < length; rowIndex++) {
     const row = getTableRowAsObject(table, rowIndex);
-    const geometry = parseGeometry(row[primaryColumn], columnMetadata);
-    delete row[primaryColumn];
+    const geometry = parseGeometry(row[name], encoding);
+    delete row[name];
     features.push({type: 'Feature', geometry: geometry!, properties: row});
   }
 
   return {shape: 'geojson-table', schema, type: 'FeatureCollection', features};
 }
 
-function parseGeometry(geometry: unknown, columnMetadata: GeoColumnMetadata): Geometry | null {
-  switch (columnMetadata.encoding?.toLowerCase()) {
+function parseGeometry(geometry: unknown, encoding?: string): Geometry | null {
+  if (geometry == null) {
+    return null;
+  }
+  switch (encoding?.toLowerCase()) {
     case 'wkt':
       return convertWKTToGeometry(geometry as string) || null;
 

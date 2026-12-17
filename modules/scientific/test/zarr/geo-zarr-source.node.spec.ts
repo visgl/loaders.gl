@@ -44,10 +44,10 @@ test('GeoZarrRasterSource reads GeoZarr proj and spatial metadata', async () => 
   const metadata = await source.getMetadata();
   expect(metadata.name).toBe('Example georeferenced image');
   expect(metadata.crs).toBe('EPSG:4326');
-  expect(metadata.boundingBox).toEqual([
-    [-20, -6.7],
-    [23.9, 10]
-  ]);
+  // The bounds come from spatial:transform, so compare them as floats.
+  expect(metadata.boundingBox!.flat()).toEqual(
+    [-20, -6.7, 23.9, 10].map(value => expect.closeTo(value, 9))
+  );
   expect(metadata.dimensions).toEqual(['t', 'c', 'z', 'y', 'x']);
   expect(metadata.spatialDimensions).toEqual(['y', 'x']);
   expect(metadata.selectionDimensions).toEqual([

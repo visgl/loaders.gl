@@ -307,6 +307,7 @@ mean coordinate transformation.
 | MVT / TileJSON | Implicit tile coordinates; TileJSON bounds are longitude/latitude | Tile transform and metadata retained | Implicit Web Mercator tiling; no arbitrary CRS |
 | KML | Implicit WGS84 longitude/latitude/altitude | Coordinate values retained | None |
 | GPX / TCX | Implicit WGS84 latitude/longitude | Coordinate values retained | None |
+| TopoJSON | No CRS member; usually implicit WGS84 longitude/latitude, but projected topologies exist | Decoded coordinate values retained | None |
 
 When `gis.reproject` is enabled, Shapefile, FlatGeobuf, and GeoPackage require usable source CRS
 metadata. A Shapefile therefore needs its `.prj` sidecar, while FlatGeobuf and GeoPackage need a

@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) vis.gl contributors
 
-import type {BigTypedArray} from '@loaders.gl/core/schema';
+import {getFloat16Value, type BigTypedArray} from '@loaders.gl/core/schema';
 import type {GLTFWithBuffers, GLTFAccessor} from '../types/gltf-types';
 import {getTypedArrayForAccessor} from '../gltf-utils/get-typed-array';
 import {getComponentTypeFromArray} from '../gltf-utils/gltf-utils';
@@ -33,6 +33,45 @@ export function getGLTFAccessorValue(
   reference: GLTFAccessorReference
 ): BigTypedArray {
   return getTypedArrayForAccessor(gltf.json, gltf.buffers, reference);
+}
+
+/**
+ * Reads accessor components as floating-point numbers for CPU processing.
+ * Normalized 8-bit and 16-bit integers use the glTF normalization rules.
+ * Existing Float32 and Float64 storage follows the raw accessor's borrowing rules.
+ * Numeric integer storage widens to Float64 and binary16 storage decodes to Float32.
+ * BigInt accessors require the raw reader.
+ * Scene, skin and texture transforms are applied by the caller.
+ */
+export function getGLTFAccessorFloatValue(
+  gltf: GLTFWithBuffers,
+  reference: GLTFAccessorReference
+): Float32Array | Float64Array {
+  const accessor = getGLTFAccessor(gltf, reference);
+  const values = getGLTFAccessorValue(gltf, reference);
+  if (values instanceof BigInt64Array || values instanceof BigUint64Array) {
+    throw new Error('GLTF: use the raw accessor reader for 64-bit integer values');
+  }
+  if (accessor.normalized) {
+    switch (accessor.componentType) {
+      case 5120:
+        return Float64Array.from(values, value => Math.max(value / 127, -1));
+      case 5121:
+        return Float64Array.from(values, value => value / 255);
+      case 5122:
+        return Float64Array.from(values, value => Math.max(value / 32767, -1));
+      case 5123:
+        return Float64Array.from(values, value => value / 65535);
+      default:
+        throw new Error('GLTF: normalized accessors require 8-bit or 16-bit integer components');
+    }
+  }
+  if (accessor.componentType === 5131 && values instanceof Uint16Array) {
+    return Float32Array.from(values, (_, index) => getFloat16Value(values, index));
+  }
+  return values instanceof Float32Array || values instanceof Float64Array
+    ? values
+    : Float64Array.from(values);
 }
 
 /**

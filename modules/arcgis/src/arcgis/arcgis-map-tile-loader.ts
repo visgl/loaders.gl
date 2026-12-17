@@ -20,6 +20,7 @@ import type {
   TileSourceMetadata
 } from '@loaders.gl/core/loader-utils';
 import {DataSource, getTileGridMatrixId} from '@loaders.gl/core/loader-utils';
+import {getBlockAvailability, validateTileAddresses, type TileAddress} from './arcgis-tilemap';
 import {createArcGISTileGrid} from './arcgis-tile-grid';
 
 /** ArcGIS MapServer source for cached `/tile/{z}/{y}/{x}` image tiles. */
@@ -78,6 +79,35 @@ export class ArcGISMapTileSource
       },
       tileGrid: createArcGISTileGrid(metadata.tileInfo, spatialReference)
     };
+  }
+
+  /** Query cached MapServer Tilemap blocks. Dynamic exports and custom templates have unknown coverage. */
+  async getTileAvailability(
+    tiles: readonly TileAddress[],
+    signal?: AbortSignal
+  ): Promise<(boolean | undefined)[]> {
+    signal?.throwIfAborted();
+    validateTileAddresses(tiles);
+    const options = this.options['arcgis-map-server'] || {};
+    const mode = options.mode ?? 'auto';
+    if (!tiles.length || mode === 'dynamic' || options.urlTemplate)
+      return tiles.map(() => undefined);
+    const metadata =
+      mode === 'auto' ? await this._getMetadata() : (options.metadata ?? this._metadata);
+    signal?.throwIfAborted();
+    if (mode === 'auto' && !isCompatibleCache(metadata)) return tiles.map(() => undefined);
+    const grid = createArcGISTileGrid(metadata?.tileInfo, metadata?.spatialReference);
+    return getBlockAvailability(
+      tiles,
+      (tile, size) => {
+        const level = getTileGridMatrixId(grid, tile);
+        const url = new URL(this.getServiceURL(tile));
+        url.pathname = `${url.pathname.replace(/\/$/, '')}/tilemap/${level}/${tile.y}/${tile.x}/${size}/${size}`;
+        url.searchParams.set('f', 'json');
+        return url.toString();
+      },
+      url => this.fetch(url, {signal})
+    );
   }
 
   /** Fetches and decodes one cached ArcGIS tile. */

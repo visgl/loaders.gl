@@ -3,7 +3,7 @@
 Manage selection, loading, caching, and refinement of two-dimensional tiles.
 
 ```typescript
-import {Tile2DHeader, Tileset2D, STRATEGY_DEFAULT, STRATEGY_NEVER} from '@loaders.gl/tiles/tileset-2d';
+import {Tile2D, Tile2DCache, Tileset2D, STRATEGY_DEFAULT, STRATEGY_NEVER} from '@loaders.gl/tiles/tileset-2d';
 ```
 
 ## API
@@ -25,8 +25,15 @@ import {Tile2DHeader, Tileset2D, STRATEGY_DEFAULT, STRATEGY_NEVER} from '@loader
 | `Tileset2DBaseProps` | Type |
 | `Tileset2DProps` | Type |
 | `Tile2DListener` | Type |
-| `Tile2DLoadDataProps` | Type |
-| `Tile2DHeader` | Utility |
+| `Tile2DRequest` | Type |
+| `Tile2DRequestScheduler` | Interface |
+| `Tileset2DViewOptions` | Type |
+| `Tile2D` | Class |
+| `Tile2DHeader` | Type |
+| `Tile2DContentState` | Type |
+| `Tile2DCache` | Class |
+| `Tile2DCacheOptions` | Type |
+| `Tileset2DConsumerOptions` | Type |
 | `Tileset2D` | Utility |
 | `STRATEGY_DEFAULT` | Utility |
 | `STRATEGY_NEVER` | Utility |

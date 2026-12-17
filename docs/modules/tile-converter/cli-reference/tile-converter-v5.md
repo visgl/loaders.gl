@@ -74,6 +74,7 @@ tile tree and the dataset fits that profile.
 | `--resource ID` | | Select a content placement for convert or validate. Repeat to select more than one. |
 | `--all-contents` | Off | Select every inspected 3D Tiles or 3TZ content placement. Use in place of `--resource`. |
 | `--draft-feature-schema` | Off | Draft a feature mapping from B3DM batch tables during 3D Tiles or 3TZ inspection. |
+| `--source-crs EPSG:4978` | | Declare native ECEF for 3D Tiles/3TZ without a source CRS when converting or validating. |
 | `--feature-schema PATH` | | Local UTF-8 JSON feature mapping, at most 64 KiB, for convert or validate. |
 
 ### Output and conversion
@@ -88,6 +89,7 @@ tile tree and the dataset fits that profile.
 | `--integrated-mesh-policy as-3d-object` | | Authorize IntegratedMesh to SLPK as 3DObject. |
 | `--omit-feature-id` | Off | Omit the feature identifier attribute in SLPK. |
 | `--no-draco` | Off | Write uncompressed SLPK geometry. |
+| `--generate-normals` | Off | Generate flat normals for SLPK meshes that have no source normals. Degenerate triangles fail validation when normals must be generated. |
 | `--name NAME` | | Set the SLPK layer name. |
 | `--egm2008-grid PATH` | | Convert ellipsoidal heights with a local GeographicLib EGM2008 PGM grid up to 128 MiB. |
 | `--declare-egm2008-heights` | Off | Declare existing EGM2008 orthometric heights in 3D Tiles or 3TZ to SLPK output. |
@@ -242,13 +244,20 @@ the complete external-reference chain, such as `tile-root-content-0/tile-root-co
 For replacement LOD, use `--preserve-hierarchy --slpk-lod-threshold N` with a
 positive I3S `maxScreenThresholdSQ` value. This profile requires a complete explicit
 REPLACE hierarchy with at most one content per tile and one primitive per content.
-It uses the existing hierarchy limits of 32 document placements, 256 tiles, and 64 meshes.
+The default limits are 32 documents, 256 tiles and 64 meshes. For larger SLPK hierarchies,
+raise `--max-meshes` (up to 1,000) and `--max-documents` (up to 256) within the existing
+byte budgets. The tile limit is 256 or four times the selected mesh limit, whichever is larger.
 Contentless ancestors collapse to their nearest geometry-bearing ancestor or the
 synthetic root. Internal meshes retain their geometry and use the supplied threshold.
 Legacy node documents also carry the equivalent screen-diameter threshold.
 
 Source geometric errors are preserved for 3D Tiles/3TZ output. SLPK uses the explicit
 screen threshold and the source’s existing meshes.
+
+For a 3D Tiles or 3TZ input with root box or sphere bounds and no CRS declaration, use
+`--source-crs EPSG:4978` if the effective positions already use ECEF meters with ellipsoidal
+heights. The option supplies the frame for an absent declaration. Existing CRS and vertical
+metadata retain their validation, and tile transforms still place the mesh.
 
 ### Feature-schema controls
 
@@ -259,8 +268,18 @@ object as a schema file, review inferred types and field aliases, and pass it to
 nullable numeric fields that need an explicit I3S null replacement policy. The draft’s
 `omitSourceProperties` list explicitly excludes unsupported legacy source columns.
 
+For inline GLBs, the draft uses the declared field types of one shared property-table class.
+It proposes `utf8` for Boolean, enum, array, vector and matrix properties and lists their
+names in `schemaDraft.textPropertiesForReview`. Class-only conversion still requires an
+explicit mapping for those properties. Draft legacy and inline metadata separately. Review the returned mapping before using it,
+including the identifier field and any explicit I3S 64-bit or nullable field policies.
+
 Use `--feature-schema ./features.json` with either `convert` or `validate`. The local file
-contains the existing source mapping directly (no `features` or `i3sFeatures` wrapper):
+contains the existing source mapping directly (no `features` or `i3sFeatures` wrapper).
+Each primitive can reference one property table through its attribute-backed feature set.
+The referenced table must match `metadataClass`. Unreferenced property tables are ignored.
+
+For example:
 
 ```json
 {
@@ -276,7 +295,10 @@ contains the existing source mapping directly (no `features` or `i3sFeatures` wr
 }
 ```
 
-`metadataClass` and `schema.fields` are required. For 3D Tiles, select the exact inline
+`metadataClass` is required. For an inline glTF structural-metadata table, omit `schema` to
+derive fields from the selected class. You can still set `sourceFeatureIdProperty`,
+`featureIdField`, `batchSize`, and `integer64Encoding`. Legacy B3DM and I3S inputs require
+an explicit `schema.fields` array. For 3D Tiles, select the exact inline
 structural-metadata class, or label a legacy batch table. `sourceFeatureIdProperty` selects
 stable source identifiers; omit it to use integer table-row IDs. `featureIdField` defaults
 to `feature_id`. Include every remaining source property in the schema; unmapped properties
@@ -284,7 +306,12 @@ fail instead of being dropped. Fields accept explicit `int8/16/32/64`, `uint8/16
 `float32`, `float64` or `utf8` types, optional boolean `nullable`, and string-valued
 `metadata`. The identifier must be nonnullable and use an integer or string type.
 Optional `batchSize` is 1–65,536. The schema may also contain string-valued `metadata`.
-Unknown keys, nested/boolean/enum fields and raw metadata controls are rejected by this CLI.
+Use an explicit `utf8` field to convert a structural-metadata Boolean to
+`true` or `false`, an enum to its declared name, or arrays, vectors, and matrices to
+JSON arrays. Matrix entries use glTF column-major order. Composite 64-bit integers
+use decimal strings to preserve their values. To drop a source property intentionally,
+put its source name in `omitSourceProperties` and leave it out of `schema.fields`.
+Feature identifiers must remain scalar string or integer properties.
 
 For I3S/SLPK input, also provide `objectIdProperty` (the exact geometry-ID column) and
 `maxAttributeBytes` (positive, at most 16 MiB per node). This is a separate attribute gate;
@@ -292,9 +319,9 @@ the shared transport and decoded-data budgets still apply. For example, select `
 as both `objectIdProperty` and `sourceFeatureIdProperty` and map it to `feature_id`.
 Dates, domains and custom mappers remain outside this scalar/string profile.
 
-Target support is narrower than the accepted source schema: I3S attributes support `int32`,
-`float64`, `utf8`, and explicitly authorized 64-bit decimal strings. Other numeric widths
-are not automatically widened.
+I3S stores `int8`, `uint8`, `int16`, `uint16`, and `int32` as Int32. It stores
+`uint32`, `float32`, and `float64` as Float64. These mappings preserve all input values.
+I3S also supports `utf8` and explicitly authorized 64-bit decimal strings.
 
 GLB output preserves exact 64-bit integers. SLPK output requires explicit
 `"integer64Encoding": "decimal-string"` to authorize their string representation; no
@@ -302,6 +329,10 @@ numeric coercion is inferred. This mapping does not add support for multiple pro
 classes or texture/implicit feature IDs. The JSON configuration has its own 64 KiB read
 limit and does not count as dataset bytes. See the [feature profiles](../api-reference/v5-conversion.md#declared-gltf-feature-schemas)
 for the source/destination semantic checks.
+
+SLPK output includes layer statistics for each encoded attribute. Numeric fields include
+counts, range and mean. Category counts are exact while the distinct values fit the
+statistics retention limits. Nulls are excluded and shared object IDs are counted once.
 
 SLPK collections share byte-identical encoded texture sets with compatible texture
 profiles across mesh nodes. Geometry, UVs and material definitions remain per mesh.

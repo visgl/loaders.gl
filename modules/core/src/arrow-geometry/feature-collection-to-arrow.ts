@@ -81,11 +81,13 @@ export function buildFeatureArrowSchema(propertySchema: Schema, features: Featur
 }
 
 function normalizeProperties(properties: GeoJsonProperties): Record<string, unknown> {
+  // A null prototype keeps a property named "__proto__", and a missing name reads undefined.
+  // Rows without properties need it too, or "__proto__" reads Object.prototype.
+  const normalizedProperties: Record<string, unknown> = Object.create(null);
   if (!properties || typeof properties !== 'object') {
-    return {};
+    return normalizedProperties;
   }
 
-  const normalizedProperties: Record<string, unknown> = {};
   for (const [propertyName, propertyValue] of Object.entries(properties)) {
     normalizedProperties[propertyName] = normalizePropertyValue(propertyValue);
   }

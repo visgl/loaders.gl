@@ -106,7 +106,7 @@ Installed non-vis.gl package versions:
 - `@bufbuild/protobuf@2.14.0`
 - `@mapbox/martini@0.2.0`
 - `@mapbox/point-geometry@1.1.0`
-- `@maplibre/mlt@1.1.8`
+- `@maplibre/mlt@1.5.0`
 - `@types/emscripten@1.41.5`
 - `@types/geojson@7946.0.16`
 - `@types/node@25.9.5`

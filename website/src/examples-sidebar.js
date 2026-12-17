@@ -59,6 +59,7 @@ const sidebars = {
         'geospatial/csv',
         'geospatial/shapefile',
         'geospatial/geojson',
+        'geospatial/topojson',
         'geospatial/geoarrow',
         'geospatial/flatgeobuf',
         'geospatial/geoparquet',
@@ -117,6 +118,11 @@ const sidebars = {
       type: 'category',
       label: 'Geospatial Processing',
       items: ['geospatial/clustering']
+    },
+    {
+      type: 'category',
+      label: 'Astronomy',
+      items: ['celestial']
     },
     {
       type: 'category',

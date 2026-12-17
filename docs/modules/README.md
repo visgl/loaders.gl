@@ -41,7 +41,7 @@ Read and write tabular data formats.
 
 </PackageTile>
 
-<PackageTile formats={[{"slug": "kml", "to": "/docs/modules/geospatial/kml"}, {"slug": "gpx", "to": "/docs/modules/geospatial"}, {"slug": "tcx", "to": "/docs/modules/geospatial"}, {"slug": "shapefile", "to": "/docs/modules/geospatial/shapefile"}, {"slug": "flatgeobuf", "to": "/docs/modules/geospatial/flatgeobuf"}, {"slug": "geopackage", "to": "/docs/modules/geospatial/geopackage"}, {"slug": "wkt", "to": "/docs/modules/geospatial/wkt"}, {"slug": "wkb", "to": "/docs/modules/geospatial/wkt"}, {"slug": "twkb", "to": "/docs/modules/geospatial/wkt"}]}>
+<PackageTile formats={[{"slug": "kml", "to": "/docs/modules/geospatial/kml"}, {"slug": "gpx", "to": "/docs/modules/geospatial"}, {"slug": "tcx", "to": "/docs/modules/geospatial"}, {"slug": "shapefile", "to": "/docs/modules/geospatial/shapefile"}, {"slug": "flatgeobuf", "to": "/docs/modules/geospatial/flatgeobuf"}, {"slug": "geopackage", "to": "/docs/modules/geospatial/geopackage"}, {"slug": "topojson", "to": "/docs/modules/geospatial/topojson"}, {"slug": "wkt", "to": "/docs/modules/geospatial/wkt"}, {"slug": "wkb", "to": "/docs/modules/geospatial/wkt"}, {"slug": "twkb", "to": "/docs/modules/geospatial/wkt"}]}>
 
 ### [@loaders.gl/geospatial](./geospatial/README.md)
 

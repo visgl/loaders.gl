@@ -4,7 +4,7 @@
 
 import {expect, test} from 'vitest';
 import {fetchFile} from '@loaders.gl/core';
-import {getBinaryImageMetadata} from '@loaders.gl/images/api';
+import {getBinaryImageMetadata, getImageICCProfile} from '@loaders.gl/images/api';
 const readFile = (url: string): Promise<ArrayBuffer> =>
   fetchFile(url).then(response => response.arrayBuffer());
 let imagesPromise: Promise<ArrayBuffer[]> | null = null;
@@ -154,4 +154,85 @@ test('JPEG metadata reads big-endian EXIF and ignores malformed orientation reco
   }
   const truncated = jpeg.slice(0, 24);
   expect(getBinaryImageMetadata(truncated.buffer)).toBeNull();
+});
+
+test('ICC descriptions are opt-in and absent from untagged images', async () => {
+  const images = await loadImages();
+  expect(await getImageICCProfile(images['image/jpeg'])).toEqual({
+    name: 'sRGB',
+    colorSpace: 'srgb'
+  });
+  expect(await getImageICCProfile(images['image/gif'])).toBeNull();
+  expect(await getImageICCProfile(new ArrayBuffer(0))).toBeNull();
+});
+
+/** Minimal ICC v4 header with one localized description. */
+function createProfile(name: string) {
+  const bytes = new Uint8Array(172 + name.length * 2);
+  const view = new DataView(bytes.buffer);
+  view.setUint32(0, bytes.length);
+  bytes.set(new TextEncoder().encode('acsp'), 36);
+  view.setUint32(128, 1);
+  bytes.set(new TextEncoder().encode('desc'), 132);
+  view.setUint32(136, 144);
+  view.setUint32(140, bytes.length - 144);
+  bytes.set(new TextEncoder().encode('mluc'), 144);
+  view.setUint32(152, 1);
+  view.setUint32(156, 12);
+  bytes.set(new TextEncoder().encode('enUS'), 160);
+  view.setUint32(164, name.length * 2);
+  view.setUint32(168, 28);
+  for (let i = 0; i < name.length; i++) view.setUint16(172 + i * 2, name.charCodeAt(i));
+  return bytes;
+}
+
+test('PNG reads the compressed profile description, ignoring the chunk keyword', async () => {
+  const header = (await loadImages())['image/png'].slice(0, 33);
+  const stream = new Blob([createProfile('Display P3')])
+    .stream()
+    .pipeThrough(new CompressionStream('deflate'));
+  const compressed = await new Response(stream).arrayBuffer();
+  const prefix = new Uint8Array([0, 0, 0, 0, 105, 67, 67, 80, 65, 0, 0]);
+  new DataView(prefix.buffer).setUint32(0, 3 + compressed.byteLength);
+  const png = new Blob([header, prefix, compressed, new Uint8Array(4)]);
+  expect(await getImageICCProfile(png)).toEqual({name: 'Display P3', colorSpace: 'display-p3'});
+  expect(await getImageICCProfile(png.slice(0, -1))).toBeNull();
+  expect(
+    await getImageICCProfile(new Blob([header, prefix, new Uint8Array(compressed.byteLength + 4)]))
+  ).toBeNull();
+});
+
+test('JPEG reassembles numbered APP2 segments and rejects incomplete profiles', async () => {
+  const profile = createProfile('Studio RGB');
+  const segment = (index: number, part: Uint8Array) => [
+    255,
+    226,
+    0,
+    part.length + 16,
+    ...new TextEncoder().encode('ICC_PROFILE'),
+    0,
+    index,
+    2,
+    ...part
+  ];
+  const first = segment(1, profile.slice(0, 100));
+  const second = segment(2, profile.slice(100));
+  const jpeg = (...parts: number[][]) =>
+    new Uint8Array([255, 216, ...parts.flat(), 255, 217]).buffer;
+  expect(await getImageICCProfile(jpeg(second, first))).toEqual({name: 'Studio RGB'});
+  expect(await getImageICCProfile(jpeg(first))).toBeNull();
+  expect(await getImageICCProfile(jpeg(second, second))).toBeNull();
+});
+
+test('WebP honors DataView boundaries and rejects out-of-range ICC tags', async () => {
+  const profile = createProfile('Display P3');
+  const bytes = new Uint8Array(1 + 20 + profile.length);
+  const view = new DataView(bytes.buffer, 1);
+  bytes.set(new TextEncoder().encode('RIFF    WEBPICCP'), 1);
+  view.setUint32(4, view.byteLength - 8, true);
+  view.setUint32(16, profile.length, true);
+  bytes.set(profile, 21);
+  expect(await getImageICCProfile(view)).toEqual({name: 'Display P3', colorSpace: 'display-p3'});
+  view.setUint32(20 + 136, 0xffffffff);
+  expect(await getImageICCProfile(view)).toBeNull();
 });

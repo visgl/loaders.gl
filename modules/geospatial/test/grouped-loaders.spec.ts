@@ -18,6 +18,7 @@ import {SHPLoader} from '@loaders.gl/geospatial/shp';
 import {DBFLoader} from '@loaders.gl/geospatial/dbf';
 import {FlatGeobufLoader} from '@loaders.gl/geospatial/flatgeobuf';
 import {GeoPackageLoader} from '@loaders.gl/geospatial/geopackage';
+import {TopoJSONLoader} from '@loaders.gl/geospatial/topojson';
 import {KMLLoaderWithParser} from '@loaders.gl/geospatial/kml/bundled';
 import {KMZLoaderWithParser} from '@loaders.gl/geospatial/kmz/bundled';
 import {GPXLoaderWithParser} from '@loaders.gl/geospatial/gpx/bundled';
@@ -25,6 +26,7 @@ import {TCXLoaderWithParser} from '@loaders.gl/geospatial/tcx/bundled';
 import {ShapefileLoaderWithParser} from '@loaders.gl/geospatial/shapefile/bundled';
 import {SHPLoaderWithParser} from '@loaders.gl/geospatial/shp/bundled';
 import {DBFLoaderWithParser} from '@loaders.gl/geospatial/dbf/bundled';
+import {TopoJSONLoaderWithParser} from '@loaders.gl/geospatial/topojson/bundled';
 import {ADSBLoaderWithParser} from '@loaders.gl/scientific/adsb/bundled';
 import {AISLoaderWithParser} from '@loaders.gl/scientific/ais/bundled';
 import {GTFSLoaderWithParser} from '@loaders.gl/scientific/gtfs/bundled';
@@ -53,7 +55,8 @@ test.each([
   [TLELoader, TLELoaderWithParser],
   [ShapefileLoader, ShapefileLoaderWithParser],
   [SHPLoader, SHPLoaderWithParser],
-  [DBFLoader, DBFLoaderWithParser]
+  [DBFLoader, DBFLoaderWithParser],
+  [TopoJSONLoader, TopoJSONLoaderWithParser]
 ])('geospatial metadata preloads the implementation for $0.id', async (metadata, implementation) => {
   expect(metadata).not.toHaveProperty('parse');
   expect(metadata).not.toHaveProperty('parseSync');

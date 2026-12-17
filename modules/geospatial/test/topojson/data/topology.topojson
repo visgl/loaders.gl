@@ -1,0 +1,50 @@
+{
+  "type": "Topology",
+  "bbox": [-1.5, -0.25, 13, 11],
+  "objects": {
+    "regions": {
+      "type": "GeometryCollection",
+      "geometries": [
+        {"type": "Polygon", "id": 1, "properties": {"name": "A", "area": 4}, "arcs": [[0, 1]]},
+        {"type": "Polygon", "id": "B", "properties": {"name": "B", "area": 3.5}, "arcs": [[2, -1], [3]]},
+        {"type": "MultiPolygon", "id": "C", "properties": {"name": "C", "area": 1}, "arcs": [[[4]], [[5]]]}
+      ]
+    },
+    "lines": {
+      "type": "GeometryCollection",
+      "geometries": [
+        {"type": "LineString", "id": "forward", "properties": {"name": "forward"}, "arcs": [6, 7]},
+        {"type": "LineString", "id": "reversed", "properties": {"name": "reversed"}, "arcs": [-8, -7]},
+        {"type": "MultiLineString", "id": "parts", "properties": {"name": "parts"}, "arcs": [[6], [7]]}
+      ]
+    },
+    "points": {
+      "type": "GeometryCollection",
+      "geometries": [
+        {"type": "Point", "id": "point", "properties": {"name": "point"}, "coordinates": [1.5, -0.25]},
+        {"type": "MultiPoint", "id": "points", "properties": {"name": "points"}, "coordinates": [[0, 0], [-1.5, 3.75]]},
+        {"type": null, "id": "empty", "properties": {"name": "no geometry"}},
+        {
+          "type": "GeometryCollection",
+          "id": "nested",
+          "properties": {"name": "nested"},
+          "geometries": [
+            {"type": "Point", "coordinates": [5, 5]},
+            {"type": "LineString", "arcs": [7]}
+          ]
+        }
+      ]
+    },
+    "border": {"type": "LineString", "id": "A-B", "properties": {"kind": "border"}, "arcs": [0]}
+  },
+  "arcs": [
+    [[2, 0], [2, 2]],
+    [[2, 2], [0, 2], [0, 0], [2, 0]],
+    [[2, 0], [4, 0], [4, 2], [2, 2]],
+    [[3, 0.5], [3, 1.5], [3.5, 1.5], [3.5, 0.5], [3, 0.5]],
+    [[10, 10], [11, 10], [10.5, 11], [10, 10]],
+    [[12, 10], [13, 10], [12.5, 11], [12, 10]],
+    [[0, 5], [1, 5.5], [2, 5]],
+    [[2, 5], [3, 4.75]]
+  ]
+}

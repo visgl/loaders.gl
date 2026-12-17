@@ -189,6 +189,11 @@ export type TileMatrixTileset2DAdapterOptions = TileMatrixSelectionOptions & {
    */
   cacheNamespace: string;
   /**
+   * Behavior below minZoom when no explicit traversal extent limits tile requests.
+   * 'clamp' selects the minimum allowed level (default). 'skip' returns no tiles.
+   */
+  underzoom?: 'clamp' | 'skip';
+  /**
    * Converts a position in the grid CRS to [longitude, latitude] for tile outlines and culling
    * bounds. Supply a synchronous converter, for example `converter.WGS84.to` from a math.gl CRS
    * descriptor. It must be continuous and one-to-one on each tile. Return null where it fails;
@@ -266,6 +271,12 @@ export function createTileMatrixTileset2DAdapter(
         levels.length - 1,
         Math.floor(context.maxZoom ?? levels.length - 1)
       );
+      // Compare the unrestricted native rank before filtering to the allowed levels.
+      // A bounded extent can safely request a subset at the minimum level.
+      if (options.underzoom === 'skip' && !context.extent && minimumLevel > 0) {
+        const matrix = selectTileMatrix(matrixSet, resolution);
+        if (!matrix || rankById.get(matrix.id)! < minimumLevel) return [];
+      }
       const frame = context.extent
         ? clipTileMatrixFrame(context.viewState, context.extent)
         : context.viewState;
@@ -339,10 +350,15 @@ export function createTileMatrixTileset2DAdapter(
         const end = corners[(edge + 1) % corners.length];
         for (let segment = 0; segment < 4; segment++) {
           const fraction = segment / 4;
-          const position = toLngLat([
-            start[0] + (end[0] - start[0]) * fraction,
-            start[1] + (end[1] - start[1]) * fraction
-          ]);
+          let position;
+          try {
+            position = toLngLat([
+              start[0] + (end[0] - start[0]) * fraction,
+              start[1] + (end[1] - start[1]) * fraction
+            ]);
+          } catch {
+            return null;
+          }
           if (!position || !Number.isFinite(position[0]) || !Number.isFinite(position[1]))
             return null;
           outline.push([position[0], position[1]]);

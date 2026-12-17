@@ -71,6 +71,7 @@ const canonicalEntrypoints: Record<string, string[]> = {
     '@loaders.gl/geospatial/shapefile',
     '@loaders.gl/geospatial/shp',
     '@loaders.gl/geospatial/tcx',
+    '@loaders.gl/geospatial/topojson',
     '@loaders.gl/scientific/tle',
     '@loaders.gl/geospatial/wkb',
     '@loaders.gl/geospatial/wkt'

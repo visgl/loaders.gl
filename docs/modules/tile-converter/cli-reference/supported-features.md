@@ -129,7 +129,7 @@ These gates do not cap decoder, decompressor, Arrow or packaging peak memory.
 
 - Both mesh targets preserve supported PBR factors, one encoded PNG/JPEG base-color image and
   one UV set. GLB retains UV transforms/filtering and supported vertex colors; I3S bakes UV
-  transforms, retains wrapping and rejects explicit filtering/vertex colors. I3S atlas regions,
+  transforms, retains wrapping and vertex colors, and rejects explicit filtering. I3S atlas regions,
   additional texture maps and richer appearance profiles are unsupported.
 - Draco Edge Breaker is enabled by default in both mesh codecs, with decoded geometry and
   feature-ownership checks. GLB readers require `KHR_draco_mesh_compression`; `draco: false`

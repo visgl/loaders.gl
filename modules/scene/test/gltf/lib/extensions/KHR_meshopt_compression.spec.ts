@@ -5,7 +5,11 @@
 import {expect, test} from 'vitest';
 import {load} from '@loaders.gl/core';
 import {GLTFLoader} from '@loaders.gl/scene/gltf';
-import {GLTFScenegraph} from '@loaders.gl/scene/api';
+import {
+  getGLTFAccessorFloatValue,
+  getGLTFAccessorValue,
+  GLTFScenegraph
+} from '@loaders.gl/scene/api';
 import {
   decodeMeshoptCompression,
   validateMeshoptCompressionExclusivity
@@ -37,6 +41,17 @@ test('KHR_meshopt_compression#decodes official version 1 fixture', async () => {
     gltf.json.bufferViews?.every(bufferView => !bufferView.extensions?.KHR_meshopt_compression),
     'removes processed buffer-view extension objects'
   ).toBeTruthy();
+  // These compressed primitives contain the signed-byte and signed-short normals from luma.gl #4254.
+  for (const [meshIndex, sourceAccessor] of [
+    [31, 93],
+    [32, 97]
+  ] as const) {
+    const replacement = gltf.json.meshes![meshIndex].primitives[0].attributes.NORMAL;
+    expect(gltf.json.accessors![replacement]).toMatchObject({type: 'VEC3', componentType: 5126});
+    expect(getGLTFAccessorValue(gltf, replacement)).toEqual(
+      Float32Array.from(getGLTFAccessorFloatValue(gltf, sourceAccessor))
+    );
+  }
   const losslessAccessorPairs = [
     [8, 92, 'positions'],
     [9, 93, 'normals']

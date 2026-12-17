@@ -13,11 +13,8 @@ import {
   type GTFSRealtimePosition,
   type GTFSRealtimeVehiclePosition
 } from '@loaders.gl/scientific/gtfs-realtime';
-import {setWorkerUrl} from 'maplibre-gl';
 import React, {type DragEvent, useEffect, useMemo, useState} from 'react';
 import {createRoot} from 'react-dom/client';
-import {Map as MapLibreMap} from 'react-map-gl/maplibre';
-import 'maplibre-gl/dist/maplibre-gl.css';
 import {
   type ExampleFeedSources,
   type FeedAttribution,
@@ -34,11 +31,10 @@ import {
   shouldUseLocalSampleData
 } from './feed-sources';
 import './style.css';
+import {createOpenFreeMapBasemap, OpenFreeMapAttribution} from '../shared/openfreemap-basemap';
 
-setWorkerUrl(new URL('maplibre-gl/dist/maplibre-gl-worker.mjs', import.meta.url).toString());
-
-/** Basemap used by the geospatial examples. */
-const MAP_STYLE = 'https://loaders.gl/mapstyle/deck-light.json';
+/** OpenFreeMap style for the basemap and attribution. */
+const BASEMAP_STYLE = 'deck-light';
 /** Map view of Helsinki, used for the sample feed and for custom feeds. */
 const HELSINKI_VIEW_STATE = {longitude: 24.94, latitude: 60.18, zoom: 11};
 /** Map view of Boston, used for the MBTA feeds. */
@@ -381,6 +377,7 @@ export default function App({
   /** Loads the sample feed from the generated local `public/` files instead of deck.gl-data. */
   useLocalSample?: boolean;
 } = {}) {
+  const basemap = useMemo(() => createOpenFreeMapBasemap(BASEMAP_STYLE), []);
   const [exampleFeeds] = useState(() => getExampleFeeds(useMbtaProxy, useLocalSample));
   const [settings] = useState(() => getInitialSettings(exampleFeeds));
   const [exampleFeed, setExampleFeed] = useState(settings.exampleFeed);
@@ -493,10 +490,10 @@ export default function App({
         onViewStateChange={({viewState}) => {
           if ('zoom' in viewState) setZoom(viewState.zoom);
         }}
-        layers={layers}
+        layers={[basemap, ...layers]}
         getTooltip={({object}) => (object ? getVehicleTooltip(object, scheduleMap) : null)}
       >
-        <MapLibreMap mapStyle={MAP_STYLE} />
+        <OpenFreeMapAttribution style={BASEMAP_STYLE} />
       </DeckGL>
       <aside className="gtfs-panel" aria-label="Transit feeds">
         <h2>GTFS Transit Map</h2>

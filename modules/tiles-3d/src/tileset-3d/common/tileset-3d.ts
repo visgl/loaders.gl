@@ -22,7 +22,7 @@ import type {FoveatedInterpolationCallback} from '../helpers/tiles-3d-request-pr
 
 import type {TraversalViewport} from '../../types';
 import {Tile3D} from './tile-3d';
-import {TILESET_TYPE} from '../../constants';
+import {TILE_REFINEMENT, TILESET_TYPE} from '../../constants';
 import type {TilesetSpatialOptions, TilesetSpatialReference} from '../../spatial/spatial-types';
 import {
   applyTilesetSpatialOptions,
@@ -73,6 +73,12 @@ export type Tileset3DProps = {
   spatial?: TilesetSpatialOptions;
 
   maximumScreenSpaceError?: number;
+  /**
+   * Maximum logical-pixel error for drawing replacement ancestors, bounded below by the
+   * active refinement target. Defaults to 64 for 3D Tiles and Infinity for other sources.
+   * Set to Infinity to preserve coarse coverage while finer content loads.
+   */
+  maximumDrawnScreenSpaceError?: number;
   /**
    * Enables replacement traversal that may skip hierarchy levels while retaining ready ancestors
    * as coverage. This trades temporary overdraw for faster refinement on deep trees.
@@ -160,6 +166,8 @@ type Props = {
   onTraversalComplete: (selectedTiles: Tile3D[]) => Tile3D[];
   onUpdate: () => void;
   maximumScreenSpaceError: number;
+  /** Configured draw limit for replacement ancestors in logical pixels. */
+  maximumDrawnScreenSpaceError: number;
   /** Whether replacement traversal may skip levels while retaining ancestor coverage. */
   skipLevelOfDetail: boolean;
   /** SSE above which tiles remain part of the non-skipping base traversal. */
@@ -281,6 +289,7 @@ const DEFAULT_PROPS: Props = {
   foveatedInterpolationCallback: interpolateLinearly,
   foveatedTimeDelay: 0.2,
   maximumScreenSpaceError: 8,
+  maximumDrawnScreenSpaceError: 64,
   skipLevelOfDetail: false,
   baseScreenSpaceError: 1024,
   skipScreenSpaceErrorFactor: 16,
@@ -430,6 +439,11 @@ export class Tileset3D {
       ...suppliedOptions,
       cacheBytes,
       maximumCacheOverflowBytes,
+      maximumDrawnScreenSpaceError:
+        suppliedOptions.maximumDrawnScreenSpaceError ??
+        (source.type === TILESET_TYPE.TILES3D
+          ? DEFAULT_PROPS.maximumDrawnScreenSpaceError
+          : Infinity),
       skipLevelOfDetail: suppliedOptions.skipLevelOfDetail ?? source.type === TILESET_TYPE.TILES3D,
       memoryAdjustedScreenSpaceError:
         suppliedOptions.memoryAdjustedScreenSpaceError ?? usesTiles3DCacheDefaults
@@ -793,11 +807,34 @@ export class Tileset3D {
 
     this.selectedTiles = this.options.onTraversalComplete(this.selectedTiles);
 
+    // Never hide the level where traversal stops, even under cache pressure.
+    const drawLimit = Math.max(
+      this.options.maximumDrawnScreenSpaceError,
+      this.memoryAdjustedScreenSpaceError
+    );
+    const omittedTiles = new Set<Tile3D>();
+    if (Number.isFinite(drawLimit)) {
+      this.selectedTiles = this.selectedTiles.filter(tile => {
+        if (!this._exceedsDrawLimit(tile, drawLimit)) return true;
+        omittedTiles.add(tile);
+        return false;
+      });
+    }
+
     const selectedTiles = new Set(this.selectedTiles);
     const hasUndrawnTiles = this.selectedTiles.some(tile => !tile.tileDrawn);
 
     let heldBackCount = 0;
-    if (hasUndrawnTiles) {
+    if (hasUndrawnTiles || omittedTiles.size > 0) {
+      // A suppressed replacement leaves a gap, but will never report a draw. Retain
+      // eligible coverage in that branch without polling the renderer for it.
+      const omittedAncestors = new Set<Tile3D>();
+      for (const tile of omittedTiles) {
+        for (let ancestor = tile.parent; ancestor; ancestor = ancestor.parent) {
+          if (omittedAncestors.has(ancestor)) break;
+          omittedAncestors.add(ancestor);
+        }
+      }
       const activeRoots = new Set(
         Object.keys(this.frameStateData).map(viewportId => this.roots[viewportId])
       );
@@ -810,11 +847,19 @@ export class Tileset3D {
           );
         }
       }
+      // A drawn sibling cannot replace coverage for an omitted branch.
+      const uncoveredOmissions = [...omittedTiles].filter(tile => !descendantReadiness.get(tile));
+      for (const tile of uncoveredOmissions) {
+        for (let ancestor = tile.parent; ancestor; ancestor = ancestor.parent) {
+          descendantReadiness.set(ancestor, false);
+        }
+      }
       // Drawing can finish between traversals. Promote only previously selected
       // geometry that actually drew; pending tiles cannot provide visible fallback.
       for (const tile of previousSelectedTiles) {
         if (tile.tileDrawn) this._heldTiles.add(tile);
       }
+      const fallbacks = new Set<Tile3D>();
       for (const tile of this._heldTiles) {
         let root = tile;
         while (root.parent) root = root.parent;
@@ -824,22 +869,63 @@ export class Tileset3D {
           continue;
         }
         if (selectedTiles.has(tile)) continue;
+        const coversOmission =
+          omittedTiles.size > 0 &&
+          (omittedAncestors.has(tile) || this._hasOmittedAncestor(tile, omittedTiles));
         if (
           tile.contentAvailable &&
+          !this._exceedsDrawLimit(tile, drawLimit) &&
+          (hasUndrawnTiles || coversOmission) &&
           !this._hasDrawnReplacement(tile, selectedTiles, descendantReadiness)
         ) {
-          tile._selectedFrame = this._frameNumber;
-          this.selectedTiles.push(tile);
-          heldBackCount++;
+          // A visibility miss can last just one frame. Keep the candidate until its
+          // branch resolves, its content unloads or its viewport disappears.
+          if (!coversOmission || tile.isVisibleAndInRequestVolume) fallbacks.add(tile);
         } else {
           this._heldTiles.delete(tile);
         }
+      }
+      if (!hasUndrawnTiles && omittedTiles.size > 0) {
+        // Only prune redundant coverage during an omission-only hold. Ordinary draw
+        // transitions still need their ancestors until all replacements have drawn.
+        const coveredAncestors = new Set<Tile3D>();
+        for (const tile of fallbacks) {
+          for (let ancestor = tile.parent; ancestor; ancestor = ancestor.parent) {
+            if (coveredAncestors.has(ancestor)) break;
+            coveredAncestors.add(ancestor);
+          }
+        }
+        // A sibling with no finer coverage still needs its nearest available fallback.
+        const requiredFallbacks = new Set<Tile3D>();
+        for (const tile of omittedTiles) {
+          if (coveredAncestors.has(tile) || descendantReadiness.get(tile)) continue;
+          for (let ancestor = tile.parent; ancestor; ancestor = ancestor.parent) {
+            if (fallbacks.has(ancestor)) {
+              requiredFallbacks.add(ancestor);
+              break;
+            }
+          }
+        }
+        for (const tile of fallbacks) {
+          if (
+            tile.refine === TILE_REFINEMENT.REPLACE &&
+            coveredAncestors.has(tile) &&
+            !requiredFallbacks.has(tile)
+          ) {
+            fallbacks.delete(tile);
+          }
+        }
+      }
+      for (const tile of fallbacks) {
+        tile._selectedFrame = this._frameNumber;
+        this.selectedTiles.push(tile);
+        heldBackCount++;
       }
     } else {
       this._heldTiles = selectedTiles;
     }
 
-    if (heldBackCount > 0) {
+    if (hasUndrawnTiles && heldBackCount > 0) {
       setTimeout(() => {
         this.selectTiles();
       }, 0);
@@ -856,6 +942,23 @@ export class Tileset3D {
     if (this._tilesChanged(previousSelectedTiles, this.selectedTiles)) {
       this.options.onUpdate();
     }
+  }
+
+  /** Checks whether a previously drawn descendant can cover an omitted replacement. */
+  private _hasOmittedAncestor(tile: Tile3D, omittedTiles: Set<Tile3D>): boolean {
+    for (let ancestor = tile.parent; ancestor; ancestor = ancestor.parent) {
+      if (omittedTiles.has(ancestor)) return true;
+    }
+    return false;
+  }
+
+  /** Only replacement tiles with finer alternatives can be omitted from the draw list. */
+  private _exceedsDrawLimit(tile: Tile3D, drawLimit: number): boolean {
+    return (
+      tile.refine === TILE_REFINEMENT.REPLACE &&
+      tile.screenSpaceError > drawLimit &&
+      tile.hasChildren
+    );
   }
 
   /**

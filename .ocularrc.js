@@ -24,10 +24,6 @@ const config = {
     test: testDir
   },
 
-  nodeAliases: {
-    '@maplibre/mlt': join(packageRoot, 'modules/tiles/src/mlt/libs/mlt-decoder.cjs')
-  },
-
   bundle: {
     globalName: 'loaders',
     externals: ['fs', 'path', 'util', 'events', 'stream', 'crypto', 'http', 'https'],

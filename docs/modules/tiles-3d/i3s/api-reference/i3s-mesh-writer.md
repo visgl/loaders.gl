@@ -26,11 +26,20 @@ Geometry, attributes and JSON resources are individually GZIP compressed with a 
 
 Output positions use WGS84 longitude/latitude and ellipsoidal height relative to the leaf
 center. The writer measures reconstruction error in ECEF meters and rejects positions above
-`maxPositionError`. Bounds include the reconstructed vertices and numerical center error.
-Antimeridian wrapping, undefined geographic coordinates, vertex colors,
+`maxPositionError`. Bounds enclose the reconstructed vertices. The writer chooses the smaller box
+volume between ECEF axes and a local east-north-up orientation.
+Antimeridian wrapping, undefined geographic coordinates,
 and unknown layouts/attributes are outside this initial profile.
 
 ## Appearance
+
+Set `generateNormals: true` to generate one unit ECEF normal per face for a mesh without
+source normals. The raw and Draco outputs use the same face normals and preserve authored
+normals when present. Degenerate triangles are rejected when generating normals.
+
+Raw and Draco geometry store vertex colors as four UInt8 channels. Supply linear RGB or RGBA
+through `COLOR_0` as Float32 values in [0, 1] or normalized Uint8/Uint16 values. RGB channels
+use sRGB encoding. Alpha is linear and defaults to 255 for RGB input.
 
 `material` supports one metallic/roughness material and optional `baseColorTexture`: `baseColorFactor`,
 `metallicFactor`, `roughnessFactor`, `alphaMode`, `alphaCutoff`, and `doubleSided`.
@@ -65,8 +74,8 @@ The initial property mapping supports:
 | Arrow type | I3S representation | Null policy |
 | --- | --- | --- |
 | `utf8` | UTF-8 String | Zero byte count for null; a terminator byte for empty string |
-| `int32` | Int32 | Null values rejected |
-| `float64` | Float64 | Nonfinite and null values rejected |
+| `int8`, `uint8`, `int16`, `uint16`, `int32` | Int32 | Null values rejected |
+| `uint32`, `float32`, `float64` | Float64 | Nonfinite and null values rejected |
 | `int64`, `uint64` | Exact decimal String | Requires `integer64Encoding: 'decimal-string'`; nullable properties retain null |
 
 The explicit 64-bit policy preserves every digit, including identifiers above 2^53, while

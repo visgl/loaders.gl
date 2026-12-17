@@ -4,6 +4,8 @@
 
 import {prepareI3SMeshTexture, type I3SMeshTexture} from './i3s-mesh-texture';
 export type {I3SMeshTexture} from './i3s-mesh-texture';
+import {Matrix4, Quaternion, Vector3} from '@math.gl/core/matrix';
+import {eastNorthUpToFixedFrame} from '@math.gl/geospatial/coordinates';
 import {Ellipsoid} from '@math.gl/geospatial/ellipsoid';
 import {GZipCompressor} from '@loaders.gl/compression/gzip-compressor';
 import type {MeshGeometry} from '@loaders.gl/core/schema';
@@ -58,6 +60,8 @@ export interface I3SMeshWriterOptions {
   readonly objectIds?: readonly number[];
   /** Omit the feature identifier column from output attributes while retaining OBJECTID. */
   readonly omitFeatureIdAttribute?: boolean;
+  /** Generate flat ECEF normals per triangle when the mesh has no authored normals. */
+  readonly generateNormals?: boolean;
 }
 
 /** Full Draco runtime URL or injected-module controls accepted by I3S geometry encoding. */
@@ -80,7 +84,7 @@ export interface EncodedI3SMeshLayer {
  * Indices are expanded and triangles are stably grouped by feature row without changing winding.
  * WGS84 longitude/latitude/ellipsoidal height offsets are measured against an explicit meter
  * error budget. An empty root and one leaf are emitted in both legacy and paged indices.
- * The profile rejects vertex colors, unknown attributes, unused feature rows, invalid
+ * The profile rejects unknown attributes, unused feature rows, invalid
  * associations, and unsupported property types instead of discarding them. Resource caps bound
  * individual buffers, not peak memory. Independent viewer qualification remains application-owned.
  * Call `await preloadI3SMeshCompression()` before the first synchronous encode.
@@ -118,13 +122,20 @@ export async function encodeI3SMeshLayerWithDraco(
   const vertexCount = view.getUint32(0, true);
   const featureCount = view.getUint32(4, true);
   const positions = new Float32Array(geometry, 8, vertexCount * 3);
-  const normals = mesh.attributes.NORMAL
-    ? new Float32Array(geometry, 8 + vertexCount * 12, vertexCount * 3)
-    : undefined;
+  const normals =
+    mesh.attributes.NORMAL || options.generateNormals
+      ? new Float32Array(geometry, 8 + vertexCount * 12, vertexCount * 3)
+      : undefined;
   const textureCoordinates = mesh.attributes.TEXCOORD_0
     ? new Float32Array(geometry, 8 + vertexCount * (normals ? 24 : 12), vertexCount * 2)
     : undefined;
-  const featureOffset = 8 + vertexCount * (12 + (normals ? 12 : 0) + (textureCoordinates ? 8 : 0));
+  /** RGBA data starts after the packed position, normal and UV streams. */
+  const colorOffset = 8 + vertexCount * (12 + (normals ? 12 : 0) + (textureCoordinates ? 8 : 0));
+  /** Encoded RGBA bytes reused by the lossless Draco writer. */
+  const colors = mesh.attributes.COLOR_0
+    ? new Uint8Array(geometry, colorOffset, vertexCount * 4)
+    : undefined;
+  const featureOffset = colorOffset + (colors?.byteLength ?? 0);
   const featureIndices = new Uint32Array(vertexCount);
   const featureIdentifiers = new Int32Array(featureCount);
   for (let index = 0; index < featureCount; index++) {
@@ -141,6 +152,7 @@ export async function encodeI3SMeshLayerWithDraco(
     POSITION: {value: positions, size: 3},
     ...(normals ? {NORMAL: {value: normals, size: 3}} : {}),
     ...(textureCoordinates ? {TEXCOORD_0: {value: textureCoordinates, size: 2}} : {}),
+    ...(colors ? {COLOR_0: {value: colors, size: 4}} : {}),
     'feature-index': {value: featureIndices, size: 1}
   };
   const {modules, useLocalLibraries, CDN: contentDeliveryNetwork} = libraryOptions;
@@ -185,6 +197,7 @@ export async function encodeI3SMeshLayerWithDraco(
       'POSITION',
       'NORMAL',
       'TEXCOORD_0',
+      'COLOR_0',
       'feature-index'
     ]) ||
     decodedFeatureIds?.length !== featureIdentifiers.length ||
@@ -201,6 +214,7 @@ export async function encodeI3SMeshLayerWithDraco(
         'position',
         ...(normals ? ['normal'] : []),
         ...(textureCoordinates ? ['uv0'] : []),
+        ...(colors ? ['color'] : []),
         'feature-index'
       ]
     }
@@ -247,10 +261,10 @@ function prepareMeshLayer(
   }
   for (const [name, attribute] of Object.entries(mesh.attributes)) {
     if (
-      !['POSITION', 'NORMAL', 'TEXCOORD_0'].includes(name) ||
+      !['POSITION', 'NORMAL', 'TEXCOORD_0', 'COLOR_0'].includes(name) ||
       attribute.byteOffset ||
       attribute.byteStride ||
-      (attribute.normalized && name !== 'TEXCOORD_0') ||
+      (attribute.normalized && name !== 'TEXCOORD_0' && name !== 'COLOR_0') ||
       attribute.transform ||
       attribute.componentType
     ) {
@@ -258,6 +272,10 @@ function prepareMeshLayer(
     }
   }
   const normals = mesh.attributes.NORMAL;
+  /** Generate normals only when the source normal stream is absent. */
+  const generateNormals = !normals && options.generateNormals;
+  /** Whether the encoded vertex layout includes a normal stream. */
+  const hasNormals = Boolean(normals || generateNormals);
   if (
     normals &&
     (normals.size !== 3 ||
@@ -279,6 +297,25 @@ function prepareMeshLayer(
     }
   }
   const vertexCount = positions.value.length / 3;
+  /** Optional glTF color accessor, with linear components. */
+  const colors = mesh.attributes.COLOR_0;
+  if (
+    colors &&
+    ((colors.size !== 3 && colors.size !== 4) ||
+      colors.value.length !== vertexCount * colors.size ||
+      (colors.value instanceof Float32Array
+        ? colors.normalized ||
+          colors.value.some(value => !Number.isFinite(value) || value < 0 || value > 1)
+        : !colors.normalized ||
+          !(colors.value instanceof Uint8Array || colors.value instanceof Uint16Array)))
+  ) {
+    throw new Error(
+      'I3S colors require packed Float32 RGB/RGBA in [0, 1] or normalized Uint8/Uint16'
+    );
+  }
+  /** Divisor that maps a normalized integer channel to the unit interval. */
+  const colorMaximum =
+    colors?.value instanceof Uint16Array ? 65535 : colors?.value instanceof Uint8Array ? 255 : 1;
   const textureCoordinates = prepareI3SMeshTexture(
     mesh.attributes.TEXCOORD_0,
     vertexCount,
@@ -349,10 +386,11 @@ function prepareMeshLayer(
     triangles[associations?.[triangle] ?? 0].push(triangle);
   if (triangles.some(group => !group.length))
     throw new Error('I3S feature rows must each own at least one complete triangle');
-  const byteLength =
-    8 +
-    outputVertexCount * (12 + (normals ? 12 : 0) + (textureCoordinates ? 8 : 0)) +
-    featureCount * 16;
+  /** RGBA data starts after the packed position, normal and UV streams. */
+  const colorOffset =
+    8 + outputVertexCount * (12 + (hasNormals ? 12 : 0) + (textureCoordinates ? 8 : 0));
+  const featureOffset = colorOffset + (colors ? outputVertexCount * 4 : 0);
+  const byteLength = featureOffset + featureCount * 16;
   if (byteLength > options.maxResourceBytes)
     throw new Error('I3S geometry exceeds maxResourceBytes');
   const minimum = [Infinity, Infinity, Infinity];
@@ -374,6 +412,12 @@ function prepareMeshLayer(
   view.setUint32(0, outputVertexCount, true);
   view.setUint32(4, featureCount, true);
   const halfSize = [0, 0, 0];
+  /** Largest vertex offsets along local east, north and up axes in meters. */
+  const localHalfSize = [0, 0, 0];
+  /** ECEF center reconstructed from the geographic coordinates stored in the output. */
+  const reconstructedCenter = Ellipsoid.WGS84.cartographicToCartesian(geographicCenter);
+  /** Local east-north-up frame centered at the reconstructed geographic position. */
+  const localFrame = eastNorthUpToFixedFrame(Ellipsoid.WGS84, reconstructedCenter, new Matrix4());
   const extent = [Infinity, Infinity, -Infinity, -Infinity];
   let maximumPositionError = 0;
   let outputIndex = 0;
@@ -382,9 +426,33 @@ function prepareMeshLayer(
   const geographicScratch = [0, 0, 0];
   const reconstructedGeographic = [0, 0, 0];
   const reconstructedScratch = [0, 0, 0];
+  /** First ECEF edge and, after the cross product, the resulting face normal. */
+  const faceNormal = new Vector3();
+  /** Second ECEF edge, reused for each triangle. */
+  const secondEdge = new Vector3();
   for (const group of triangles) {
     faceRanges.push(outputIndex / 3, outputIndex / 3 + group.length - 1);
     for (const triangle of group) {
+      if (generateNormals) {
+        /** Offset of the first corner in the index or expanded vertex stream. */
+        const start = triangle * 3;
+        /** Offset of the first corner in the packed XYZ positions. */
+        const first = (indices?.[start] ?? start) * 3;
+        /** Offset of the second corner in the packed XYZ positions. */
+        const second = (indices?.[start + 1] ?? start + 1) * 3;
+        /** Offset of the third corner in the packed XYZ positions. */
+        const third = (indices?.[start + 2] ?? start + 2) * 3;
+        for (let axis = 0; axis < 3; axis++) {
+          faceNormal[axis] = positions.value[second + axis] - positions.value[first + axis];
+          secondEdge[axis] = positions.value[third + axis] - positions.value[first + axis];
+        }
+        faceNormal.cross(secondEdge);
+        /** Cross-product length used to normalize the face normal. */
+        const magnitude = faceNormal.magnitude();
+        if (!Number.isFinite(magnitude) || magnitude === 0)
+          throw new Error(`Cannot generate an I3S normal for degenerate triangle ${triangle}`);
+        faceNormal.scale(1 / magnitude);
+      }
       for (let corner = 0; corner < 3; corner++) {
         const sourceIndex = indices?.[triangle * 3 + corner] ?? triangle * 3 + corner;
         const sourceOffset = sourceIndex * 3;
@@ -426,18 +494,49 @@ function prepareMeshLayer(
             geographicPosition[axis] - geographicCenter[axis],
             true
           );
-          halfSize[axis] = Math.max(halfSize[axis], Math.abs(reconstructed[axis] - center[axis]));
-          if (normals)
+          /** Column offset of the local axis in the ECEF rotation. */
+          const offset = axis * 4;
+          /** Signed distance from the reconstructed center along the local axis. */
+          const localDistance =
+            (reconstructed[0] - reconstructedCenter[0]) * localFrame[offset] +
+            (reconstructed[1] - reconstructedCenter[1]) * localFrame[offset + 1] +
+            (reconstructed[2] - reconstructedCenter[2]) * localFrame[offset + 2];
+          localHalfSize[axis] = Math.max(localHalfSize[axis], Math.abs(localDistance));
+          halfSize[axis] = Math.max(
+            halfSize[axis],
+            Math.abs(reconstructed[axis] - reconstructedCenter[axis])
+          );
+          if (hasNormals)
             view.setFloat32(
               8 + outputVertexCount * 12 + outputIndex * 12 + axis * 4,
-              normals.value[sourceIndex * 3 + axis],
+              normals ? normals.value[sourceOffset + axis] : faceNormal[axis],
               true
             );
         }
         if (textureCoordinates) {
-          const textureOffset = 8 + outputVertexCount * (normals ? 24 : 12) + outputIndex * 8;
+          const textureOffset = 8 + outputVertexCount * (hasNormals ? 24 : 12) + outputIndex * 8;
           view.setFloat32(textureOffset, textureCoordinates[sourceIndex * 2], true);
           view.setFloat32(textureOffset + 4, textureCoordinates[sourceIndex * 2 + 1], true);
+        }
+        if (colors) {
+          /** Component index of the original RGB or RGBA vertex. */
+          const sourceColorOffset = sourceIndex * colors.size;
+          /** Byte offset of the expanded RGBA vertex in the I3S buffer. */
+          const targetColorOffset = colorOffset + outputIndex * 4;
+          for (let channel = 0; channel < 3; channel++) {
+            /** Unit-range channel before the sRGB transfer curve. */
+            const linear = colors.value[sourceColorOffset + channel] / colorMaximum;
+            view.setUint8(
+              targetColorOffset + channel,
+              Math.round(convertLinearColorToSrgb(linear) * 255)
+            );
+          }
+          view.setUint8(
+            targetColorOffset + 3,
+            colors.size === 4
+              ? Math.round((colors.value[sourceColorOffset + 3] / colorMaximum) * 255)
+              : 255
+          );
         }
         extent[0] = Math.min(extent[0], reconstructedGeographic[0]);
         extent[1] = Math.min(extent[1], reconstructedGeographic[1]);
@@ -447,8 +546,6 @@ function prepareMeshLayer(
       }
     }
   }
-  const featureOffset =
-    8 + outputVertexCount * (12 + (normals ? 12 : 0) + (textureCoordinates ? 8 : 0));
   for (let index = 0; index < featureCount; index++) {
     view.setBigUint64(featureOffset + index * 8, BigInt(featureObjectIds[index]), true);
     view.setUint32(featureOffset + featureCount * 8 + index * 8, faceRanges[index * 2], true);
@@ -458,21 +555,44 @@ function prepareMeshLayer(
       true
     );
   }
-  // Include geographic center round-trip error in the conservative ECEF bound.
-  const reconstructedCenter = Ellipsoid.WGS84.cartographicToCartesian(geographicCenter);
+  /** Safety margin for vertex reconstruction and quaternion round-off in meters. */
+  const padding = Math.max(1e-7, Math.hypot(...halfSize) * Number.EPSILON * 16);
+  /** Conservative half extents of the candidate aligned with ECEF axes. */
+  const axisAlignedHalfSize = halfSize.map(value => value + padding);
+  /** Conservative half extents of the candidate aligned with local ENU axes. */
+  const orientedHalfSize = localHalfSize.map(value => value + padding);
+  /** Selects the ENU candidate when its padded volume is smaller. */
+  const useLocalFrame =
+    orientedHalfSize.reduce((volume, value) => volume * value, 1) <
+    axisAlignedHalfSize.reduce((volume, value) => volume * value, 1);
   const obb = {
     center: geographicCenter,
-    halfSize: halfSize.map(
-      (value, axis) => value + Math.abs(reconstructedCenter[axis] - center[axis]) + 1e-7
-    ),
-    quaternion: [0, 0, 0, 1]
+    halfSize: useLocalFrame ? orientedHalfSize : axisAlignedHalfSize,
+    quaternion: useLocalFrame
+      ? Array.from(
+          new Quaternion()
+            .fromMatrix3([
+              localFrame[0],
+              localFrame[1],
+              localFrame[2],
+              localFrame[4],
+              localFrame[5],
+              localFrame[6],
+              localFrame[8],
+              localFrame[9],
+              localFrame[10]
+            ])
+            .normalize()
+        )
+      : [0, 0, 0, 1]
   };
   const mbs = [...geographicCenter, Math.hypot(...obb.halfSize)];
   const geometryBuffer = {
     offset: 8,
     position: {type: 'Float32', component: 3},
-    ...(normals ? {normal: {type: 'Float32', component: 3}} : {}),
+    ...(hasNormals ? {normal: {type: 'Float32', component: 3}} : {}),
     ...(textureCoordinates ? {uv0: {type: 'Float32', component: 2}} : {}),
+    ...(colors ? {color: {type: 'UInt8', component: 4}} : {}),
     featureId: {type: 'UInt64', component: 1, binding: 'per-feature'},
     faceRange: {type: 'UInt32', component: 2, binding: 'per-feature'}
   };
@@ -483,11 +603,17 @@ function prepareMeshLayer(
       {property: 'vertexCount', type: 'UInt32'},
       {property: 'featureCount', type: 'UInt32'}
     ],
-    ordering: ['position', ...(normals ? ['normal'] : []), ...(textureCoordinates ? ['uv0'] : [])],
+    ordering: [
+      'position',
+      ...(hasNormals ? ['normal'] : []),
+      ...(textureCoordinates ? ['uv0'] : []),
+      ...(colors ? ['color'] : [])
+    ],
     vertexAttributes: {
       position: {valueType: 'Float32', valuesPerElement: 3},
-      ...(normals ? {normal: {valueType: 'Float32', valuesPerElement: 3}} : {}),
-      ...(textureCoordinates ? {uv0: {valueType: 'Float32', valuesPerElement: 2}} : {})
+      ...(hasNormals ? {normal: {valueType: 'Float32', valuesPerElement: 3}} : {}),
+      ...(textureCoordinates ? {uv0: {valueType: 'Float32', valuesPerElement: 2}} : {}),
+      ...(colors ? {color: {valueType: 'UInt8', valuesPerElement: 4}} : {})
     },
     featureAttributeOrder: ['id', 'faceRange'],
     featureAttributes: {

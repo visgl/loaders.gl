@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) vis.gl contributors
 
-import {appendGLTFV1BufferData} from './append-gltf-v1-buffer-data';
+import {appendGLTFBufferData} from './append-gltf-buffer-data';
 import type {GLTFWithBuffers, GLTFSkin} from '../types/gltf-types';
 
 /** Skin metadata retained until its legacy transform has been baked. */
@@ -64,7 +64,7 @@ export function bakeGLTFV1BindShapes(
     }
     plannedBindings.set(bindingKey, plan);
   }
-  appendGLTFV1BufferData(
+  appendGLTFBufferData(
     gltf,
     Array.from(plannedBindings.values(), plan => ({
       bufferIndex: plan.bufferIndex,

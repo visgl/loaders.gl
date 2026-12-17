@@ -6,6 +6,7 @@ import {expect, test} from 'vitest';
 import {
   getGLTFAccessor,
   getGLTFAccessorValue,
+  getGLTFAccessorFloatValue,
   setGLTFAccessorValue,
   GLTFIterator,
   GLTFScenegraph,
@@ -275,4 +276,54 @@ test('glTF memory estimates include decoded inline and implicit-zero storage wit
   expect(_getMemoryUsageGLTF(gltf)).toBe(12);
   gltf.json.meshes![0].primitives.push({attributes: {POSITION: 0}});
   expect(_getMemoryUsageGLTF(gltf)).toBe(24);
+});
+
+test.each([
+  {componentType: 5120, value: new Int8Array([-128, -64, 127]), expected: [-1, -64 / 127, 1]},
+  {componentType: 5121, value: new Uint8Array([0, 128, 255]), expected: [0, 128 / 255, 1]},
+  {
+    componentType: 5122,
+    value: new Int16Array([-32768, 16384, 32767]),
+    expected: [-1, 16384 / 32767, 1]
+  },
+  {componentType: 5123, value: new Uint16Array([0, 32768, 65535]), expected: [0, 32768 / 65535, 1]}
+])('CPU accessor normalizes glTF component type $componentType and preserves packed storage', ({
+  componentType,
+  value,
+  expected
+}) => {
+  const gltf: GLTFWithBuffers = {json: {asset: {version: '2.0'}}, buffers: []};
+  const accessor = {componentType, type: 'VEC3', count: 1, normalized: true, value} as const;
+  expect(getGLTFAccessorFloatValue(gltf, accessor)).toEqual(new Float64Array(expected));
+  expect(getGLTFAccessorValue(gltf, accessor)).toBe(value);
+  expect(getGLTFAccessorFloatValue(gltf, {...accessor, normalized: false})).toEqual(
+    Float64Array.from(value)
+  );
+});
+
+test('CPU accessor preserves loaded floating-point storage and guards exact 64-bit integers', () => {
+  const gltf = createAccessor(new Float32Array([1, 2]));
+  const loaded = getGLTFAccessorFloatValue(gltf, 0);
+  expect(loaded).toEqual(new Float32Array([1, 2]));
+  expect(loaded.buffer).toBe(gltf.buffers[0].arrayBuffer);
+  const integer = new BigUint64Array([18446744073709551615n]);
+  const accessor = {componentType: 5135, type: 'SCALAR', count: 1, value: integer} as const;
+  expect(getGLTFAccessorValue(gltf, accessor)).toBe(integer);
+  expect(() => getGLTFAccessorFloatValue(gltf, accessor)).toThrow(/64-bit integer/);
+  const invalid = {
+    componentType: 5126,
+    type: 'SCALAR',
+    count: 1,
+    normalized: true,
+    value: new Float32Array([1])
+  } as const;
+  expect(() => getGLTFAccessorFloatValue(gltf, invalid)).toThrow(/normalized accessors/);
+});
+
+test('CPU accessor decodes binary16 components from their stored words', () => {
+  const gltf: GLTFWithBuffers = {json: {asset: {version: '2.1'}}, buffers: []};
+  const words = new Uint16Array([0x3e00, 0xc000]);
+  const accessor = {componentType: 5131, type: 'VEC2', count: 1, value: words} as const;
+  expect(getGLTFAccessorFloatValue(gltf, accessor)).toEqual(new Float32Array([1.5, -2]));
+  expect(getGLTFAccessorValue(gltf, accessor)).toBe(words);
 });

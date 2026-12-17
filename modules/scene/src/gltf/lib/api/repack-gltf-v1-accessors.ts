@@ -4,7 +4,7 @@
 
 import {padToNBytes} from '@loaders.gl/core/loader-utils';
 import type {GLTF, GLTFWithBuffers, GLTFAccessor} from '../types/gltf-types';
-import {appendGLTFV1BufferData, type GLTFV1BufferAppend} from './append-gltf-v1-buffer-data';
+import {appendGLTFBufferData, type GLTFBufferAppend} from './append-gltf-buffer-data';
 
 /** Accessors retain legacy strides until their binary conversion succeeds. */
 type LegacyAccessor = GLTFAccessor & {
@@ -171,7 +171,7 @@ export function repackGLTFV1Accessors(
   reportUnsupported: (feature: string) => void,
   reportNote: (message: string) => void
 ): void {
-  const plans: GLTFV1BufferAppend[] = [];
+  const plans: GLTFBufferAppend[] = [];
   const metadataUpdates: Array<() => void> = [];
   for (const [accessorIndex, conversion] of conversions) {
     const accessor = gltf.json.accessors![accessorIndex];
@@ -435,7 +435,7 @@ export function repackGLTFV1Accessors(
       }
     });
   }
-  appendGLTFV1BufferData(gltf, plans);
+  appendGLTFBufferData(gltf, plans);
   for (const update of metadataUpdates) update();
 }
 

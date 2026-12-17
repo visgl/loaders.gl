@@ -219,6 +219,15 @@
       "@loaders.gl/geospatial/gpx": [
         "modules/geospatial/src/gpx/metadata-entry.ts"
       ],
+      "@loaders.gl/geospatial/topojson": [
+        "modules/geospatial/src/topojson/metadata-entry.ts"
+      ],
+      "@loaders.gl/geospatial/topojson/parser": [
+        "modules/geospatial/src/topojson/topojson-loader.ts"
+      ],
+      "@loaders.gl/geospatial/topojson/bundled": [
+        "modules/geospatial/src/topojson/bundled-entry.ts"
+      ],
       "@loaders.gl/geospatial/tcx": [
         "modules/geospatial/src/tcx/metadata-entry.ts"
       ],
@@ -701,6 +710,9 @@
       ],
       "@loaders.gl/geospatial/kml/test": [
         "modules/geospatial/test/kml"
+      ],
+      "@loaders.gl/geospatial/topojson/test": [
+        "modules/geospatial/test/topojson"
       ],
       "@loaders.gl/geospatial/shapefile/test": [
         "modules/geospatial/test/shapefile"

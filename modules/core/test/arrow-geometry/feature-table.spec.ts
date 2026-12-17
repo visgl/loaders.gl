@@ -292,3 +292,30 @@ test('convertFeaturesToGeoArrowTable#promotes single geometries into multi encod
     'geoarrow.multipoint'
   );
 });
+
+test.each([
+  'geoarrow.wkb',
+  'geoarrow.geometry'
+] as const)('keeps a __proto__ property next to features without properties (%s)', encodingPreference => {
+  // JSON.parse creates an own "__proto__" property; an object literal would set the prototype.
+  const features = [
+    JSON.parse(
+      '{"type":"Feature","properties":{"__proto__":"note","name":"a"},"geometry":{"type":"Point","coordinates":[0,0]}}'
+    ),
+    {type: 'Feature', properties: null, geometry: {type: 'Point', coordinates: [1, 1]}}
+  ] as Feature[];
+  const table = convertFeaturesToGeoArrowTable(features, {encodingPreference});
+  expect(table.getChild('__proto__')?.toArray()).toEqual(['note', null]);
+  expect(table.getChild('name')?.toArray()).toEqual(['a', null]);
+});
+
+test('convertFeaturesToWKBArrowTable keeps a __proto__ property next to features without properties', () => {
+  const features = [
+    JSON.parse(
+      '{"type":"Feature","properties":{"__proto__":"note"},"geometry":{"type":"Point","coordinates":[0,0]}}'
+    ),
+    {type: 'Feature', properties: null, geometry: {type: 'Point', coordinates: [1, 1]}}
+  ] as Feature[];
+  const table = convertFeaturesToWKBArrowTable(features);
+  expect(table.getChild('__proto__')?.toArray()).toEqual(['note', null]);
+});

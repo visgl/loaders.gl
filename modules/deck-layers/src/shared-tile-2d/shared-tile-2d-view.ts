@@ -9,7 +9,7 @@ import {
   STRATEGY_DEFAULT,
   STRATEGY_NEVER,
   STRATEGY_REPLACE,
-  Tile2DHeader,
+  Tile2D,
   type Tileset2D
 } from '@loaders.gl/tiles/tileset-2d';
 import {getCullBounds, transformBox} from './deck-tileset-adapter';
@@ -35,13 +35,13 @@ export class SharedTile2DView<DataT = any> {
   readonly id = Symbol('tile-2d-view');
 
   private _tileset: Tileset2D<DataT, Viewport>;
-  private _selectedTiles: Tile2DHeader<DataT>[] | null = null;
+  private _selectedTiles: Tile2D<DataT>[] | null = null;
   private _frameNumber = 0;
   private _viewport: Viewport | null = null;
   private _zRange: [number, number] | null = null;
   private _modelMatrix = new Matrix4();
   private _modelMatrixInverse = new Matrix4();
-  private _state = new Map<Tile2DHeader<DataT>, TileViewState>();
+  private _state = new Map<Tile2D<DataT>, TileViewState>();
 
   /** Creates a viewport-specific view of a shared tileset. */
   constructor(tileset: Tileset2D<DataT, Viewport>) {
@@ -57,13 +57,13 @@ export class SharedTile2DView<DataT = any> {
   }
 
   /** Tiles selected for the last viewport update. */
-  get selectedTiles(): Tile2DHeader<DataT>[] | null {
+  get selectedTiles(): Tile2D<DataT>[] | null {
     return this._selectedTiles;
   }
 
   /** Indicates whether all selected tiles are fully loaded for this view. */
   get isLoaded(): boolean {
-    return this._selectedTiles !== null && this._selectedTiles.every(tile => tile.isLoaded);
+    return this._selectedTiles !== null && this._selectedTiles.every(tile => tile.isSettled);
   }
 
   /** Indicates whether any selected tile needs to be re-requested. */
@@ -125,7 +125,7 @@ export class SharedTile2DView<DataT = any> {
 
   /** Tests whether a tile should render in the current viewport and culling rectangle. */
   isTileVisible(
-    tile: Tile2DHeader<DataT>,
+    tile: Tile2D<DataT>,
     cullRect?: {x: number; y: number; width: number; height: number},
     modelMatrix?: Matrix4 | null
   ): boolean {
@@ -145,8 +145,8 @@ export class SharedTile2DView<DataT = any> {
     return boundsArray.some(bounds => this._tileOverlapsBounds(tile, bounds, modelMatrix));
   }
 
-  private _getVisibleTiles(): Tile2DHeader<DataT>[] {
-    const result: Tile2DHeader<DataT>[] = [];
+  private _getVisibleTiles(): Tile2D<DataT>[] {
+    const result: Tile2D<DataT>[] = [];
     for (const tile of this._tileset.tiles) {
       if (this._state.get(tile)?.isVisible) {
         result.push(tile);
@@ -158,7 +158,7 @@ export class SharedTile2DView<DataT = any> {
   private _updateTileStates(): boolean {
     const refinementStrategy = this._tileset.refinementStrategy || STRATEGY_DEFAULT;
     const allTiles = this._tileset.tiles;
-    const previousVisibility = new Map<Tile2DHeader<DataT>, boolean>();
+    const previousVisibility = new Map<Tile2D<DataT>, boolean>();
 
     for (const tile of allTiles) {
       const existing = this._state.get(tile);
@@ -174,7 +174,7 @@ export class SharedTile2DView<DataT = any> {
     }
 
     if (typeof refinementStrategy === 'function') {
-      refinementStrategy(allTiles, (tile, isVisible) => {
+      refinementStrategy(allTiles.slice(), (tile, isVisible) => {
         const state = getTileState(this._state, tile);
         state.isVisible = isVisible;
       });
@@ -193,7 +193,7 @@ export class SharedTile2DView<DataT = any> {
   }
 
   private _tileOverlapsBounds(
-    tile: Tile2DHeader<DataT>,
+    tile: Tile2D<DataT>,
     [minX, minY, maxX, maxY]: [number, number, number, number],
     modelMatrix?: Matrix4 | null
   ): boolean {
@@ -206,7 +206,7 @@ export class SharedTile2DView<DataT = any> {
     return bbox.left < maxX && bbox.right > minX && y0 < maxY && y1 > minY;
   }
 
-  private _getTileBoundingBox(tile: Tile2DHeader<DataT>, modelMatrix?: Matrix4 | null) {
+  private _getTileBoundingBox(tile: Tile2D<DataT>, modelMatrix?: Matrix4 | null) {
     const {bbox} = tile;
     if ('west' in bbox || !modelMatrix || Matrix4.IDENTITY.equals(modelMatrix)) {
       return bbox;
@@ -219,10 +219,7 @@ export class SharedTile2DView<DataT = any> {
   }
 }
 
-function updateTileStateDefault(
-  allTiles: Tile2DHeader[],
-  stateMap: Map<Tile2DHeader, TileViewState>
-) {
+function updateTileStateDefault(allTiles: readonly Tile2D[], stateMap: Map<Tile2D, TileViewState>) {
   for (const tile of allTiles) {
     getTileState(stateMap, tile).state = 0;
   }
@@ -237,10 +234,7 @@ function updateTileStateDefault(
   }
 }
 
-function updateTileStateReplace(
-  allTiles: Tile2DHeader[],
-  stateMap: Map<Tile2DHeader, TileViewState>
-) {
+function updateTileStateReplace(allTiles: readonly Tile2D[], stateMap: Map<Tile2D, TileViewState>) {
   for (const tile of allTiles) {
     getTileState(stateMap, tile).state = 0;
   }
@@ -265,29 +259,32 @@ function updateTileStateReplace(
 }
 
 function getPlaceholderInAncestors(
-  startTile: Tile2DHeader,
-  stateMap: Map<Tile2DHeader, TileViewState>
+  startTile: Tile2D,
+  stateMap: Map<Tile2D, TileViewState>
 ): boolean {
-  let tile: Tile2DHeader | null = startTile;
+  // A selected tile with usable content no longer needs a coarser placeholder.
+  if (startTile.contentReady || startTile.content) {
+    getTileState(stateMap, startTile).state |= TILE_STATE_VISIBLE;
+    return true;
+  }
+
+  let tile: Tile2D | null = startTile;
   while (tile?.parent) {
     tile = tile.parent;
     const state = getTileState(stateMap, tile);
     state.state |= TILE_STATE_VISIBLE | TILE_STATE_VISITED;
-    if (tile.isLoaded || tile.content) {
+    if (tile.contentReady || tile.content) {
       return true;
     }
   }
   return false;
 }
 
-function getPlaceholderInChildren(
-  tile: Tile2DHeader,
-  stateMap: Map<Tile2DHeader, TileViewState>
-): void {
+function getPlaceholderInChildren(tile: Tile2D, stateMap: Map<Tile2D, TileViewState>): void {
   const state = getTileState(stateMap, tile);
   state.state |= TILE_STATE_VISIBLE | TILE_STATE_VISITED;
 
-  if (!tile.children || !tile.children.length || tile.isLoaded || tile.content) {
+  if (!tile.children || !tile.children.length || tile.contentReady || tile.content) {
     return;
   }
 
@@ -299,10 +296,7 @@ function getPlaceholderInChildren(
   }
 }
 
-function getTileState(
-  stateMap: Map<Tile2DHeader, TileViewState>,
-  tile: Tile2DHeader
-): TileViewState {
+function getTileState(stateMap: Map<Tile2D, TileViewState>, tile: Tile2D): TileViewState {
   let tileState = stateMap.get(tile);
   if (!tileState) {
     tileState = {isSelected: false, isVisible: false, state: 0};

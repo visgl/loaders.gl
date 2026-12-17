@@ -46,6 +46,7 @@ export {
 export {
   getGLTFAccessor,
   getGLTFAccessorValue,
+  getGLTFAccessorFloatValue,
   setGLTFAccessorValue
 } from './gltf/lib/api/gltf-accessors';
 export {getGLTFPrimitiveOutline} from './gltf/lib/api/gltf-primitive-outline';

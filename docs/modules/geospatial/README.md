@@ -10,6 +10,7 @@ Geospatial vector formats and geometry loader/writer descriptors share one packa
 | <FormatLogo slug="kml" /> | [`/kml`](./kml/README.md) | KML |
 | — | [`/gpx`](./kml/formats/gpx.md) | GPX |
 | — | [`/tcx`](./kml/formats/tcx.md) | TCX |
+| — | [`/topojson`](./topojson/README.md) | TopoJSON |
 | <FormatLogo slug="kml" /> | [`/kmz`](./kml/README.md) | KMZ |
 | — | [`/shapefile`](./shapefile/README.md) | Shapefile |
 | — | [`/shp`](./shapefile/README.md) | SHP geometry |
@@ -32,6 +33,7 @@ Focused parser subpaths load individual implementations. For example, import the
 - [GPX](./kml/formats/gpx.md)
 - [KML](./kml/formats/kml.md)
 - [TCX](./kml/formats/tcx.md)
+- [TopoJSON](./topojson/README.md)
 - [Shapefile](./shapefile/formats/shapefile.md)
 - [TWKB - Tiny Well-Known Binary](./wkt/formats/twkb.md)
 - [WKB - Well-Known Binary](./wkt/formats/wkb.md)

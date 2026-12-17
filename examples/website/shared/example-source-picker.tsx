@@ -181,6 +181,7 @@ function inferFormat(value: string): string {
   const pathname = value.split('?')[0].toLowerCase();
   if (pathname.endsWith('.pmtiles')) return 'PMTiles';
   if (pathname.endsWith('.parquet')) return 'GeoParquet';
+  if (pathname.endsWith('.topojson')) return 'TopoJSON';
   if (pathname.endsWith('.ply')) return 'PLY';
   if (pathname.endsWith('.las') || pathname.endsWith('.laz')) return 'LAS';
   if (pathname.endsWith('.geojson') || pathname.endsWith('.json')) return 'GeoJSON';

@@ -125,6 +125,7 @@ const config = {
   tagline: 'Big data loading for the web',
   url: siteUrl,
   baseUrl,
+  staticDirectories: ['static', '../examples/website/celestial/public'],
   onBrokenLinks: 'warn',
   favicon: '/favicon.png',
   organizationName: 'visgl', // Usually your GitHub org/user name.
@@ -151,6 +152,7 @@ const config = {
     }
   },
 
+  clientModules: [resolve('./src/client-modules/reveal-active-docs-tab.ts')],
   presets: [
     [
       'classic',

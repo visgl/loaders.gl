@@ -7,6 +7,8 @@ import {beforeAll as preloadBeforeAll} from 'vitest';
 import {beforeAll, expect, test, vi} from 'vitest';
 import {parse} from '@loaders.gl/core';
 import {DracoLoader} from '@loaders.gl/scene/draco';
+import {Matrix4} from '@math.gl/core/matrix';
+import {eastNorthUpToFixedFrame} from '@math.gl/geospatial/coordinates';
 import {Ellipsoid} from '@math.gl/geospatial/ellipsoid';
 import {ArrowTableBuilder} from '@loaders.gl/core/schema-utils';
 import type {MeshGeometry, Schema} from '@loaders.gl/core/schema';
@@ -186,7 +188,8 @@ test('independent binary inspection verifies reordered triangle association, UIn
   expect(content.featureIds).toEqual(new Float64Array([0, 0, 0, 1, 1, 1]));
   const expected = createMesh().attributes.POSITION.value;
   const actual = content.attributes.positions.value;
-  const center = Ellipsoid.WGS84.cartographicToCartesian(page.nodes[1].obb.center);
+  const bounds = page.nodes[1].obb;
+  const center = Ellipsoid.WGS84.cartographicToCartesian(bounds.center);
   for (let index = 0; index < 6; index++) {
     const sourceIndex = index < 3 ? index + 3 : index - 3;
     expect(
@@ -194,10 +197,12 @@ test('independent binary inspection verifies reordered triangle association, UIn
         ...[0, 1, 2].map(axis => actual[index * 3 + axis] - expected[sourceIndex * 3 + axis])
       )
     ).toBeLessThanOrEqual(OPTIONS.maxPositionError);
+    const offset = new Matrix4()
+      .fromQuaternion(bounds.quaternion)
+      .transpose()
+      .transformAsVector(center.map((value, axis) => actual[index * 3 + axis] - value));
     for (let axis = 0; axis < 3; axis++)
-      expect(Math.abs(actual[index * 3 + axis] - center[axis])).toBeLessThanOrEqual(
-        page.nodes[1].obb.halfSize[axis]
-      );
+      expect(Math.abs(offset[axis])).toBeLessThanOrEqual(page.nodes[1].obb.halfSize[axis]);
   }
   expect(Array.from(content.attributes.normals.value)).toEqual(
     Array.from(createMesh().attributes.NORMAL.value)
@@ -386,12 +391,11 @@ test.each([
   ).toThrow();
 });
 
-test('I3S scalar schema validation rejects reserved names, unsupported widths, and missing Arrow columns', () => {
+test('I3S scalar schema validation rejects reserved names, unsupported types, and missing Arrow columns', () => {
   for (const field of [
     {name: 'objectid', type: 'utf8'},
     {name: 'bad name', type: 'utf8'},
-    {name: 'flag', type: 'bool'},
-    {name: 'unsigned', type: 'uint32'}
+    {name: 'flag', type: 'bool'}
   ]) {
     const features = createFeatures(
       {
@@ -537,6 +541,63 @@ async function decodeDracoLayer(encoded: Awaited<ReturnType<typeof encodeI3SMesh
   return {content: content!, resources, layerMetadata, nodes, geometry};
 }
 
+test('raw and Draco geometry write flat ECEF normals with feature-grouped indexed faces', async () => {
+  const mesh: MeshGeometry = {
+    topology: 'triangle-list',
+    mode: 4,
+    attributes: {
+      POSITION: {
+        value: new Float64Array([6378137, 0, 0, 6378137, 1, 0, 6378137, 0, 1, 6378138, 0, 0]),
+        size: 3
+      }
+    },
+    indices: {value: new Uint16Array([0, 1, 2, 0, 3, 1]), size: 1}
+  };
+  const options = {...OPTIONS, features: createFeatures(), generateNormals: true};
+  const layer = await encodeI3SMeshLayerWithDraco(mesh, options, {useLocalLibraries: true});
+  const {content, resources} = await decodeDracoLayer(layer);
+  const indexedPositions = mesh.attributes.POSITION.value;
+  const expandedPositions = Float64Array.from(
+    Array.from(mesh.indices!.value).flatMap(index =>
+      Array.from(indexedPositions.subarray(index * 3, index * 3 + 3))
+    )
+  );
+  const nonIndexed = encodeI3SMeshLayer(
+    {
+      mode: mesh.mode,
+      topology: mesh.topology,
+      attributes: {POSITION: {size: 3, value: expandedPositions}}
+    },
+    options
+  );
+  expect(nonIndexed.files['nodes/1/geometries/0.bin.gz']).toEqual(
+    layer.files['nodes/1/geometries/0.bin.gz']
+  );
+  const normals = [
+    [0, 0, 1],
+    [1, 0, 0]
+  ];
+  expect(
+    Array.from(new Float32Array(resources['nodes/1/geometries/0.bin.gz'], 8 + 6 * 12, 18))
+  ).toEqual(normals.flatMap(normal => [...normal, ...normal, ...normal]));
+  expect(Array.from(content.featureIds)).toHaveLength(6);
+  for (const [vertex, feature] of content.featureIds.entries()) {
+    expect(
+      Array.from(content.attributes.normals.value.subarray(vertex * 3, vertex * 3 + 3))
+    ).toEqual(normals[feature]);
+  }
+  expect(mesh.attributes.NORMAL).toBeUndefined();
+});
+
+test('normal generation preserves authored normals and rejects degenerate faces without them', () => {
+  const mesh = createMesh();
+  const options = {...OPTIONS, generateNormals: true};
+  expect(encodeI3SMeshLayer(mesh, options)).toEqual(encodeI3SMeshLayer(mesh, OPTIONS));
+  delete mesh.attributes.NORMAL;
+  mesh.indices = {size: 1, value: new Uint16Array([0, 1, 1])};
+  expect(() => encodeI3SMeshLayer(mesh, options)).toThrow(/degenerate triangle 0/);
+});
+
 const DRACO_PROFILES = [
   {normals: false, features: false},
   {normals: true, features: false},
@@ -609,8 +670,12 @@ test.each(
           new Float32Array([1, 0, 0])
         );
       const center = Ellipsoid.WGS84.cartographicToCartesian(decoded.nodes.nodes[1].obb.center);
+      const offset = new Matrix4()
+        .fromQuaternion(decoded.nodes.nodes[1].obb.quaternion)
+        .transpose()
+        .transformAsVector(center.map((value, axis) => position[axis] - value));
       for (let axis = 0; axis < 3; axis++)
-        expect(Math.abs(position[axis] - center[axis])).toBeLessThanOrEqual(
+        expect(Math.abs(offset[axis])).toBeLessThanOrEqual(
           decoded.nodes.nodes[1].obb.halfSize[axis]
         );
     }
@@ -861,4 +926,152 @@ test('replaces nullable I3S numeric values only with explicit field configuratio
   expect(() =>
     encodeI3SMeshAttributes({...features, i3sNumericNullValues: {height: Infinity}}, 65536)
   ).toThrow(/height/);
+});
+
+test('I3S fits a compact ENU-oriented box around a 50 meter mesh off the equator', () => {
+  const center = Ellipsoid.WGS84.cartographicToCartesian([18, 59, 105]);
+  const localFrame = eastNorthUpToFixedFrame(Ellipsoid.WGS84, center, new Matrix4());
+  const corners = [-25, 25].flatMap(east =>
+    [-25, 25].flatMap(north => [-5, 5].map(up => localFrame.transformAsPoint([east, north, up])))
+  );
+  const positions = new Float64Array([...corners, corners[0]].flat());
+  const mesh: MeshGeometry = {
+    mode: 4,
+    topology: 'triangle-list',
+    attributes: {POSITION: {value: positions, size: 3}}
+  };
+  const encoded = encodeI3SMeshLayer(mesh, OPTIONS);
+  const page = JSON.parse(
+    new TextDecoder().decode(
+      new GZipDecompressor({useNative: false}).decompressSync(encoded.files['nodepages/0.json.gz'])
+    )
+  );
+  const bounds = page.nodes[1].obb;
+  expect(bounds.quaternion).not.toEqual([0, 0, 0, 1]);
+  expect(bounds.halfSize[0]).toBeCloseTo(25, 3);
+  expect(bounds.halfSize[1]).toBeCloseTo(25, 3);
+  expect(bounds.halfSize[2]).toBeCloseTo(5, 3);
+});
+
+test('I3S widens narrow scalar properties and uint32 feature IDs without losing values', () => {
+  const columns = [
+    {
+      name: 'feature_id',
+      type: 'uint32',
+      values: [0, 4294967295],
+      storage: 'Float64'
+    },
+    {
+      name: 'signed_byte',
+      type: 'int8',
+      values: [-128, 127],
+      storage: 'Int32'
+    },
+    {
+      name: 'unsigned_byte',
+      type: 'uint8',
+      values: [0, 255],
+      storage: 'Int32'
+    },
+    {
+      name: 'signed_short',
+      type: 'int16',
+      values: [-32768, 32767],
+      storage: 'Int32'
+    },
+    {
+      name: 'unsigned_short',
+      type: 'uint16',
+      values: [0, 65535],
+      storage: 'Int32'
+    },
+    {
+      name: 'fraction',
+      type: 'float32',
+      values: [Math.fround(-0.1), Math.fround(0.3)],
+      storage: 'Float64'
+    }
+  ];
+  const features = createFeatures(
+    {
+      fields: columns.map(({name, type}) => ({
+        name,
+        type,
+        nullable: false
+      }))
+    },
+    [0, 1].map(row => Object.fromEntries(columns.map(column => [column.name, column.values[row]])))
+  );
+  const attributes = encodeI3SMeshAttributes(features, 8192);
+  for (const [index, column] of columns.entries()) {
+    expect(attributes.storage[index + 1]).toMatchObject({
+      name: column.name,
+      attributeValues: {valueType: column.storage}
+    });
+    const bytes = attributes.buffers[index + 1];
+    const values =
+      column.storage === 'Int32' ? new Int32Array(bytes, 4) : new Float64Array(bytes, 8);
+    expect(Array.from(values)).toEqual(column.values);
+  }
+});
+
+test.each([
+  Uint8Array,
+  Uint16Array
+])('I3S groups normalized RGBA with its triangles (%s)', ArrayType => {
+  const mesh = createMesh();
+  const maximum = 2 ** (ArrayType.BYTES_PER_ELEMENT * 8) - 1;
+  const first = [maximum, 0, 0, 0];
+  const second = [0, maximum, 0, maximum];
+  mesh.attributes.COLOR_0 = {
+    size: 4,
+    normalized: true,
+    value: new ArrayType([...first, ...first, ...first, ...second, ...second, ...second])
+  };
+  const layer = encodeI3SMeshLayer(mesh, {...OPTIONS, features: createFeatures()});
+  const geometry = new GZipDecompressor({useNative: false}).decompressSync(
+    layer.files['nodes/1/geometries/0.bin.gz']
+  );
+  const rgba = new Uint8Array(geometry, 8 + 6 * 24, 6 * 4);
+  expect(Array.from(rgba)).toEqual([
+    0, 255, 0, 255, 0, 255, 0, 255, 0, 255, 0, 255, 255, 0, 0, 0, 255, 0, 0, 0, 255, 0, 0, 0
+  ]);
+});
+
+test.each([
+  {channels: [0.002, 0.5, 1], alpha: 255},
+  {channels: [0.002, 0.5, 1, 0.25], alpha: 64}
+])('I3S encodes linear Float32 colors with alpha $alpha', ({channels, alpha}) => {
+  const mesh = createMesh();
+  mesh.attributes.COLOR_0 = {
+    value: new Float32Array(Array(6).fill(channels).flat()),
+    size: channels.length
+  };
+  const encoded = encodeI3SMeshLayer(mesh, OPTIONS);
+  const geometry = new GZipDecompressor({useNative: false}).decompressSync(
+    encoded.files['nodes/1/geometries/0.bin.gz']
+  );
+  expect(new Uint8Array(geometry, 8 + 6 * 24, 24)).toEqual(
+    new Uint8Array(Array(6).fill([7, 188, 255, alpha]).flat())
+  );
+});
+
+test.each([
+  {value: new Float32Array(12), size: 2},
+  {value: new Float32Array(3), size: 3},
+  {value: new Float32Array(18), size: 3, normalized: true},
+  ...[NaN, -0.1, 1.1].map(channel => ({value: new Float32Array(18).fill(channel), size: 3})),
+  {value: new Int16Array(18), size: 3, normalized: true}
+])('I3S rejects invalid color size, count, storage or channel range %#', attribute => {
+  const mesh = createMesh();
+  mesh.attributes.COLOR_0 = attribute;
+  expect(() => encodeI3SMeshLayer(mesh, OPTIONS)).toThrow('I3S colors require packed');
+});
+
+test('I3S rejects duplicate geometry object IDs on colored feature meshes', () => {
+  const mesh = createMesh();
+  mesh.attributes.COLOR_0 = {value: new Float32Array(18).fill(0.5), size: 3};
+  expect(() =>
+    encodeI3SMeshLayer(mesh, {...OPTIONS, features: createFeatures(), objectIds: [1, 1]})
+  ).toThrow('I3S object IDs must be unique');
 });

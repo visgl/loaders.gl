@@ -18,6 +18,21 @@ import {DocPageHeader} from '@site/src/components/docs/doc-page-header';
 
 ## Updating from 5.0.0
 
+`Tileset2D.tiles` is now a frozen, read-only array. Use `tileset.tiles.slice().sort(compare)`
+instead of `tileset.tiles.sort(compare)`. Functions that only read the list can accept
+`readonly Tile2D[]`. The individual tiles still update as content loads.
+
+In [Tileset2D](./modules/tiles/api-reference/tileset-2d.md), replace the runtime
+`Tile2DHeader<T>` with `Tile2D<T>`. `Tile2DHeader` now describes only `tile.header`.
+
+- Replace `tile.data` with `tile.content` for synchronous access or `await tile.whenReady()` to wait.
+- Replace `tile.isLoaded` with `tile.isSettled` for completion or `tile.contentReady` for success.
+  Use `tile.contentState` for loading and failure checks.
+- Replace `tile.setNeedsReload()` with `tileset.invalidateTile(tile)`. The tileset handles
+  loading and cancellation. Use `tileset.getTile(index, true)` to request content and
+  configure `getTileData` on the tileset. Direct `loadData`, `abort`, `Tile2DLoadDataProps`
+  and assignment to `tile.content` are no longer supported.
+
 To retain HTTP range coalescing, wrap `HttpFile` in `ScheduledReadableFile`. Move
 `rangeScheduler` to the wrapper’s `scheduler` option and `rangeSchedulerProps` to
 `schedulerProps`. Direct `HttpFile.read()` calls issue their exact ranges. See
@@ -101,6 +116,12 @@ The Arrow query, execution, and worker helpers moved from `@loaders.gl/core/quer
 | `queryArrowTable`, `explainArrowTableQuery`, `ARROW_TABLE_QUERY_CAPABILITIES` | `/query/arrow-query` |
 | `projectArrowTable`, `filterArrowTable` | `/query/arrow-execution` |
 | `createArrowQueryWorker`, `queryArrowTableInWorker` | `/query/arrow-query-worker` |
+
+[`Tile3D.header`](./modules/tiles-3d/api-reference/tile-3d.md#header-object) is deprecated.
+Use `tile.id`, `tile.contentUrls` and `tile.metadata` for identity, resolved URLs and tile
+metadata. For I3S, replace `tile.header.attributeUrls` with
+`getI3STileAttributeInfo(tile)?.attributeUrls` from `@loaders.gl/tiles-3d/api`.
+Existing source-specific header reads continue to work.
 
 Update existing `@loaders.gl/tiles-3d` root imports as follows.
 

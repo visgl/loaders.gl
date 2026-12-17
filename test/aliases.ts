@@ -43,6 +43,7 @@ function makeAliases() {
     '@loaders.gl/images/test': resolveTestPath('./modules/images/test'),
     '@loaders.gl/tables/json/test': resolveTestPath('./modules/tables/test/json'),
     '@loaders.gl/geospatial/kml/test': resolveTestPath('./modules/geospatial/test/kml'),
+    '@loaders.gl/geospatial/topojson/test': resolveTestPath('./modules/geospatial/test/topojson'),
     '@loaders.gl/pointclouds/las/test': resolveTestPath('./modules/pointclouds/test/las'),
     '@loaders.gl/core/loader-utils/test': resolveTestPath('./modules/core/test/loader-utils'),
     '@loaders.gl/raster/test/lerc': resolveTestPath('./modules/raster/test/lerc'),
