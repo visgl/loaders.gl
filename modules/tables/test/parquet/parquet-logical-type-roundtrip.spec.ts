@@ -10,6 +10,16 @@ import {ParquetWriter} from '@loaders.gl/tables/parquet/bundled';
 import {ParquetReader} from '../../src/parquet/parquetjs/parser/parquet-reader';
 import type {ObjectRowTable} from '@loaders.gl/core/schema';
 import {expect, test} from 'vitest';
+import {parseAvro} from '../../src/avro/lib/parsers/parse-avro';
+import {
+  AVRO_TIMESTAMP_TYPES,
+  TIMESTAMP_COUNTS,
+  describeTimestampType,
+  encodeAvroLongFixture,
+  getTimestampCounts,
+  makeTimestampVector,
+  nullableAvroLong
+} from '../timestamp-fixtures';
 
 const TIMESTAMP_NANOS = 1_700_000_000_123_456_789n;
 const TIME_NANOS = 43_200_123_456_789n;
@@ -127,6 +137,61 @@ test('ParquetWriter writes a timestamp with a timezone as it writes one without'
   expect(output).toHaveProperty('numRows');
   if (!('numRows' in output)) return;
   expect(output.getChild('instant')?.data[0].values[0]).toBe(TIMESTAMP_NANOS);
+});
+
+/** Writes an Arrow table with ParquetWriter and reads it back as Arrow. */
+async function writeAndReadParquet(table: arrow.Table): Promise<arrow.Table> {
+  const parquetBuffer = await encode(table, ParquetWriter, {worker: false});
+  return (await load(parquetBuffer, ParquetJSLoader, {
+    core: {worker: false},
+    parquet: {shape: 'arrow'}
+  })) as arrow.Table;
+}
+
+test.each(AVRO_TIMESTAMP_TYPES)(
+  'ParquetWriter writes Avro-read $logicalType values with exact counts',
+  async ({logicalType, arrowType}) => {
+    const table = await parseAvro(
+      encodeAvroLongFixture(
+        [{name: 'time', type: nullableAvroLong(logicalType)}],
+        TIMESTAMP_COUNTS.map(count => [count])
+      )
+    );
+    const output = await writeAndReadParquet(table);
+    // Compare units only: this Parquet reader returns no timezone.
+    expect(describeTimestampType(output.getChild('time')?.type).split(' ')[0]).toBe(
+      arrowType.split(' ')[0]
+    );
+    expect(getTimestampCounts(output.getChild('time'))).toEqual(TIMESTAMP_COUNTS);
+  }
+);
+
+test('ParquetWriter writes Arrow seconds as exact milliseconds', async () => {
+  const time = makeTimestampVector([-1n, 1_700_000_000n, null], new arrow.TimestampSecond('UTC'));
+  const output = await writeAndReadParquet(new arrow.Table({time}));
+  expect(describeTimestampType(output.getChild('time')?.type)).toBe('MILLISECOND no timezone');
+  expect(getTimestampCounts(output.getChild('time'))).toEqual([-1_000n, 1_700_000_000_000n, null]);
+});
+
+test('ParquetWriter writes timestamps inside struct columns as exact counts', async () => {
+  // Whole milliseconds: this Parquet reader converts nested timestamps through Date.
+  const time = makeTimestampVector(
+    [1_700_000_000_123_000n, -2_000n, null],
+    new arrow.TimestampMicrosecond('UTC')
+  ).data[0];
+  const record = arrow.makeVector(
+    arrow.makeData({
+      type: new arrow.Struct([new arrow.Field('time', time.type, true)]),
+      length: 3,
+      children: [time]
+    })
+  );
+  const output = await writeAndReadParquet(new arrow.Table({record}));
+  expect(getTimestampCounts(output.getChild('record')?.getChildAt(0))).toEqual([
+    1_700_000_000_123_000n,
+    -2_000n,
+    null
+  ]);
 });
 
 /** Reads one little-endian signed Arrow Decimal128/256 value from its word buffer. */

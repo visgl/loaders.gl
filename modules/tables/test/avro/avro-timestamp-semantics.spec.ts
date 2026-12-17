@@ -4,8 +4,10 @@
 
 import * as arrow from 'apache-arrow';
 import {expect, test} from 'vitest';
+import {AvroWriter} from '../../src/avro/avro-writer';
 import {parseAvro, parseAvroInBatches} from '../../src/avro/lib/parsers/parse-avro';
 import {
+  AVRO_TIMESTAMP_TYPES,
   TIMESTAMP_COUNTS,
   describeTimestampType,
   encodeAvroLongFixture,
@@ -25,6 +27,57 @@ async function readBatches(bytes: ArrayBuffer, batchSize: number): Promise<arrow
   for await (const batch of parseAvroInBatches(bytes, batchSize)) batches.push(batch);
   return batches;
 }
+
+test.each(AVRO_TIMESTAMP_TYPES)('Avro reads $logicalType as $arrowType with exact counts', async ({
+  logicalType,
+  arrowType
+}) => {
+  const table = await parseAvro(
+    encodeAvroLongFixture(
+      [{name: 'time', type: nullableAvroLong(logicalType)}],
+      TIMESTAMP_COUNTS.map(count => [count])
+    )
+  );
+  expect(describeTimestampType(table.getChild('time')?.type)).toBe(arrowType);
+  expect(getTimestampCounts(table.getChild('time'))).toEqual(TIMESTAMP_COUNTS);
+});
+
+test('Avro reads dates as millisecond timestamps without a timezone', async () => {
+  const table = await parseAvro(
+    encodeAvroLongFixture(
+      [{name: 'day', type: ['null', {type: 'int', logicalType: 'date'}]}],
+      [[-1n], [19_000n], [null]]
+    )
+  );
+  expect(describeTimestampType(table.getChild('day')?.type)).toBe('MILLISECOND no timezone');
+  expect(getTimestampCounts(table.getChild('day'))).toEqual([
+    -86_400_000n,
+    1_641_600_000_000n,
+    null
+  ]);
+});
+
+test.each(
+  AVRO_TIMESTAMP_TYPES
+)('AvroWriter writes Avro-read $logicalType values back with exact counts', async ({
+  logicalType,
+  arrowType
+}) => {
+  const fields = [{name: 'time', type: nullableAvroLong(logicalType)}];
+  const table = await parseAvro(
+    encodeAvroLongFixture(
+      fields,
+      TIMESTAMP_COUNTS.map(count => [count])
+    )
+  );
+  // The writer takes the schema the reader read, so every unit matches its Arrow column.
+  const output = await AvroWriter.encode(table, {
+    avro: {schema: {type: 'record', name: 'TimestampFixture', fields: fields as never}}
+  });
+  const reread = await parseAvro(output);
+  expect(describeTimestampType(reread.getChild('time')?.type)).toBe(arrowType);
+  expect(getTimestampCounts(reread.getChild('time'))).toEqual(TIMESTAMP_COUNTS);
+});
 
 test('Avro chooses timestamp types from the schema, even for empty and all-null files', async () => {
   const files = {

@@ -15,6 +15,16 @@ export const TIMESTAMP_COUNTS: (bigint | null)[] = [
   null
 ];
 
+/** Every Avro timestamp logical type, with the Arrow type it reads as. */
+export const AVRO_TIMESTAMP_TYPES = [
+  {logicalType: 'timestamp-millis', arrowType: 'MILLISECOND UTC'},
+  {logicalType: 'timestamp-micros', arrowType: 'MICROSECOND UTC'},
+  {logicalType: 'timestamp-nanos', arrowType: 'NANOSECOND UTC'},
+  {logicalType: 'local-timestamp-millis', arrowType: 'MILLISECOND no timezone'},
+  {logicalType: 'local-timestamp-micros', arrowType: 'MICROSECOND no timezone'},
+  {logicalType: 'local-timestamp-nanos', arrowType: 'NANOSECOND no timezone'}
+] as const;
+
 /** Avro field type for a nullable long with a logical type. */
 export function nullableAvroLong(logicalType: string): unknown[] {
   return ['null', {type: 'long', logicalType}];
@@ -81,6 +91,26 @@ export function getTimestampCounts(column: arrow.Vector | null | undefined): (bi
     Array.from({length: data.length}, (_, index) =>
       data.getValid(index) ? (data.values[index] as bigint) : null
     )
+  );
+}
+
+/** Builds an Arrow timestamp vector from exact stored counts. */
+export function makeTimestampVector(
+  values: (bigint | null)[],
+  type: arrow.Timestamp = new arrow.TimestampMicrosecond()
+): arrow.Vector<arrow.Timestamp> {
+  const nullBitmap = new Uint8Array(Math.ceil(values.length / 8));
+  values.forEach((value, index) => {
+    if (value !== null) nullBitmap[index >> 3] |= 1 << (index & 7);
+  });
+  return arrow.makeVector(
+    arrow.makeData({
+      type,
+      length: values.length,
+      nullCount: values.filter(value => value === null).length,
+      nullBitmap,
+      data: BigInt64Array.from(values, value => value ?? 0n)
+    })
   );
 }
 

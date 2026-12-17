@@ -37,6 +37,10 @@ timestamp in the same unit without a timezone. The schema picks the type, so emp
 columns have it too. Every timestamp keeps its exact stored count, whatever the `longType`. Avro
 `date` values use `Timestamp<MILLISECOND>`.
 
+`AvroWriter` writes an Arrow timestamp column as its stored counts when the field's Avro timestamp
+type has the same unit, so a table read by `AvroLoader` writes back exactly with the schema it was
+read with.
+
 ## Loader options
 
 Pass these options inside `avro`:

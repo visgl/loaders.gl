@@ -45,6 +45,8 @@ Timestamp columns change Arrow type and timezone. This is a public change:
   `Timestamp<MILLISECOND, UTC>` and `timestamp-nanos` fields `Timestamp<NANOSECOND, UTC>`. The
   `local-timestamp-*` types read as timestamps in their unit without a timezone. Before, the
   nanosecond and local types were numbers or `bigint` values.
+- A `readerSchema` that reads an Avro timestamp as `long` or `double` now returns the stored count
+  in the timestamp's unit, not epoch milliseconds.
 - loaders.gl schemas describe a timestamp with a timezone as
   `{type: 'timestamp', unit, timezone}`. Timestamps without a timezone keep the
   `timestamp-*` names.

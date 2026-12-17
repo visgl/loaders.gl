@@ -175,6 +175,11 @@ test('generic Arrow type classes serialize every unit branch', () => {
     'timestamp-nanosecond'
   );
   expect(serializeArrowType(new arrow.Timestamp(99 as arrow.TimeUnit))).toBe('timestamp-second');
+  expect(serializeArrowType(new arrow.Timestamp(99 as arrow.TimeUnit, 'UTC'))).toEqual({
+    type: 'timestamp',
+    unit: 'second',
+    timezone: 'UTC'
+  });
   expect(serializeArrowType(new arrow.Interval(arrow.IntervalUnit.DAY_TIME))).toBe(
     'interval-daytime'
   );
