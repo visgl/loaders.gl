@@ -45,6 +45,7 @@ export const TerrainLoader = {
       tesselator: 'auto',
       shape: 'arrow',
       bounds: undefined!,
+      rowProjection: 'linear',
       meshMaxError: 10,
       elevationDecoder: {
         rScaler: 1,

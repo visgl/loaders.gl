@@ -107,6 +107,40 @@ describe('terrain heightmap decoding', () => {
   test.each([
     'martini',
     'delatin'
+  ] as const)('%s maps Mercator rows without changing heights or UVs', tesselator => {
+    const data = new Uint8Array(4 * 4 * 4);
+    data[4 * (2 * 4 + 2)] = 100;
+    const image = {width: 4, height: 4, data};
+    const options = {
+      tesselator,
+      meshMaxError: 0,
+      bounds: [0, 0, 90, 66.513260443],
+      elevationDecoder: {rScaler: 1, gScaler: 0, bScaler: 0, offset: 0}
+    };
+    const linear = makeTerrainMeshFromImage(image, options);
+    const projected = makeTerrainMeshFromImage(image, {...options, rowProjection: 'web-mercator'});
+    expect(projected.indices).toEqual(linear.indices);
+    expect(projected.attributes.TEXCOORD_0).toEqual(linear.attributes.TEXCOORD_0);
+    const positions = projected.attributes.POSITION.value;
+    const peak = positions.indexOf(100);
+    expect(peak).toBeGreaterThan(1);
+    expect(positions[peak - 2]).toBe(45);
+    expect(positions[peak - 1]).toBeCloseTo(40.979898, 4);
+    expect(linear.attributes.POSITION.value[peak - 1]).toBeCloseTo(33.25663, 4);
+    expect(projected.header.boundingBox[0][1]).toBeCloseTo(0);
+    expect(projected.header.boundingBox[1][1]).toBeCloseTo(66.51326, 4);
+    expect(() =>
+      makeTerrainMeshFromImage(image, {
+        ...options,
+        bounds: [0, 0, 90, 90],
+        rowProjection: 'web-mercator'
+      })
+    ).toThrow(/geographic bounds/);
+  });
+
+  test.each([
+    'martini',
+    'delatin'
   ] as const)('%s reconstruction preserves padding, bounds and UVs', tesselator => {
     const mesh = makeTerrainMeshFromImage(
       {

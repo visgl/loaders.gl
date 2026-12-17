@@ -20,6 +20,8 @@ export type TerrainOptions = {
   meshMaxSampleTests?: number;
   /** Bounds used to map terrain image coordinates to x/y positions. */
   bounds: number[];
+  /** Interpret image rows as linear coordinates or Web Mercator samples within geographic bounds. */
+  rowProjection?: 'linear' | 'web-mercator';
   /** Decoder used to convert terrain image channels to elevation values. */
   elevationDecoder: ElevationDecoder;
   /** Tesselation algorithm used to reconstruct the terrain mesh. */
@@ -77,7 +79,14 @@ export function makeTerrainMeshFromImage(
 
   const {vertices} = mesh;
   let {triangles} = mesh;
-  let attributes = getMeshAttributes(vertices, terrain, width, height, bounds);
+  let attributes = getMeshAttributes(
+    vertices,
+    terrain,
+    width,
+    height,
+    bounds,
+    terrainOptions.rowProjection
+  );
 
   // Compute bounding box before adding skirt so that z values are not skewed
   const boundingBox = getMeshBoundingBox(attributes);
@@ -179,7 +188,8 @@ function getMeshAttributes(
   terrain: Uint8Array,
   width: number,
   height: number,
-  bounds: number[]
+  bounds: number[],
+  rowProjection: TerrainOptions['rowProjection']
 ) {
   const gridSize = width + 1;
   const numOfVerticies = vertices.length / 2;
@@ -190,7 +200,20 @@ function getMeshAttributes(
 
   const [minX, minY, maxX, maxY] = bounds || [0, 0, width, height];
   const xScale = (maxX - minX) / width;
-  const yScale = (maxY - minY) / height;
+  const mercator = rowProjection === 'web-mercator';
+  if (
+    mercator &&
+    (!bounds ||
+      bounds.length !== 4 ||
+      !bounds.every(Number.isFinite) ||
+      !(minY < maxY && minY > -90 && maxY < 90))
+  ) {
+    throw new Error('Web Mercator rows require geographic bounds with -90 < south < north < 90');
+  }
+  const radians = Math.PI / 180;
+  const top = mercator ? Math.asinh(Math.tan(maxY * radians)) : maxY;
+  const bottom = mercator ? Math.asinh(Math.tan(minY * radians)) : minY;
+  const yScale = (top - bottom) / height;
 
   for (let i = 0; i < numOfVerticies; i++) {
     const x = vertices[i * 2];
@@ -198,7 +221,8 @@ function getMeshAttributes(
     const pixelIdx = y * gridSize + x;
 
     positions[3 * i + 0] = x * xScale + minX;
-    positions[3 * i + 1] = -y * yScale + maxY;
+    const row = top - y * yScale;
+    positions[3 * i + 1] = mercator ? Math.atan(Math.sinh(row)) / radians : row;
     positions[3 * i + 2] = terrain[pixelIdx];
 
     texCoords[2 * i + 0] = x / width;
