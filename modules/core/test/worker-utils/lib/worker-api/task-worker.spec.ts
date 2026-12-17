@@ -450,9 +450,15 @@ test('reusable workers close callback ports and reset job state between requests
 test('worker reuse requires loader support and respects the caller opt-out', async () => {
   const terminate = vi.spyOn(Worker.prototype, 'terminate');
   try {
+    const reusableWorker = {...worker, workerReusable: true};
     await processOnWorker(worker, 'one');
-    await processOnWorker({...worker, workerReusable: true}, 'two', {reuseWorkers: false});
-    expect(terminate).toHaveBeenCalledTimes(2);
+    await processOnWorker(reusableWorker, 'two', {reuseWorkers: false});
+    await processOnWorker(reusableWorker, 'three', {core: {reuseWorkers: false}});
+    await processOnWorker(reusableWorker, 'four', {null: {workerUrl: url}});
+    const loadWorker = vi.fn(() => new Worker(url, {type: 'module'}));
+    await processOnWorker({...reusableWorker, loadWorker}, 'five');
+    expect(loadWorker).toHaveBeenCalledOnce();
+    expect(terminate).toHaveBeenCalledTimes(5);
   } finally {
     terminate.mockRestore();
   }

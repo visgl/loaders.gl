@@ -92,7 +92,7 @@ export type StrictLoaderOptions = Pick<WorkerOptions, 'signal' | 'onProgress'> &
     maxConcurrency?: number;
     /** Number of concurrent workers (per loader) on mobile browsers */
     maxMobileConcurrency?: number;
-    /** @deprecated Task handles close after each atomic call or stream. */
+    /** Set to false to disable idle browser-worker reuse for loaders that support it. */
     reuseWorkers?: boolean;
     /** Controls whether worker result transfer prepares standalone ArrayBuffers. */
     workerTransferBufferCopy?: 'none' | 'sliced' | 'all';

@@ -180,6 +180,7 @@ function getTask(worker: WorkerObject, options: WorkerOptions): WorkerTask {
         : {url: getWorkerURL(worker, options)}),
       ...(isBrowser &&
       !create &&
+      !getConfiguredWorkerURL(worker, options) &&
       worker.workerReusable &&
       options.reuseWorkers !== false &&
       options.core?.reuseWorkers !== false
