@@ -383,11 +383,8 @@ export class Tileset3D {
 
   private _cacheBytes = DEFAULT_CACHE_BYTES;
   private _maximumCacheOverflowBytes = DEFAULT_MAXIMUM_CACHE_OVERFLOW_BYTES;
-  /**
-   * View state of the traversal that last raised {@link Tileset3D.memoryAdjustedScreenSpaceError}.
-   * While it is set and the view does not change, the raised value is held.
-   */
-  private _memoryAdjustedScreenSpaceErrorHeldViewState: string | null = null;
+  /** Whether memory pressure raised the threshold for the current view. */
+  private _holdMemoryAdjustedScreenSpaceError = false;
   /** View state of the most recent traversal: cameras, projections and the model matrix. */
   private _traversalViewState: string | null = null;
 
@@ -665,12 +662,8 @@ export class Tileset3D {
    * threshold falls and the same tiles load again. CesiumJS uses the same rule (CesiumJS PR #13999).
    */
   adjustScreenSpaceError(): void {
-    const isHeld =
-      this._memoryAdjustedScreenSpaceErrorHeldViewState !== null &&
-      this._memoryAdjustedScreenSpaceErrorHeldViewState === this._traversalViewState;
     if (this.gpuMemoryUsageInBytes < this.cacheBytes) {
-      if (!isHeld) {
-        this._memoryAdjustedScreenSpaceErrorHeldViewState = null;
+      if (!this._holdMemoryAdjustedScreenSpaceError) {
         this.memoryAdjustedScreenSpaceError = Math.max(
           this.memoryAdjustedScreenSpaceError / 1.02,
           this.options.maximumScreenSpaceError
@@ -679,13 +672,13 @@ export class Tileset3D {
     } else if (this.gpuMemoryUsageInBytes > this.cacheBytes + this.maximumCacheOverflowBytes) {
       this.memoryAdjustedScreenSpaceError *= 1.02;
       // Before the first traversal there is no view to hold the raised value for.
-      this._memoryAdjustedScreenSpaceErrorHeldViewState = this._traversalViewState;
+      this._holdMemoryAdjustedScreenSpaceError = this._traversalViewState !== null;
     }
   }
 
   /** Ends the hold on a raised memory-adjusted SSE, so that it can fall again. */
   private _releaseMemoryAdjustedScreenSpaceError(): void {
-    this._memoryAdjustedScreenSpaceErrorHeldViewState = null;
+    this._holdMemoryAdjustedScreenSpaceError = false;
   }
 
   /** Updates tile selection for each viewport. */
@@ -721,14 +714,18 @@ export class Tileset3D {
       }
     }
 
-    const frameStates: Record<string, FrameState> = {};
+    const frameStates: Record<string, FrameState> = Object.create(null);
     for (const viewport of preparedViewports) {
       if (viewportsToTraverse.includes(viewport.id)) {
         frameStates[viewport.id] = getFrameState(viewport, this._frameNumber);
       }
     }
     // Set the view state before traversal: traversal can end synchronously and adjust the SSE.
-    this._traversalViewState = getTraversalViewState(Object.values(frameStates), this.modelMatrix);
+    const viewState = getTraversalViewState(frameStates, this.modelMatrix);
+    if (viewState !== this._traversalViewState) {
+      this._releaseMemoryAdjustedScreenSpaceError();
+      this._traversalViewState = viewState;
+    }
 
     for (const viewport of preparedViewports) {
       const id = viewport.id;
@@ -1052,6 +1049,8 @@ export class Tileset3D {
 
   _unloadTiles(): void {
     this._cache.unloadTiles(this, (tileset, tile) => tileset._unloadTile(tile));
+    // Measure once after eviction. A late load from a previous view can temporarily exceed
+    // the budget without increasing the working set of this traversal.
     if (this.options.memoryAdjustedScreenSpaceError) {
       this.adjustScreenSpaceError();
     }
@@ -1237,10 +1236,6 @@ export class Tileset3D {
 
     this.gpuMemoryUsageInBytes += tile.gpuMemoryUsageInBytes || 0;
     this.stats.get(TILES_GPU_MEMORY).count = this.gpuMemoryUsageInBytes;
-
-    if (this.options.memoryAdjustedScreenSpaceError) {
-      this.adjustScreenSpaceError();
-    }
   }
 
   _unloadTile(tile: Tile3D): void {
@@ -1364,9 +1359,14 @@ export class Tileset3D {
  * @param modelMatrix - Model matrix of the tileset.
  * @returns The view state of one traversal.
  */
-function getTraversalViewState(frameStates: FrameState[], modelMatrix?: Matrix4 | null): string {
+function getTraversalViewState(
+  frameStates: Record<string, FrameState>,
+  modelMatrix?: Matrix4 | null
+): string {
   const parts: Array<string | number> = Array.from(modelMatrix || []);
-  for (const frameState of frameStates) {
+  // Canonicalize the snapshot without changing traversal or request priority.
+  for (const id of Object.keys(frameStates).sort()) {
+    const frameState = frameStates[id];
     const {camera, viewport} = frameState;
     parts.push(
       viewport.id,

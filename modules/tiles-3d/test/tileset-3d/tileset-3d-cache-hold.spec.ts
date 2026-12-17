@@ -51,6 +51,15 @@ const VIEWPORT = new WebMercatorViewport({
   pitch: 45
 });
 
+/** A view outside the synthetic tileset. */
+const DISTANT_VIEWPORT = new WebMercatorViewport({
+  id: 'distant',
+  width: 800,
+  height: 600,
+  longitude: -73,
+  latitude: 40,
+  zoom: 15
+});
 /** Load and unload counts for each tile ID. */
 type TileEventCounts = {loads: Record<string, number>; unloads: Record<string, number>};
 
@@ -216,24 +225,16 @@ test('Tileset3D#memory-adjusted SSE hold ends when the view or the cache budget 
 });
 
 test('Tileset3D culls each view against its own frustum in either traversal order', async () => {
-  const distant = new WebMercatorViewport({
-    id: 'distant',
-    width: 800,
-    height: 600,
-    longitude: -73,
-    latitude: 40,
-    zoom: 15
-  });
   const tileset = await createTileset({});
   try {
     for (const views of [
-      [VIEWPORT, distant],
-      [distant, VIEWPORT]
+      [VIEWPORT, DISTANT_VIEWPORT],
+      [DISTANT_VIEWPORT, VIEWPORT]
     ]) {
       await tileset.selectTiles(views);
       await waitForLoads(tileset);
       expect(tileset.roots[VIEWPORT.id].isVisible).toBe(true);
-      expect(tileset.roots[distant.id].isVisible).toBe(false);
+      expect(tileset.roots[DISTANT_VIEWPORT.id].isVisible).toBe(false);
     }
   } finally {
     tileset.destroy();
@@ -284,6 +285,53 @@ test('Tileset3D releases a held threshold only for changed cache and SSE setting
       expect(tileset.memoryAdjustedScreenSpaceError).toBeLessThan(raised);
     }
   } finally {
+    tileset.destroy();
+  }
+});
+
+test('Tileset3D keeps a raised SSE when the same views arrive in reverse order', async () => {
+  const tileset = await createTileset({
+    cacheBytes: CACHE_BYTES,
+    maximumCacheOverflowBytes: 0,
+    maximumScreenSpaceError: await getMaximumScreenSpaceError()
+  });
+  try {
+    for (let frame = 0; frame < FRAME_COUNT; frame++) {
+      await tileset.selectTiles([VIEWPORT, DISTANT_VIEWPORT]);
+      await waitForLoads(tileset);
+    }
+    const held = tileset.memoryAdjustedScreenSpaceError;
+    expect(held).toBeGreaterThan(tileset.options.maximumScreenSpaceError);
+    expect(tileset.gpuMemoryUsageInBytes).toBeLessThan(CACHE_BYTES);
+    await tileset.selectTiles([DISTANT_VIEWPORT, VIEWPORT]);
+    expect(tileset.memoryAdjustedScreenSpaceError).toBe(held);
+  } finally {
+    tileset.destroy();
+  }
+});
+
+test('Tileset3D ignores late loads from a previous view when adjusting SSE', async () => {
+  const tileset = await createTileset({cacheBytes: CACHE_BYTES, maximumCacheOverflowBytes: 0});
+  let finishLoading!: () => void;
+  const pending = new Promise<void>(resolve => {
+    finishLoading = resolve;
+  });
+  tileset.source.loadTileContent = async () => {
+    await pending;
+    return {loaded: true, contents: [{byteLength: TILE_BYTES}]};
+  };
+  try {
+    await tileset.selectTiles(VIEWPORT);
+    expect(tileset.stats.get('Tiles Loading').count).toBeGreaterThan(0);
+    await tileset.selectTiles(DISTANT_VIEWPORT);
+    finishLoading();
+    await waitForLoads(tileset);
+    expect(tileset.gpuMemoryUsageInBytes).toBeGreaterThan(tileset.cacheBytes);
+    await tileset.selectTiles(DISTANT_VIEWPORT);
+    expect(tileset.gpuMemoryUsageInBytes).toBeLessThan(CACHE_BYTES);
+    expect(tileset.memoryAdjustedScreenSpaceError).toBe(tileset.options.maximumScreenSpaceError);
+  } finally {
+    finishLoading();
     tileset.destroy();
   }
 });
