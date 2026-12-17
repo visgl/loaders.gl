@@ -90,6 +90,8 @@ The parser will return an array of [GeoJSON `features`](https://tools.ietf.org/h
 
 By default, `FlatGeobufLoader` returns an Apache Arrow table that preserves FlatGeobuf property columns and appends a WKB `geometry` column annotated with geospatial schema metadata. Set `flatgeobuf.shape` to `'arrow'` explicitly when using another default or shared option bag. <img src="https://img.shields.io/badge/From-v5.0-blue.svg?style=flat-square" alt="From-v5.0" />
 
+The default Arrow output stores FlatGeobuf `DateTime` properties as UTF-8 strings with field metadata `flatgeobuf:columnType` set to `DateTime`. Arrow and GeoJSON preserve the original ISO 8601 text, including fractional seconds and any UTC offset. Values without an offset remain timezone-free.
+
 ## Options
 
 | Option             | Type                                                     | Default           | Description                                                       |

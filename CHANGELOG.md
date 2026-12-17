@@ -13,6 +13,7 @@
 - Read the GDAL `_CRS` attribute in GeoZarr: `wkt`, an OGC EPSG `url`, or `projjson` only.
 - Bake `KHR_texture_transform` rotations in the direction the extension defines. Before, `GLTFLoader` turned the UVs the opposite way.
 - Bake I3S mesh writer texture rotations in the same direction as `GLTFLoader`. Before, `encodeI3SMeshLayer` and SLPK conversion turned the UVs the opposite way.
+- Read FlatGeobuf `DateTime` columns as their ISO 8601 text. Before, `FlatGeobufLoader` threw `Cannot convert ... to a BigInt` for any file with a `DateTime` column.
 
 ### v5.0.0
 
