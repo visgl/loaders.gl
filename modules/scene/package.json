@@ -270,8 +270,8 @@
   "dependencies": {
     "@loaders.gl/documents": "5.0.10",
     "@loaders.gl/images": "5.0.10",
-    "@math.gl/core": "^5.0.6",
-    "@math.gl/geometry": "^5.0.6",
+    "@math.gl/core": "^5.0.7",
+    "@math.gl/geometry": "^5.0.7",
     "zod": "^4.1.12"
   },
   "devDependencies": {

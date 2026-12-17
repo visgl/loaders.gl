@@ -264,7 +264,7 @@
   "dependencies": {
     "@loaders.gl/documents": "5.0.10",
     "@loaders.gl/images": "5.0.10",
-    "@math.gl/geospatial": "^5.0.6"
+    "@math.gl/geospatial": "^5.0.7"
   },
   "peerDependencies": {
     "@loaders.gl/core": "~5.0.0-alpha.0",
