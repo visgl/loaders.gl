@@ -14,6 +14,7 @@ import {
 } from '../../src/flatgeobuf/lib/flatgeobuf-reader';
 import {
   parseFlatGeobuf,
+  parseFlatGeobufInBatches,
   parseFlatGeobufToArrowTable
 } from '../../src/flatgeobuf/lib/parse-flatgeobuf';
 
@@ -282,13 +283,25 @@ function createDateTimeFile(value: string): ArrayBuffer {
   return bytes.buffer;
 }
 
-test('FlatGeobuf reads a DateTime column as its ISO 8601 text', () => {
-  const arrayBuffer = createDateTimeFile('2024-02-29T13:45:30');
-
+test.each([
+  '2024-02-29T13:45:30',
+  '2024-02-29T13:45:30Z',
+  '2024-02-29T13:45:30.123456+02:00'
+])('FlatGeobuf preserves DateTime text %s', value => {
+  const arrayBuffer = createDateTimeFile(value);
   const table = parseFlatGeobufToArrowTable(arrayBuffer);
-  expect(table.getChild('observed')?.get(0)).toBe('2024-02-29T13:45:30');
+  expect(table.schema.fields[0].metadata.get('flatgeobuf:columnType')).toBe('DateTime');
+  expect(table.getChild('observed')?.get(0)).toBe(value);
 
   const geojsonTable = parseFlatGeobuf(arrayBuffer, {shape: 'geojson-table'});
-  expect(geojsonTable.features[0].properties).toEqual({observed: '2024-02-29T13:45:30'});
+  expect(geojsonTable.features[0].properties).toEqual({observed: value});
   expect(geojsonTable.features[0].geometry).toEqual({type: 'Point', coordinates: [1, 2]});
+});
+
+test('FlatGeobuf keeps DateTime precision and metadata in Arrow batches', async () => {
+  const value = '2024-02-29T13:45:30.123456789-05:00';
+  const stream = new Response(createDateTimeFile(value)).body!;
+  const batch = await parseFlatGeobufInBatches(stream, {}).next();
+  expect(batch.value?.schema.fields[0].metadata.get('flatgeobuf:columnType')).toBe('DateTime');
+  expect(batch.value?.getChild('observed')?.get(0)).toBe(value);
 });
