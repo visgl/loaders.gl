@@ -15,7 +15,10 @@ import {GLTFScenegraph} from '@loaders.gl/scene/api';
 import {Matrix4} from '@math.gl/core/matrix';
 import {Ellipsoid} from '@math.gl/geospatial/ellipsoid';
 import {CachedUriResolver} from '@loaders.gl/core/loader-utils';
-import type {ParsedImplicitSubtree} from '../../../tileset-3d/format-3d-tiles/implicit-tiling';
+import type {
+  ImplicitCoordinateNames,
+  ParsedImplicitSubtree
+} from '../../../tileset-3d/format-3d-tiles/implicit-tiling';
 import type {
   Tile3DBoundingVolume,
   Tiles3DTileContentJSON,
@@ -28,6 +31,17 @@ const TILESET_EXTENSION = '3DTILES_tileset';
 const SUBTREE_EXTENSION = '3DTILES_subtree';
 const IMPLICIT_TILING_EXTENSION = '3DTILES_implicit_tiling';
 const VECTOR_EXTENSION = '3DTILES_tileset_vectors';
+/**
+ * Draft 2.0 template variable names of implicit coordinate axes 0, 1 and 2, by shape type.
+ * See the "Tile Coordinates" and "Implicit Subdivision" sections of `3DTILES_implicit_tiling`
+ * and of the `3DTILES_shape_*` glTF extensions.
+ */
+const IMPLICIT_COORDINATE_NAMES: Record<string, ImplicitCoordinateNames> = {
+  box: ['right', 'forward', 'up'],
+  'ellipsoid region': ['longitude', 'latitude', 'height'],
+  'cylinder region': ['radius', 'angle', 'height'],
+  s2: ['x', 'y', 'height']
+};
 
 /** Internal, structured-cloneable description of one glTF package file. */
 export type Tiles3DPackageFile = {
@@ -782,6 +796,7 @@ function convertNode(
       ? {
           subdivisionScheme: implicitTiling.subdivisionScheme,
           subtreeLevels: implicitTiling.subtreeLevels,
+          _coordinateNames: getImplicitCoordinateNames(json, node),
           availableLevels: implicitTiling.availableLevels,
           subtrees: {uri: implicitTiling.subtreeUri}
         }
@@ -791,6 +806,23 @@ function convertNode(
     extensions: node.extensions,
     extras: node.extras
   } as Tiles3DTileJSON;
+}
+
+/**
+ * Returns the draft 2.0 template variable names of the implicit coordinate axes of a node.
+ *
+ * @param json - Draft glTF tileset JSON with the shape list.
+ * @param node - Implicit root node.
+ * @returns Names of axes 0, 1 and 2, or `undefined` for an unknown shape type.
+ */
+function getImplicitCoordinateNames(
+  json: GLTF,
+  node: GLTFNode
+): ImplicitCoordinateNames | undefined {
+  const shapeType = json.shapes?.[node.boundingVolume!.shape]?.type;
+  return typeof shapeType === 'string' && Object.hasOwn(IMPLICIT_COORDINATE_NAMES, shapeType)
+    ? IMPLICIT_COORDINATE_NAMES[shapeType]
+    : undefined;
 }
 
 type DraftImplicitTilingExtension = {
