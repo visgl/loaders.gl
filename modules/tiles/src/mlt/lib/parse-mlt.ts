@@ -147,7 +147,8 @@ function parseToArrowTable(arrayBuffer: ArrayBuffer, options: MLTOptions): arrow
         coordinates: tableGeometries[featureIndex],
         extent
       };
-      const properties: Record<string, unknown> = {};
+      // A missing property must stay absent even when its name matches an Object method.
+      const properties: Record<string, unknown> = Object.create(null);
       for (const propertyVector of propertyVectors) {
         properties[propertyVector.name] = normalizePropertyValue(
           propertyVector.getValue(featureIndex)
