@@ -14,6 +14,9 @@
 - Bake `KHR_texture_transform` rotations in the direction the extension defines. Before, `GLTFLoader` turned the UVs the opposite way.
 - Bake I3S mesh writer texture rotations in the same direction as `GLTFLoader`. Before, `encodeI3SMeshLayer` and SLPK conversion turned the UVs the opposite way.
 - Read FlatGeobuf `DateTime` columns as their ISO 8601 text. Before, `FlatGeobufLoader` threw `Cannot convert ... to a BigInt` for any file with a `DateTime` column.
+- Read Avro `timestamp-{millis,micros,nanos}` values into Arrow timestamps of the same unit with timezone `UTC`, and `local-timestamp-{millis,micros,nanos}` values into Arrow timestamps of the same unit without a timezone, with exact counts whatever the `longType`. Before, `AvroLoader` rounded `timestamp-micros` to `TimestampMillisecond` and returned the nanosecond and local types as numbers.
+- Keep Arrow timestamp timezones in loaders.gl schemas, so they survive schema conversion and worker transport. The tile-converter accepts dates for these timestamp fields.
+- `ParquetWriter` writes Arrow timestamps, including those in struct columns, from their stored counts, widening seconds exactly to milliseconds. `AvroWriter` writes an Arrow timestamp column unchanged when the field's Avro timestamp type has the same unit. Before, both wrote the epoch milliseconds of `Vector.get()`, which corrupted microsecond and nanosecond timestamps.
 
 ### v5.0.0
 
