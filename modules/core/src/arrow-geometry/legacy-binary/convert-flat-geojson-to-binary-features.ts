@@ -119,7 +119,10 @@ function fillArrays(
     coordLength
   } = geometryInfo;
   const {numericPropKeys = [], PositionDataType = Float32Array, triangulate = true} = options;
-  const hasGlobalId = features[0] && 'id' in features[0];
+  // Check all features, not only the first: one feature without an id must not drop the ids of
+  // the others. When any feature has an id, every feature gets a `fields` entry, so that
+  // `fields[i]` stays aligned with `properties[i]`.
+  const hasGlobalId = features.some(feature => feature.id !== undefined);
   const GlobalFeatureIdsDataType = features.length > 65535 ? Uint32Array : Uint16Array;
   const points: Points = {
     type: 'Point',

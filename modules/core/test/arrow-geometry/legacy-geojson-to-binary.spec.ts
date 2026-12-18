@@ -4,6 +4,7 @@
 
 import {expect, test} from 'vitest';
 import {fetchFile} from '@loaders.gl/core';
+import type {Feature, Geometry} from '@loaders.gl/core/schema';
 import {
   convertGeojsonToBinaryFeatureCollection as geojsonToBinary,
   getGeometryInfo,
@@ -353,6 +354,56 @@ test('arrow-geometry#legacy-geojson-to-binary triangulation', async () => {
   const binaryNoTriangles = geojsonToBinary(features, {triangulate: false});
   expect(binaryNoTriangles.polygons.triangles).toBeFalsy();
 });
+test('arrow-geometry#legacy-geojson-to-binary keeps feature ids when the first feature has no id', () => {
+  const features = [
+    makeFeature(undefined, {type: 'Point', coordinates: [0, 0]}),
+    makeFeature(7, {type: 'Point', coordinates: [1, 1]}),
+    makeFeature(undefined, {type: 'LineString', coordinates: LINE_COORDINATES}),
+    makeFeature(8, {type: 'LineString', coordinates: LINE_COORDINATES}),
+    makeFeature(undefined, {type: 'Polygon', coordinates: POLYGON_COORDINATES}),
+    makeFeature(9, {type: 'Polygon', coordinates: POLYGON_COORDINATES})
+  ];
+  const {points, lines, polygons} = geojsonToBinary(features);
+  expect(points.fields).toHaveLength(2);
+  expect(points.fields?.[0].id).toBeUndefined();
+  expect(points.fields?.[1].id).toBe(7);
+  expect(lines.fields).toHaveLength(2);
+  expect(lines.fields?.[0].id).toBeUndefined();
+  expect(lines.fields?.[1].id).toBe(8);
+  expect(polygons.fields).toHaveLength(2);
+  expect(polygons.fields?.[0].id).toBeUndefined();
+  expect(polygons.fields?.[1].id).toBe(9);
+});
+test('arrow-geometry#legacy-geojson-to-binary keeps fields empty when no feature has an id', () => {
+  const features = [
+    makeFeature(undefined, {type: 'Point', coordinates: [0, 0]}),
+    makeFeature(undefined, {type: 'LineString', coordinates: LINE_COORDINATES}),
+    makeFeature(undefined, {type: 'Polygon', coordinates: POLYGON_COORDINATES})
+  ];
+  const {points, lines, polygons} = geojsonToBinary(features);
+  expect(points.fields).toEqual([]);
+  expect(lines.fields).toEqual([]);
+  expect(polygons.fields).toEqual([]);
+});
+const LINE_COORDINATES = [
+  [0, 0],
+  [1, 1]
+];
+const POLYGON_COORDINATES = [
+  [
+    [0, 0],
+    [1, 0],
+    [1, 1],
+    [0, 0]
+  ]
+];
+function makeFeature(id: number | undefined, geometry: Geometry): Feature {
+  const feature: Feature = {type: 'Feature', properties: {}, geometry};
+  if (id !== undefined) {
+    feature.id = id;
+  }
+  return feature;
+}
 function flatten(arr) {
   return arr.reduce(function (flat, toFlatten) {
     return flat.concat(Array.isArray(toFlatten) ? flatten(toFlatten) : toFlatten);
