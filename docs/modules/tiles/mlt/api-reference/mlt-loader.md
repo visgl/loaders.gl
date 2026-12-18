@@ -158,6 +158,17 @@ const geoJSONfeatures = await load(url, MLTLoader, {
 
 When `mlt.shape` is `'arrow'` (the default), the decoder writes directly from MLT's decoded geometry and property columns. It does not materialize an intermediate GeoJSON feature collection. Use `geoarrow.encodingPreference` to select WKB, dense-union GeoArrow, or the optimized native GeoArrow encoding.
 
+Each property becomes one Arrow column across all selected layers, with nulls for features that do not have it:
+
+| MLT values                                                                                           | Arrow column                                                                             |
+| ---------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| Strings                                                                                              | `Utf8`                                                                                   |
+| Booleans                                                                                             | `Bool`                                                                                   |
+| 32-bit integers, floats and doubles                                                                  | `Float64`                                                                                |
+| 64-bit integers                                                                                      | `Int64`, or `Uint64` when a value exceeds the signed range. Values are read as `bigint`. |
+| Nested values                                                                                        | `Utf8` containing JSON. 64-bit integers inside the JSON are strings.                     |
+| Values without a common exact type, such as a name that is text in one layer and a number in another | `Utf8`                                                                                   |
+
 To preserve the legacy GeoJSON default, set `mlt.shape: 'geojson-table'` explicitly.
 
 ## Additional examples[​](#additional-examples "Direct link to Additional examples")
@@ -167,4 +178,4 @@ To preserve the legacy GeoJSON default, set `mlt.shape: 'geojson-table'` explici
 
 ## Attribution[​](#attribution "Direct link to Attribution")
 
-`MLTLoader` implements loaders.gl integration, GeoJSON table and binary geometry shaping, and coordinate projection around the [@maplibre/mlt](https://github.com/maplibre/mlt) decoder and the [MapLibre Tile specification](https://github.com/maplibre/maplibre-tile-spec).
+`MLTLoader` implements loaders.gl integration, GeoJSON table and binary geometry shaping, and coordinate projection around the [@maplibre/mlt](https://github.com/maplibre/maplibre-tile-spec) decoder and the [MapLibre Tile specification](https://github.com/maplibre/maplibre-tile-spec).

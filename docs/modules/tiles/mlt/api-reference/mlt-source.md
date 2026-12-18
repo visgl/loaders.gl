@@ -99,4 +99,4 @@ For shared loading controls and parser configuration, see [Source options](https
 
 ## Attribution[​](#attribution "Direct link to Attribution")
 
-`MLTLoader` fetches URL-addressed MLT tiles and parses them via [`MLTLoader`](https://loaders.gl/docs/modules/tiles/mlt/api-reference/mlt-loader.md), which uses the [@maplibre/mlt](https://github.com/maplibre/mlt) decoder implementation.
+`MLTLoader` fetches URL-addressed MLT tiles and parses them via [`MLTLoader`](https://loaders.gl/docs/modules/tiles/mlt/api-reference/mlt-loader.md), which uses the [@maplibre/mlt](https://github.com/maplibre/maplibre-tile-spec) decoder implementation.

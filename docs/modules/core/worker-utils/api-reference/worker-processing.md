@@ -84,9 +84,9 @@ The adapter installs `initializeTaskWorker`, wraps arbitrary loader values in na
 
 `TaskRunner`, `initializeTaskWorker`, `preloadTasks`, `createTypedTaskDispatcher`, and their public task types are imported directly from `@math.gl/tasks`. Use them for application-defined typed tasks; task input and output are plain objects with named fields.
 
-`maxConcurrency` limits active handles for one loader descriptor. Handles are closed after each atomic call or streaming session. The legacy `reuseWorkers`, `source`, `workerType`, debug callbacks, and direct pool controls are not task lifecycle controls. Inline `source` is rejected; provide a module-worker URL or factory instead.
+`maxConcurrency` limits active handles for one loader descriptor. Handles are closed after each atomic call or streaming session. Compatible loader workers may remain idle for up to 120 seconds between requests. Set `core.reuseWorkers: false` to disable reuse. Inline `source`, `workerType`, debug callbacks, and direct pool controls are not task lifecycle controls. Inline `source` is rejected; provide a module-worker URL or factory instead.
 
-`await destroyWorkerTasks()` terminates the loader adapters' active and queued requests. New requests create new runners. For a `TaskRunner` you own directly, call its `close()` or `terminate()` method.
+`await destroyWorkerTasks()` terminates the loader adapters' active, queued, and idle workers. New requests create new runners. For a `TaskRunner` you own directly, call its `close()` or `terminate()` method.
 
 ## Other utilities[​](#other-utilities "Direct link to Other utilities")
 

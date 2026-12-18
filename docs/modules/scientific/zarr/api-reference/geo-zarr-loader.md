@@ -52,7 +52,7 @@ Typed raster data with dimension metadata
 
 The source recognizes two interoperable metadata patterns:
 
-* GeoZarr `proj:code` / `proj:wkt2`, `spatial:dimensions`, `spatial:transform`, `spatial:bbox`, and `spatial:registration` attributes.
+* GeoZarr `proj:code` / `proj:wkt2`, `spatial:dimensions`, `spatial:transform_type`, `spatial:transform`, `spatial:bbox`, and `spatial:registration` attributes. The source uses `spatial:transform` only when `spatial:transform_type` is `affine` or absent. The bounds always come from the transform and the grid dimensions, so reads and viewport clipping use the grid extent. The declared `spatial:bbox` does not set the bounds. The source keeps it as `metadata.sourceBoundingBox`.
 * Regular one-dimensional CF/xarray longitude/latitude or x/y coordinate variables. The source derives an affine transform when those coordinates are evenly spaced. It checks the data array's group first and then its ancestors up to the selected group when resolving coordinates and a named CF `grid_mapping` variable. If the named mapping is absent, it tries a sibling `spatial_ref` variable. GDAL and rioxarray can provide a pixel-corner `GeoTransform` on the mapping variable. A sibling's `GeoTransform` takes precedence over regular coordinates and requires no coordinate chunk reads. An ancestor mapping supplies the CRS only. Errors reading an existing CF variable are surfaced to the caller.
 
 Without an explicit override or a GeoZarr `proj:` CRS, the source checks the mapping's `crs_wkt` and `spatial_ref` attributes, then GDAL's `_CRS` attribute, then the group-level `crs` attribute. Within `_CRS`, the source prefers `wkt`, followed by an OGC EPSG definition `url` normalized to `EPSG:<code>`. If neither is available, it keeps `projjson` as a structured `metadata.crs` with the same limits as `proj:projjson` described below. The resolved CRS also appears in per-level metadata and the returned raster's `crs`.
@@ -161,8 +161,8 @@ const source = openRaster(store);
 
 * `array: string` selects the numeric data variable relative to `zarr.path`. A bare variable name such as `'backscatter'` can also open the first dataset of a group-per-level pyramid, which is advertised finest first.
 * `spatialDimensions?: [y: string, x: string]` overrides GeoZarr metadata and common CF dimension names.
-* `transform?: [a, b, c, d, e, f]` supplies Rasterio/Affine coefficients when the store does not provide a transform or regular coordinate variables.
-* `coordinateReferenceSystem?: string` supplies an authority identifier or WKT when the store does not provide one.
+* `transform?: [a, b, c, d, e, f]` supplies Rasterio/Affine coefficients. They replace the transform from the store for the selected array. Multiscale levels keep their own transforms.
+* `coordinateReferenceSystem?: string` supplies an authority identifier or WKT. It replaces the CRS from the store.
 * `defaultSelection?: Record<string, number>` supplies default indices for non-spatial dimensions.
 * `fillValueAsNoData?: boolean` defaults to `false` for all dtypes because a storage fill value may also be a valid sample. Set it to `true` to use a finite Zarr `fill_value` when CF `_FillValue` and `missing_value` supply no nodata value.
 * `maxConcurrentRequests?: number` caps simultaneous Zarrita store reads per source, including chunk response bodies and byte-range reads. The same limit caps in-flight chunk selections for each raster window. Defaults to `16`.

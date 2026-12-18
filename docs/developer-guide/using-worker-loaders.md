@@ -194,9 +194,9 @@ If a worker-specific result shape is not supported across the structured-clone b
 
 ## Releasing worker state[​](#releasing-worker-state "Direct link to Releasing worker state")
 
-Each atomic loader call or complete batch stream owns an initialized task handle. The handle closes its worker on completion, so codec allocations do not remain in a reusable loader worker pool. `core.reuseWorkers` is deprecated and ignored.
+Each atomic loader call or complete batch stream owns an initialized task handle. The handle closes its task state on completion. The MVT loader can retain idle browser workers for up to 120 seconds and reuse them for later requests. Set `core.reuseWorkers: false` to disable reuse. Other loaders, Node workers, custom worker URL overrides and worker factories still terminate workers after the task.
 
-To cancel active and queued loader tasks during application shutdown:
+To cancel active and queued loader tasks and terminate idle workers during application shutdown:
 
 ```
 import {destroyWorkerTasks} from '@loaders.gl/core/worker-utils';

@@ -54,7 +54,7 @@ Continue
 
 Render, analyze, or pass data to another stage
 
-* *[MapLibre Tile format](https://github.com/maplibre/mlt)*
+* *[MapLibre Tile format](https://github.com/maplibre/maplibre-tile-spec)*
 * *[@loaders.gl/tiles/mlt](https://loaders.gl/docs/modules/tiles/mlt.md)*
 * *[MLTLoader](https://loaders.gl/docs/modules/tiles/mlt/api-reference/mlt-loader.md)*
 * *[MLTLoader](https://loaders.gl/docs/modules/tiles/mlt/api-reference/mlt-source.md)*
