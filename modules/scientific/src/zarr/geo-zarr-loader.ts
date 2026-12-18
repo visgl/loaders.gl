@@ -618,13 +618,17 @@ export class GeoZarrRasterSource
         }
       }
     }
-    if (level) {
-      // A root affine does not establish the geometry of each differently sampled child.
-      attributes['spatial:transform'] =
-        arrayAttributes['spatial:transform'] ??
-        level.attributes['spatial:transform'] ??
-        levelGroupAttributes['spatial:transform'];
-    }
+    // The closest node that declares spatial:transform supplies the transform and its type. A child
+    // transform with no type is affine, also when an ancestor declares another type for its own
+    // transform. An explicit null also declares the property: that node has no affine transform.
+    // A root affine does not establish the geometry of each differently sampled child.
+    const transformSource = [
+      arrayAttributes,
+      level?.attributes,
+      levelGroupAttributes,
+      level ? undefined : groupAttributes
+    ].find(candidate => candidate && Object.hasOwn(candidate, 'spatial:transform'));
+    attributes['spatial:transform'] = transformSource?.['spatial:transform'];
     const dimensions = getDimensionNames(array, attributes);
     const spatialDimensions = getSpatialDimensions(
       dimensions,
@@ -635,14 +639,6 @@ export class GeoZarrRasterSource
     const xDimensionIndex = dimensions.indexOf(spatialDimensions[1]);
     const width = array.shape[xDimensionIndex];
     const height = array.shape[yDimensionIndex];
-    // Read the type from the node that supplies the transform. A child transform with no type is
-    // affine, also when an ancestor declares another type for its own transform.
-    const transformSource = [
-      arrayAttributes,
-      level?.attributes,
-      levelGroupAttributes,
-      level ? undefined : groupAttributes
-    ].find(candidate => candidate && Object.hasOwn(candidate, 'spatial:transform'));
     const transformType = getSpatialTransformType(transformSource || attributes);
     const coordinateTransform =
       (!levelArrayPath && options?.transform) ||

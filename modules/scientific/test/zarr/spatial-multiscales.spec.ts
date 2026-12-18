@@ -129,6 +129,27 @@ test.each([
   ).toBe(true);
 });
 
+test('A null level spatial:transform replaces the layout transform and its type', async () => {
+  // The overview array declares that it has no affine transform. The layout entry has a
+  // transform of a different type. The loader must not combine these coefficients with the
+  // default type of the array.
+  const {source} = createSource({'spatial:transform': null}, false, {
+    multiscales: {
+      layout: [
+        {asset: 'fine'},
+        {
+          asset: 'overview',
+          'spatial:transform': [5, 0, 100, 0, -7, 200],
+          'spatial:transform_type': 'rpc'
+        }
+      ]
+    }
+  });
+  const metadata = await source.getMetadata();
+  expect(metadata.levels?.map(level => level.id)).toEqual(['fine', 'overview']);
+  expect(metadata.tileGrid?.tileMatrixSet).toBeUndefined();
+});
+
 test('GeoZarr normalizes node and south-up level origins', async () => {
   const {source} = createSource({
     'spatial:registration': 'node',
