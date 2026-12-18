@@ -107,35 +107,82 @@ describe('terrain heightmap decoding', () => {
   test.each([
     'martini',
     'delatin'
-  ] as const)('%s maps Mercator rows without changing heights or UVs', tesselator => {
+  ] as const)('%s maps supplied rows without changing heights or UVs', tesselator => {
     const data = new Uint8Array(4 * 4 * 4);
     data[4 * (2 * 4 + 2)] = 100;
     const image = {width: 4, height: 4, data};
     const options = {
       tesselator,
       meshMaxError: 0,
-      bounds: [0, 0, 90, 66.513260443],
+      bounds: [170, 0, 190, 10],
       elevationDecoder: {rScaler: 1, gScaler: 0, bScaler: 0, offset: 0}
     };
     const linear = makeTerrainMeshFromImage(image, options);
-    const projected = makeTerrainMeshFromImage(image, {...options, rowProjection: 'web-mercator'});
+    const projected = makeTerrainMeshFromImage(image, {
+      ...options,
+      rowCoordinates: [10, 9, 7, 4, 0]
+    });
     expect(projected.indices).toEqual(linear.indices);
     expect(projected.attributes.TEXCOORD_0).toEqual(linear.attributes.TEXCOORD_0);
     const positions = projected.attributes.POSITION.value;
     const peak = positions.indexOf(100);
     expect(peak).toBeGreaterThan(1);
-    expect(positions[peak - 2]).toBe(45);
-    expect(positions[peak - 1]).toBeCloseTo(40.979898, 4);
-    expect(linear.attributes.POSITION.value[peak - 1]).toBeCloseTo(33.25663, 4);
-    expect(projected.header.boundingBox[0][1]).toBeCloseTo(0);
-    expect(projected.header.boundingBox[1][1]).toBeCloseTo(66.51326, 4);
-    expect(() =>
-      makeTerrainMeshFromImage(image, {
-        ...options,
-        bounds: [0, 0, 90, 90],
-        rowProjection: 'web-mercator'
-      })
-    ).toThrow(/geographic bounds/);
+    expect(positions[peak - 2]).toBe(180);
+    expect(positions[peak - 1]).toBe(7);
+    expect(linear.attributes.POSITION.value[peak - 1]).toBe(5);
+    expect(linear.attributes.POSITION.value).toBeInstanceOf(Float32Array);
+    expect(projected.header.boundingBox).toEqual([
+      [170, 0, 0],
+      [190, 10, 100]
+    ]);
+
+    // Neighboring coordinates round to the same Float32 on both axes.
+    const rowCoordinates = [80.0000004, 80.0000003, 80.0000002, 80.0000001, 80];
+    const skirted = makeTerrainMeshFromImage(image, {
+      ...options,
+      bounds: [179.9999998, 80, 180.0000002, 80.0000004],
+      rowCoordinates,
+      skirtHeight: 5
+    });
+    const precise = skirted.attributes.POSITION.value;
+    expect(precise).toBeInstanceOf(Float64Array);
+    expect(precise.length).toBeGreaterThan(positions.length);
+    expect(precise[precise.indexOf(100) - 1]).toBe(rowCoordinates[2]);
+    expect(skirted.header.boundingBox).toEqual([
+      [179.9999998, 80, 0],
+      [180.0000002, 80.0000004, 100]
+    ]);
+  });
+
+  test('rejects incomplete, mismatched or degenerate terrain grids', () => {
+    const image = {width: 2, height: 2, data: new Uint8Array(16)};
+    const options = {
+      tesselator: 'auto' as const,
+      meshMaxError: 0,
+      bounds: [0, 0, 2, 2],
+      elevationDecoder: {rScaler: 1, gScaler: 0, bScaler: 0, offset: 0}
+    };
+    for (const rowCoordinates of [
+      [2, 0],
+      [3, 1, 0],
+      [2, 1, -1],
+      [2, NaN, 0],
+      [2, 2, 0],
+      [2, -1, 0]
+    ]) {
+      expect(() => makeTerrainMeshFromImage(image, {...options, rowCoordinates})).toThrow(
+        /rowCoordinates/
+      );
+    }
+    for (const bounds of [
+      [170, 0, -170, 2],
+      [0, 0, 0, 2],
+      [0, 0, Infinity, 2]
+    ]) {
+      expect(() =>
+        makeTerrainMeshFromImage(image, {...options, bounds, rowCoordinates: [2, 1, 0]})
+      ).toThrow(/bounds/);
+    }
   });
 
   test.each([

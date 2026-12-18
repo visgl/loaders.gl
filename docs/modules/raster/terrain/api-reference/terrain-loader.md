@@ -94,11 +94,32 @@ If you only need elevation samples, use the lightweight
 | `terrain.meshMaxError`     | `number`        | `10`      | Mesh error in meters. The output mesh is in higher resolution (more vertices) if the error is smaller.                                        |
 | `terrain.meshMaxSampleTests` | `number` | `max(10,000,000, 32 × padded samples)` | Maximum source-node validation tests per refinement pass. Raise for demanding meshes, or lower to bound work explicitly. |
 | `terrain.bounds`           | `array<number>` | `null`    | Bounds of the image to fit x,y coordinates into. In `[minX, minY, maxX, maxY]`. If not supplied, x and y are in pixels relative to the image. |
-| `terrain.rowProjection` | `string` | `'linear'` | Set to `'web-mercator'` for Web Mercator imagery with `[west, south, east, north]` bounds in degrees. This returns longitude and latitude for globe rendering. Both latitudes must lie strictly between the poles. The default interpolates rows linearly in the supplied coordinates. |
+| `terrain.rowCoordinates` | `number[]` | `undefined` | Precomputed Y coordinates for each grid line, including the bottom edge. Omit for linear interpolation. |
 | `terrain.elevationDecoder` | `object`        | See below | See below                                                                                                                                     |
 | `terrain.tesselator`       | `string`        | `auto`    | See below                                                                                                                                     |
 | `terrain.shape`            | `string`        | `arrow` | Output shape: `'arrow'` or `'mesh'`.                                                                                                  |
 | `terrain.skirtHeight`      | `number`        | `null`    | If set, create the skirt for the tile with particular height in meters                                                                        |
+
+### Precomputed row coordinates
+
+For an image of height `h`, supply `h + 1` finite, strictly decreasing values from
+`maxY` to `minY` inclusive. Use finite bounds with `minX < maxX`. This option
+uses Float64 positions to keep closely spaced vertices distinct. Linear rows
+use Float32 positions by default. UVs still follow the source image.
+
+For example, a two-row image crossing the antimeridian from 170°E to 170°W
+uses continuous longitudes. Pass these options under `terrain`.
+
+```js
+const terrain = {
+  bounds: [170, 0, 190, 66.513260443],
+  rowCoordinates: [66.513260443, 40.97989807, 0]
+};
+```
+
+For Web Mercator images, `getWebMercatorImageGrid(bounds, height)` from
+`@math.gl/geospatial/web-mercator` computes both values from geographic
+bounds and the original image height.
 
 ### elevationDecoder
 

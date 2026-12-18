@@ -20,8 +20,8 @@ export type TerrainOptions = {
   meshMaxSampleTests?: number;
   /** Bounds used to map terrain image coordinates to x/y positions. */
   bounds: number[];
-  /** Interpret image rows as linear coordinates or Web Mercator samples within geographic bounds. */
-  rowProjection?: 'linear' | 'web-mercator';
+  /** Decreasing Y coordinates for all image grid lines, including the padded bottom edge. */
+  rowCoordinates?: readonly number[];
   /** Decoder used to convert terrain image channels to elevation values. */
   elevationDecoder: ElevationDecoder;
   /** Tesselation algorithm used to reconstruct the terrain mesh. */
@@ -50,9 +50,32 @@ export function makeTerrainMeshFromImage(
   terrainImage: TerrainImage,
   terrainOptions: TerrainOptions
 ): Mesh {
-  const {bounds, elevationDecoder} = terrainOptions;
+  const {bounds, elevationDecoder, rowCoordinates} = terrainOptions;
 
   const {data, width, height} = terrainImage;
+
+  if (rowCoordinates !== undefined) {
+    if (
+      !bounds ||
+      bounds.length !== 4 ||
+      !bounds.every(Number.isFinite) ||
+      !(bounds[0] < bounds[2])
+    ) {
+      throw new Error('Terrain rowCoordinates require finite bounds with increasing X');
+    }
+    if (
+      rowCoordinates.length !== height + 1 ||
+      rowCoordinates[0] !== bounds[3] ||
+      rowCoordinates[height] !== bounds[1]
+    ) {
+      throw new Error('Expected height + 1 rowCoordinates from maxY to minY');
+    }
+    for (let row = 1; row <= height; row++) {
+      if (!Number.isFinite(rowCoordinates[row]) || rowCoordinates[row] >= rowCoordinates[row - 1]) {
+        throw new Error('Terrain rowCoordinates must be finite and strictly decreasing');
+      }
+    }
+  }
 
   let terrain;
   let mesh;
@@ -79,14 +102,7 @@ export function makeTerrainMeshFromImage(
 
   const {vertices} = mesh;
   let {triangles} = mesh;
-  let attributes = getMeshAttributes(
-    vertices,
-    terrain,
-    width,
-    height,
-    bounds,
-    terrainOptions.rowProjection
-  );
+  let attributes = getMeshAttributes(vertices, terrain, width, height, bounds, rowCoordinates);
 
   // Compute bounding box before adding skirt so that z values are not skewed
   const boundingBox = getMeshBoundingBox(attributes);
@@ -185,44 +201,31 @@ function getTerrain(
 
 function getMeshAttributes(
   vertices,
-  terrain: Uint8Array,
+  terrain: Float32Array,
   width: number,
   height: number,
   bounds: number[],
-  rowProjection: TerrainOptions['rowProjection']
+  rowCoordinates: TerrainOptions['rowCoordinates']
 ) {
   const gridSize = width + 1;
   const numOfVerticies = vertices.length / 2;
-  // vec3. x, y in pixels, z in meters
-  const positions = new Float32Array(numOfVerticies * 3);
+  // Preserve small grid intervals on both axes when coordinates have large offsets.
+  const PositionArray = rowCoordinates ? Float64Array : Float32Array;
+  const positions = new PositionArray(numOfVerticies * 3);
   // vec2. 1 to 1 relationship with position. represents the uv on the texture image. 0,0 to 1,1.
   const texCoords = new Float32Array(numOfVerticies * 2);
 
   const [minX, minY, maxX, maxY] = bounds || [0, 0, width, height];
   const xScale = (maxX - minX) / width;
-  const mercator = rowProjection === 'web-mercator';
-  if (
-    mercator &&
-    (!bounds ||
-      bounds.length !== 4 ||
-      !bounds.every(Number.isFinite) ||
-      !(minY < maxY && minY > -90 && maxY < 90))
-  ) {
-    throw new Error('Web Mercator rows require geographic bounds with -90 < south < north < 90');
-  }
-  const radians = Math.PI / 180;
-  const top = mercator ? Math.asinh(Math.tan(maxY * radians)) : maxY;
-  const bottom = mercator ? Math.asinh(Math.tan(minY * radians)) : minY;
-  const yScale = (top - bottom) / height;
+  const yScale = (maxY - minY) / height;
 
   for (let i = 0; i < numOfVerticies; i++) {
     const x = vertices[i * 2];
     const y = vertices[i * 2 + 1];
     const pixelIdx = y * gridSize + x;
 
-    positions[3 * i + 0] = x * xScale + minX;
-    const row = top - y * yScale;
-    positions[3 * i + 1] = mercator ? Math.atan(Math.sinh(row)) / radians : row;
+    positions[3 * i + 0] = rowCoordinates && x === width ? maxX : x * xScale + minX;
+    positions[3 * i + 1] = rowCoordinates ? rowCoordinates[y] : maxY - y * yScale;
     positions[3 * i + 2] = terrain[pixelIdx];
 
     texCoords[2 * i + 0] = x / width;
