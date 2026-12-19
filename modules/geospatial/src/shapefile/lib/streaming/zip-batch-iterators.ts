@@ -30,8 +30,7 @@ export async function* zipBatchIterators(
       if (done) {
         iterator1Done = true;
       } else {
-        // @ts-expect-error
-        batch1Data.push(...value);
+        batch1Data.push(...getBatchRows(value));
       }
     }
     if (batch2Data.length === 0 && !iterator2Done) {
@@ -39,7 +38,7 @@ export async function* zipBatchIterators(
       if (done) {
         iterator2Done = true;
       } else {
-        batch2Data.push(...value);
+        batch2Data.push(...getBatchRows(value));
       }
     }
 
@@ -53,6 +52,14 @@ export async function* zipBatchIterators(
       };
     }
   }
+}
+
+/**
+ * The shapefile parser sends arrays of rows here, not table batch objects.
+ * The declared iterator types do not show this, so convert the type in one place.
+ */
+function getBatchRows(value: RowTableBatch): unknown[] {
+  return value as unknown as unknown[];
 }
 
 /**
