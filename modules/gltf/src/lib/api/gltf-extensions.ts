@@ -54,15 +54,18 @@ export const EXTENSIONS: GLTFExtensionPlugin[] = [
   // KHR_binary_gltf,
 
   // 2.0
-  EXT_structural_metadata,
-  EXT_mesh_features,
+  // Decode compression before metadata and feature extensions: meshopt populates buffer
+  // views, while Draco replaces compressed attribute references with decoded accessors
+  // consumed by EXT_mesh_features.
   KHR_meshopt_compression,
   EXT_meshopt_compression,
+  KHR_draco_mesh_compression,
+  EXT_structural_metadata,
+  EXT_mesh_features,
   EXT_texture_avif,
   EXT_texture_webp,
   // Basisu should come after webp, we want basisu to be preferred if both are provided
   KHR_texture_basisu,
-  KHR_draco_mesh_compression,
   KHR_lights_punctual,
   KHR_materials_unlit,
   KHR_techniques_webgl,

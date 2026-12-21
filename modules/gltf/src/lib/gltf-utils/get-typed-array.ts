@@ -44,6 +44,11 @@ export function getTypedArrayForAccessor(
   if (!gltfAccessor) {
     throw new Error(`No gltf accessor ${JSON.stringify(accessor)}`);
   }
+  // Accessors decoded by KHR_draco_mesh_compression hold their values and have no bufferView
+  const decodedValue = (gltfAccessor as GLTFAccessor & {value?: TypedArray}).value;
+  if (ArrayBuffer.isView(decodedValue)) {
+    return decodedValue;
+  }
   const bufferView = json.bufferViews?.[gltfAccessor.bufferView || 0];
   if (!bufferView) {
     throw new Error(`No gltf buffer view for accessor ${bufferView}`);
