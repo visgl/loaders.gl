@@ -46,6 +46,8 @@ export type PMTilesSourceLoaderOptions = DataSourceOptions &
       coordinateReferenceSystem?: 'EPSG:3857';
       /** Logical XYZ pixel frame, independent of encoded tile dimensions or vector extent. */
       tileSize?: number;
+      /** Add the raw header and JSON metadata as `formatHeader` and `formatMetadata`. Default false. */
+      includeFormatHeader?: boolean;
       /** Decode MVT and MLT positions in WGS84 (default) or normalized tile-local coordinates. */
       coordinates?: 'wgs84' | 'local';
       /** Shape of returned vector tile data. */
@@ -103,7 +105,7 @@ export class PMTilesTileSource
       pmtilesHeader,
       pmtilesMetadata,
       {
-        includeFormatHeader: false,
+        includeFormatHeader: this.options.pmtiles?.includeFormatHeader ?? false,
         coordinateReferenceSystem: this.options.pmtiles?.coordinateReferenceSystem,
         tileSize: this.options.pmtiles?.tileSize
       },

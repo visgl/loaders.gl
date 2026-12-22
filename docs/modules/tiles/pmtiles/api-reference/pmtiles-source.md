@@ -97,6 +97,7 @@ configuration. PMTiles can delegate to MVT, MLT, or image parsers. `pmtiles.shap
 | ------------------------------------- | --------- | ------- | --------------------------------------------------------------------------- |
 | `pmtiles.tileBatchDelayMs` | `number` | `50` | Wait before starting a group of URL tile lookups. |
 | `core.rangeRequestScheduler` | `RangeRequestScheduler \| RangeRequestSchedulerProps` | per-source scheduler | Pass a shared scheduler or configure a private one. |
+| `pmtiles.includeFormatHeader` | `boolean` | `false` | Add the raw PMTiles header and the raw JSON metadata of the archive to `getMetadata()` as `formatHeader` and `formatMetadata`. The JSON keeps keys that TileJSON parsing drops. |
 | `pmtiles.coordinates` | `'wgs84'` or `'local'` | `'wgs84'` | Coordinate space for decoded MVT and MLT positions. |
 | `pmtiles.shape`                    | `string`  | `'arrow'` | Output shape for vector tiles: `'arrow'`, `'geojson-table'`, `'binary-geometry'`, or `'columnar-table'` (MVT only). |
 
