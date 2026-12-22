@@ -277,7 +277,8 @@ test('Splat primitive draw covers WebGL, WebGPU, picking, and viewport inputs', 
     setBindings: (bindings: unknown) => operations.push(bindings),
     setInstanceCount: (count: number) => operations.push(['instances', count]),
     setVertexCount: (count: number) => operations.push(['vertices', count]),
-    draw: (renderPass: unknown) => operations.push(['draw', renderPass])
+    draw: (renderPass: unknown, drawOptions?: unknown) =>
+      operations.push(drawOptions ? ['draw', renderPass, drawOptions] : ['draw', renderPass])
   };
   const splatEngine = {
     update: (props: unknown) => operations.push(props),
@@ -297,6 +298,12 @@ test('Splat primitive draw covers WebGL, WebGPU, picking, and viewport inputs', 
   primitive.draw();
   expect(operations).toContainEqual({radiusScale: 1});
   expect(operations).toContainEqual(['draw', 'webgl-pass']);
+
+  // deck.gl's draw parameters (here the default blend state) must reach the model draw
+  const modelDrawOptions = {pipelineParameters: {blendColorSrcFactor: 'one'}};
+  operations.length = 0;
+  primitive.draw({modelDrawOptions});
+  expect(operations).toContainEqual(['draw', 'webgl-pass', modelDrawOptions]);
 
   operations.length = 0;
   primitive.context = {

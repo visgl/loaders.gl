@@ -1,0 +1,13 @@
+diff --git a/dist/source-layers/splat-layer.js b/dist/source-layers/splat-layer.js
+index 59fc611c6696eddd689f4cbb8a8a7dd527761182..6c3814e22a52c0c2dbf5fcb4ab128ff058606cbd 100644
+--- a/dist/source-layers/splat-layer.js
++++ b/dist/source-layers/splat-layer.js
+@@ -491,7 +491,7 @@ class SplatPrimitiveLayer extends Layer {
+             model.setVertexCount(4);
+         }
+         model.shaderInputs.setProps({ splat: splatProps });
+-        model.draw(this.context.renderPass);
++        model.draw(this.context.renderPass, this.getModelDrawOptions(model, options));
+     }
+     /** Applies attribute buffers while preserving the explicit WebGPU buffer layout. */
+     _setModelAttributes(model, changedAttributes, bufferLayoutChanged = false) {

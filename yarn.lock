@@ -2930,6 +2930,64 @@ __metadata:
   languageName: node
   linkType: hard
 
+"@deck.gl-community/layers@patch:@deck.gl-community/layers@npm%3A10.0.0-alpha.4#~/.yarn/patches/@deck.gl-community-layers-npm-10.0.0-alpha.4-bfe7e98973.patch":
+  version: 10.0.0-alpha.4
+  resolution: "@deck.gl-community/layers@patch:@deck.gl-community/layers@npm%3A10.0.0-alpha.4#~/.yarn/patches/@deck.gl-community-layers-npm-10.0.0-alpha.4-bfe7e98973.patch::version=10.0.0-alpha.4&hash=a1a77e"
+  dependencies:
+    "@loaders.gl/archives": "npm:^5.0.3"
+    "@loaders.gl/compression": "npm:^5.0.3"
+    "@loaders.gl/images": "npm:^5.0.3"
+    "@loaders.gl/raster": "npm:^5.0.3"
+    "@loaders.gl/splats": "npm:^5.0.3"
+    "@loaders.gl/tiles": "npm:^5.0.3"
+    "@loaders.gl/tiles-3d": "npm:^5.0.3"
+    "@luma.gl/shaders": "npm:^10.0.0"
+    "@math.gl/core": "npm:^5.0.5"
+    "@math.gl/geometry": "npm:^5.0.5"
+    "@math.gl/geospatial": "npm:^5.0.5"
+    mediabunny: "npm:^1.61.3"
+    probe.gl: "npm:^5.0.0"
+  peerDependencies:
+    "@deck.gl/core": 10.0.0-alpha.3
+    "@deck.gl/extensions": 10.0.0-alpha.3
+    "@deck.gl/geo-layers": 10.0.0-alpha.3
+    "@deck.gl/layers": 10.0.0-alpha.3
+    "@deck.gl/mesh-layers": 10.0.0-alpha.3
+    "@loaders.gl/core": ^5.0.3
+    "@loaders.gl/scientific": ^5.0.3
+    "@luma.gl/anari": ^10.0.0
+    "@luma.gl/core": ^10.0.0
+    "@luma.gl/engine": ^10.0.0
+    "@luma.gl/graph": ^10.0.0
+    "@math.gl/earth": ^5.0.5
+    a5-js: ^0.5.0
+    apache-arrow: ">=17"
+    delaunator: ^5.1.0
+    h3-js: ^4.2.1
+    satellite.js: ^7.2.0
+  peerDependenciesMeta:
+    "@loaders.gl/scientific":
+      optional: true
+    "@luma.gl/anari":
+      optional: true
+    "@luma.gl/graph":
+      optional: true
+    "@math.gl/earth":
+      optional: true
+    a5-js:
+      optional: true
+    apache-arrow:
+      optional: true
+    delaunator:
+      optional: true
+    h3-js:
+      optional: true
+    satellite.js:
+      optional: true
+  checksum: 10c0/915fd42f6eca9bf232d55988ecd324528417a77f974bbd7c671fd1d5e01d4d18500f3a0c1f09a16036c0fd2344903a36eb7517cfabab554ac569ee876e426d15
+  languageName: node
+  linkType: hard
+
 "@deck.gl-community/panels@npm:10.0.0-alpha.4":
   version: 10.0.0-alpha.4
   resolution: "@deck.gl-community/panels@npm:10.0.0-alpha.4"

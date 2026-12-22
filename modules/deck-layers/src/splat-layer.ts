@@ -14,6 +14,7 @@ import {
   UNIT,
   type CompositeLayerProps,
   type DefaultProps,
+  type LayerDrawOptions,
   type LayerProps,
   type LayerDataSource,
   type UpdateParameters,
@@ -95,17 +96,6 @@ type SplatUniformProps = {
 type DeckBinaryData = {
   length: number;
   attributes: Record<string, {value: TypedArray; size: number; type?: string}>;
-};
-
-type DrawOptions = {
-  /** Shader module props supplied by deck.gl for this draw pass. */
-  shaderModuleProps?: {
-    /** Picking module uniforms for picking framebuffer passes. */
-    picking?: {
-      /** Whether this draw is writing to a picking framebuffer. */
-      isActive?: boolean;
-    };
-  };
 };
 
 const defaultProps: DefaultProps<SplatLayerProps> = {
@@ -636,7 +626,7 @@ class SplatPrimitiveLayer extends Layer<Required<SplatPrimitiveLayerProps>> {
   }
 
   /** Draws all splat billboards. */
-  draw(options: DrawOptions = {}): void {
+  draw(options: Partial<LayerDrawOptions> = {}): void {
     if (this.context.device.type === 'webgpu' && options.shaderModuleProps?.picking?.isActive) {
       return;
     }
@@ -676,7 +666,11 @@ class SplatPrimitiveLayer extends Layer<Required<SplatPrimitiveLayerProps>> {
       model.setVertexCount(4);
     }
     model.shaderInputs.setProps({splat: splatProps});
-    model.draw(this.context.renderPass);
+    // Applies the deck, view and layer draw parameters (blending, depth) to this draw
+    model.draw(
+      this.context.renderPass,
+      this.getModelDrawOptions(model, options as LayerDrawOptions)
+    );
   }
 
   /** Applies attribute buffers while preserving the explicit WebGPU buffer layout. */
