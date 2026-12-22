@@ -4,7 +4,7 @@ import {createRoot} from 'react-dom/client';
 import {MapController} from '@deck.gl/core';
 import {Ellipsoid} from '@math.gl/geospatial/ellipsoid';
 import type {MapViewState} from '@deck.gl/core';
-import DeckGL from '@deck.gl/react/legacy';
+import {DeckGL, Html} from '@deck.gl/react';
 import {SourceLayer} from '@deck.gl-community/layers/source-layers';
 import {createArchiveSource} from './archive-source';
 import type {ArchiveFormat} from './archive-source';
@@ -145,11 +145,17 @@ export default function App() {
       style={{position: 'relative', height: '100%'}}
     >
       <DeckGL initialViewState={viewState} layers={layers} controller={MAP_CONTROLLER}>
-        <Map
-          reuseMaps
-          mapStyle="https://loaders.gl/mapstyle/deck-dark.json"
-          canvasContextAttributes={{preserveDrawingBuffer: true}}
-        />
+        <Html behind>
+          {(mapViewState) => (
+            <Map
+              {...mapViewState}
+              reuseMaps
+              mapStyle="https://loaders.gl/mapstyle/deck-dark.json"
+              canvasContextAttributes={{preserveDrawingBuffer: true}}
+              interactive={false}
+            />
+          )}
+        </Html>
       </DeckGL>
       <ControlPanel
         selectedSource={getSourceLabel(input)}

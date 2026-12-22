@@ -6,6 +6,7 @@ import {
   type DefaultProps,
   type GetPickingInfoParams,
   type LayerContext,
+  type LayerDrawOptions,
   type UpdateParameters,
   log
 } from '@deck.gl/core';
@@ -171,7 +172,8 @@ export class RasterBitmapLayer extends BitmapLayer<RasterBitmapExtraProps> {
   }
 
   /** Binds the raster and color lookup and draws with BitmapLayer's geometry. */
-  override draw({shaderModuleProps}: Parameters<BitmapLayer['draw']>[0]): void {
+  override draw(options: LayerDrawOptions): void {
+    const {shaderModuleProps} = options;
     const {model, rasterTexture, colormapTexture, coordinateConversion, bounds, disablePicking} =
       this.state;
     if (
@@ -214,7 +216,8 @@ export class RasterBitmapLayer extends BitmapLayer<RasterBitmapExtraProps> {
         pickingRowStride: raster ? getPickingRowStride(raster) : 0
       }
     });
-    model.draw(this.context.renderPass);
+    // Applies the deck, view and layer draw parameters (blending, depth) to this draw
+    model.draw(this.context.renderPass, this.getModelDrawOptions(model, options));
   }
 
   /** Decodes the packed RGB texel index and reads the matching CPU sample. */

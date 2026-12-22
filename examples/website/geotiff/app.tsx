@@ -4,7 +4,7 @@
 
 import React, {useCallback, useMemo, useRef, useState} from 'react';
 import {createRoot} from 'react-dom/client';
-import DeckGL from '@deck.gl/react/legacy';
+import {DeckGL, Html} from '@deck.gl/react';
 import {MapController, type MapViewState} from '@deck.gl/core';
 import {SourceLayer} from '@deck.gl-community/layers/source-layers';
 import {GeoTIFFLoaderWithParser} from '@loaders.gl/raster/geotiff/bundled';
@@ -147,7 +147,9 @@ export default function App(props: AppProps = {}) {
           setViewState(nextViewState as MapViewState)
         }
       >
-        <OpenFreeMapAttribution style={BASEMAP_STYLE} />
+        <Html>
+          <OpenFreeMapAttribution style={BASEMAP_STYLE} />
+        </Html>
       </DeckGL>
       {loading ? <div style={STATUS_STYLE}>Loading GeoTIFF viewport…</div> : null}
       {!props.hideChrome ? (

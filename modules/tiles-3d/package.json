@@ -231,7 +231,7 @@
     "zod": "^4.1.12"
   },
   "devDependencies": {
-    "@deck.gl/core": "10.0.0-alpha.3",
+    "@deck.gl/core": "10.0.0-rc.2",
     "@math.gl/dggs": "^5.0.7",
     "copc": "0.0.8"
   },

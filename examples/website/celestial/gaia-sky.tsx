@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 import React, {useEffect, useRef, useState} from 'react';
-import {DeckGL} from '@deck.gl/react/legacy';
+import {DeckGL} from '@deck.gl/react';
 import {OrthographicView, type OrthographicViewState} from '@deck.gl/core';
 import {ScatterplotLayer} from '@deck.gl/layers';
 import {DSS} from './dss-background';
@@ -127,6 +127,8 @@ export function GaiaSky({
     <section className="gaia-sky">
       <div className="celestial-sky-map" ref={map} aria-label="Gaia DR3 sky map">
         <DeckGL
+          // The star fade-in uses attribute transitions, which need WebGL2
+          deviceProps={{type: 'webgl'}}
           views={SKY_VIEW}
           widgets={[zoomWidget]}
           controller

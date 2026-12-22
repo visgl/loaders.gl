@@ -80,7 +80,8 @@ export class BoundingBoxLayer<DataT = BoundingBoxLayerBox> extends CompositeLaye
       getWidth: this.props.lineWidth,
       widthUnits: 'pixels',
       parameters: {
-        depthTest: false,
+        depthCompare: 'always',
+        depthWriteEnabled: false,
         ...lineLayerProps.parameters
       },
       updateTriggers: {

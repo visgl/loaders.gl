@@ -308,7 +308,7 @@ export class PointCloudSourceLayer extends Tile3DLayer<any, PointCloudSourceLaye
       pointCloudLayerProps: {
         pickable: true,
         pointSize: this.props.pointSize,
-        parameters: {depthTest: false}
+        parameters: {depthCompare: 'always', depthWriteEnabled: false}
       }
     });
   }

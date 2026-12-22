@@ -3,7 +3,7 @@
 // Copyright (c) vis.gl contributors
 
 import type {PickingInfo} from '@deck.gl/core';
-import {DeckGL} from '@deck.gl/react/legacy';
+import {DeckGL, Html} from '@deck.gl/react';
 import {useEffect, useMemo, useState} from 'react';
 import {createRoot} from 'react-dom/client';
 import {
@@ -195,6 +195,9 @@ export default function App({baseUrl = DATA_BASE_URL}: AppProps) {
   return (
     <div className="swmm-map">
       <DeckGL
+        // The @tangram.gl/basemap-layers 10.0.0-alpha.4 line shader exceeds WebGPU's 16 vertex outputs
+        // at this zoom and blanks the canvas; return to WebGPU once tangram.gl fixes it (visgl/loaders.gl#4856)
+        deviceProps={{type: 'webgl'}}
         controller
         initialViewState={INITIAL_VIEW_STATE}
         layers={[basemap, ...layers]}
@@ -204,7 +207,9 @@ export default function App({baseUrl = DATA_BASE_URL}: AppProps) {
           model && info.object ? getTooltipText(model, shownPeriod, info) : null
         }
       >
-        <OpenFreeMapAttribution style={BASEMAP_STYLE} />
+        <Html>
+          <OpenFreeMapAttribution style={BASEMAP_STYLE} />
+        </Html>
       </DeckGL>
       {model && flowPath && (
         <ProfilePanel

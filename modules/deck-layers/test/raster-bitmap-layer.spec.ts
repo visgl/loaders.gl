@@ -59,10 +59,14 @@ test('matches CPU RGBA within one byte using the GPU percentile stretch and defa
     context: bitmap.context
   } as Parameters<RasterBitmapLayer['updateState']>[0]);
   const setProps = vi.fn();
-  bitmap.state.model = {shaderInputs: {setProps}, draw: vi.fn()} as any;
-  bitmap.draw({shaderModuleProps: {picking: {isActive: false}}} as Parameters<
+  const draw = vi.fn();
+  bitmap.state.model = {shaderInputs: {setProps}, draw} as any;
+  // deck.gl's draw parameters (here the default blend state) must reach the model draw
+  const modelDrawOptions = {pipelineParameters: {blendColorSrcFactor: 'one'}};
+  bitmap.draw({shaderModuleProps: {picking: {isActive: false}}, modelDrawOptions} as Parameters<
     RasterBitmapLayer['draw']
   >[0]);
+  expect(draw).toHaveBeenCalledWith(undefined, modelDrawOptions);
 
   const [[{data: samples}], [{data: table}]] = createTexture.mock.calls;
   const {valueRange, noData, valueScale, interpolateColormap} =

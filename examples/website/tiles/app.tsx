@@ -14,7 +14,7 @@ import {ArrowTableTileLoader, TileJSONLoader} from '@loaders.gl/tiles/mvt';
 import {MVTLoaderWithParser} from '@loaders.gl/tiles/mvt-loader';
 import {GeoJSONLoader} from '@loaders.gl/tables/geojson/bundled';
 
-import DeckGL from '@deck.gl/react/legacy';
+import {DeckGL, Html} from '@deck.gl/react';
 import {MapView} from '@deck.gl/core';
 import {ColumnPanel, CustomPanel} from '@deck.gl-community/panels';
 import {SidebarPanelWidget} from '@deck.gl-community/widgets';
@@ -241,8 +241,16 @@ export default function App(props: AppProps = {}) {
           }))
         }
       >
-        {!hideBasemap && <OpenFreeMapAttribution style={BASEMAP_STYLE} />}
-        {!props.hideChrome && <Attributions attributions={currentExample?.attributions} />}
+        {!hideBasemap && (
+          <Html>
+            <OpenFreeMapAttribution style={BASEMAP_STYLE} />
+          </Html>
+        )}
+        {!props.hideChrome && (
+          <Html>
+            <Attributions attributions={currentExample?.attributions} />
+          </Html>
+        )}
       </DeckGL>
     </div>
   );

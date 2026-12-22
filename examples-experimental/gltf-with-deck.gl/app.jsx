@@ -5,7 +5,7 @@
 import React, {PureComponent} from 'react';
 import {createRoot} from 'react-dom/client';
 import {Map} from 'react-map-gl/maplibre';
-import DeckGL from '@deck.gl/react/legacy';
+import {DeckGL, Html} from '@deck.gl/react';
 
 import {MapController} from '@deck.gl/core';
 import {ScenegraphLayer} from '@deck.gl/mesh-layers';
@@ -79,15 +79,20 @@ export default class App extends PureComponent {
           })
         ]}
       >
-        <Map
-          mapStyle={{
-            version: 8,
-            sources: {},
-            layers: [{id: 'background', type: 'background', paint: {'background-color': '#f4f4f4'}}]
-          }}
-          interactive={false}
-          preventStyleDiffing
-        />
+        <Html behind>
+          {(mapViewState) => (
+            <Map
+              {...mapViewState}
+              mapStyle={{
+                version: 8,
+                sources: {},
+                layers: [{id: 'background', type: 'background', paint: {'background-color': '#f4f4f4'}}]
+              }}
+              interactive={false}
+              preventStyleDiffing
+            />
+          )}
+        </Html>
       </DeckGL>
     );
   }

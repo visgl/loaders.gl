@@ -22,11 +22,12 @@ vi.mock('@deck.gl-community/layers/source-layers', () => ({
     }
   }
 }));
-vi.mock('@deck.gl/react/legacy', () => ({
-  default: (props: any) => {
+vi.mock('@deck.gl/react', () => ({
+  DeckGL: (props: any) => {
     layerMock.viewState = props.initialViewState;
     return null;
-  }
+  },
+  Html: () => null
 }));
 vi.mock('react-map-gl/maplibre', () => ({default: () => null}));
 import App from '../examples/website/i3s-slpk/src/app';

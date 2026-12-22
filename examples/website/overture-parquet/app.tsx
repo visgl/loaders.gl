@@ -11,7 +11,7 @@ import {
   type MapViewState,
   type PickingInfo
 } from '@deck.gl/core';
-import {DeckGL} from '@deck.gl/react/legacy';
+import {DeckGL, Html} from '@deck.gl/react';
 import {FullscreenWidget} from '@deck.gl/widgets';
 import {GeoArrowLayer} from '@deck.gl-community/layers/source-layers';
 import {ParquetDatasetSource} from '@loaders.gl/tables/parquet/bundled';
@@ -224,7 +224,9 @@ export default function App(props: AppProps = {}) {
         widgets={widgets}
         getTooltip={getPlaceTooltip}
       >
-        <OpenFreeMapAttribution style={BASEMAP_STYLE} />
+        <Html>
+          <OpenFreeMapAttribution style={BASEMAP_STYLE} />
+        </Html>
       </DeckGL>
 
       {!props.hideChrome ? (

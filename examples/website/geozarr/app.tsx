@@ -5,7 +5,7 @@
 import React, {useEffect, useMemo, useState} from 'react';
 import {createRoot} from 'react-dom/client';
 
-import DeckGL from '@deck.gl/react/legacy';
+import {DeckGL, Html} from '@deck.gl/react';
 import {MapController} from '@deck.gl/core';
 import type {MapViewState} from '@deck.gl/core';
 
@@ -148,7 +148,9 @@ export default function App(props: AppProps = {}) {
         initialViewState={INITIAL_VIEW_STATE}
         layers={layers}
       >
-        <OpenFreeMapAttribution style={BASEMAP_STYLE} />
+        <Html>
+          <OpenFreeMapAttribution style={BASEMAP_STYLE} />
+        </Html>
       </DeckGL>
       {loading && !rasterState ? <LoadingSpinner /> : null}
       {!props.hideChrome ? (

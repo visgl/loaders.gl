@@ -7,7 +7,7 @@ import {createRoot} from 'react-dom/client';
 import styled from 'styled-components';
 
 import {luma} from '@luma.gl/core';
-import DeckGL from '@deck.gl/react/legacy';
+import {DeckGL} from '@deck.gl/react';
 import {MapController} from '@deck.gl/core';
 import {altitudeToFovy, fovyToAltitude, getMeterZoom} from '@math.gl/geospatial/web-mercator';
 import {Tile3DSourceLayer} from '@deck.gl-community/layers/source-layers';
@@ -876,6 +876,8 @@ export default class App extends PureComponent<AppProps, AppState> {
         {!this.props.hideChrome && this._renderStats()}
         {!this.props.hideChrome && this._renderControlPanel()}
         <DeckGL
+          // The Tile Fold extension injects GLSL only, so it needs WebGL2
+          deviceProps={{type: 'webgl'}}
           layers={[basemap, tile3DLayer]}
           viewState={viewState}
           onResize={({height}) => {

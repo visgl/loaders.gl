@@ -4,7 +4,7 @@
 
 import type {Color, Position} from '@deck.gl/core';
 import {PathLayer, ScatterplotLayer} from '@deck.gl/layers';
-import {DeckGL} from '@deck.gl/react/legacy';
+import {DeckGL, Html} from '@deck.gl/react';
 import {load} from '@loaders.gl/core';
 import {GTFSLoader, type GTFSData, type GTFSRow} from '@loaders.gl/scientific/gtfs';
 import {
@@ -493,7 +493,9 @@ export default function App({
         layers={[basemap, ...layers]}
         getTooltip={({object}) => (object ? getVehicleTooltip(object, scheduleMap) : null)}
       >
-        <OpenFreeMapAttribution style={BASEMAP_STYLE} />
+        <Html>
+          <OpenFreeMapAttribution style={BASEMAP_STYLE} />
+        </Html>
       </DeckGL>
       <aside className="gtfs-panel" aria-label="Transit feeds">
         <h2>GTFS Transit Map</h2>

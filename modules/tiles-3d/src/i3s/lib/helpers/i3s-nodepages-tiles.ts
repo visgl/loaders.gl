@@ -43,6 +43,14 @@ const WEBGL_EXTENSIONS: Record<string, string> = {
 };
 
 /**
+ * Compressed texture formats that the browser supports, probed once per page
+ * (once a WebGL context could be created).
+ * Each probe creates a WebGL context; browsers cap them and drop the oldest,
+ * which can be the application's own map or deck.gl context.
+ */
+let supportedGPUTextureFormats: Set<string> | undefined;
+
+/**
  * class I3SNodePagesTiles - loads nodePages and form i3s tiles from them
  */
 export default class I3SNodePagesTiles {
@@ -422,9 +430,13 @@ async function loadNodePage(url: string, fetchFunction: FetchLike): Promise<Node
   return await I3SNodePageLoaderWithParser.parse(arrayBuffer);
 }
 
-function getSupportedGPUTextureFormats(gl?: WebGLRenderingContext): Set<string> {
+/** Returns the I3S texture format names whose WebGL compressed texture extension the browser exposes. */
+function getSupportedGPUTextureFormats(): Set<string> {
+  if (supportedGPUTextureFormats) {
+    return supportedGPUTextureFormats;
+  }
   const formats = new Set<string>();
-  gl = gl || getWebGLContext() || undefined;
+  const gl = getWebGLContext();
 
   for (const prefix of BROWSER_PREFIXES) {
     for (const extension in WEBGL_EXTENSIONS) {
@@ -433,7 +445,12 @@ function getSupportedGPUTextureFormats(gl?: WebGLRenderingContext): Set<string> 
       }
     }
   }
-
+  if (gl) {
+    // Release the probe context instead of waiting for garbage collection
+    gl.getExtension('WEBGL_lose_context')?.loseContext();
+    // Cache only a real probe, so a failed one (no context available yet) is retried next time
+    supportedGPUTextureFormats = formats;
+  }
   return formats;
 }
 

@@ -5,7 +5,7 @@ import Map from 'react-map-gl/maplibre';
 import * as maplibregl from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 
-import DeckGL from '@deck.gl/react/legacy';
+import {DeckGL, Html} from '@deck.gl/react';
 import {ViewState, MapController, FlyToInterpolator, PickingInfo} from '@deck.gl/core';
 import {SourceLayer} from '@deck.gl-community/layers/source-layers';
 
@@ -130,18 +130,24 @@ export default function App() {
     <div style={{position: 'relative', height: '100%'}}>
       <DeckGL
         initialViewState={viewState}
-        layers={renderLayers()}
+        layers={[renderLayers()]}
         controller={MAP_CONTROLLER}
         widgets={widgets}
         onClick={onClickHandler}
       >
-        <Map
-          reuseMaps
-          mapLib={maplibregl}
-          mapStyle={'https://loaders.gl/mapstyle/deck-dark.json'}
-          preventStyleDiffing
-          canvasContextAttributes={{preserveDrawingBuffer: true}}
-        />
+        <Html behind>
+          {(mapViewState) => (
+            <Map
+              {...mapViewState}
+              reuseMaps
+              mapLib={maplibregl}
+              mapStyle={'https://loaders.gl/mapstyle/deck-dark.json'}
+              preventStyleDiffing
+              canvasContextAttributes={{preserveDrawingBuffer: true}}
+              interactive={false}
+            />
+          )}
+        </Html>
       </DeckGL>
       <ControlPanel tileSets={tileSets} onSelectTileset={onSelectTilesetHandler} />
       {highlightedObjectIndex > -1 && renderAttributesPanel()}

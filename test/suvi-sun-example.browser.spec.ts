@@ -13,11 +13,12 @@ import {
 
 // Keep the test fast and offline: no GPU device, and the layers go to this mock.
 const deckMock = vi.hoisted(() => ({layers: [] as any[]}));
-vi.mock('@deck.gl/react/legacy', () => ({
-  default: (props: any) => {
+vi.mock('@deck.gl/react', () => ({
+  DeckGL: (props: any) => {
     deckMock.layers = props.layers;
     return null;
-  }
+  },
+  Html: () => null
 }));
 import App from '../examples/website/suvi-sun/app';
 
