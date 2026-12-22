@@ -876,6 +876,8 @@ export default class App extends PureComponent<AppProps, AppState> {
         {!this.props.hideChrome && this._renderStats()}
         {!this.props.hideChrome && this._renderControlPanel()}
         <DeckGL
+          // The Tile Fold extension injects GLSL only, so it needs WebGL2
+          deviceProps={{type: 'webgl'}}
           layers={[basemap, tile3DLayer]}
           viewState={viewState}
           onResize={({height}) => {

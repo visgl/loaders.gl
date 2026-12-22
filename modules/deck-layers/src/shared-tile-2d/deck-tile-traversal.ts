@@ -179,7 +179,9 @@ export function getOSMTileIndices(
   bounds?: Bounds
 ): TileIndex[] {
   const project: ((xyz: number[]) => number[]) | null =
-    viewport instanceof GlobeViewport ? viewport.projectPosition.bind(viewport) : null;
+    viewport instanceof GlobeViewport && viewport.resolution
+      ? viewport.projectPosition.bind(viewport)
+      : null;
 
   const planes: Plane[] = Object.values(viewport.getFrustumPlanes()).map(
     ({normal, distance}) => new Plane(normal.clone().negate(), distance)
