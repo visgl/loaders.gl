@@ -22,6 +22,8 @@ test('picks adjacent texels of an 8192 x 1 raster on WebGL', async () => {
   const rendered = Promise.withResolvers<void>();
   const deck = new Deck({
     canvas,
+    // Sync pickObject reads pixels back, which only WebGL supports
+    deviceProps: {type: 'webgl'},
     width: canvas.width,
     height: canvas.height,
     useDevicePixels: false,
