@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import {TileLayer, Tileset2D} from '@deck.gl/geo-layers';
+import {TileLayer, _Tileset2D as Tileset2D} from '@deck.gl/geo-layers';
 import {BitmapLayer} from '@deck.gl/layers';
 import {
   getHiPSTile,
