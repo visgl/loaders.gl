@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 import React, {useEffect, useRef, useState} from 'react';
-import {DeckGL} from '@deck.gl/react/legacy';
+import {DeckGL} from '@deck.gl/react';
 import {OrthographicView, type OrthographicViewState} from '@deck.gl/core';
 import {ScatterplotLayer} from '@deck.gl/layers';
 import {DSS} from './dss-background';

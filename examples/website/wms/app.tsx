@@ -5,7 +5,7 @@
 import React, {useMemo, useState} from 'react';
 import {createRoot} from 'react-dom/client';
 
-import DeckGL from '@deck.gl/react/legacy';
+import {DeckGL, Html} from '@deck.gl/react';
 import {MapController, type PickingInfo} from '@deck.gl/core';
 import ArcGISMap, {type ArcGISMapViewState} from '../shared/arcgis-map';
 
@@ -135,7 +135,9 @@ export default function App(props: AppProps = {}) {
           getTooltip={getTooltip}
           controller={{type: MapController, maxPitch: 85}}
         >
-          <OpenFreeMapAttribution style={BASEMAP_STYLE} />
+          <Html>
+            <OpenFreeMapAttribution style={BASEMAP_STYLE} />
+          </Html>
         </DeckGL>
       )}
       {examplePanel}

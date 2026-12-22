@@ -3,7 +3,7 @@
 // Copyright (c) vis.gl contributors
 
 import type {PickingInfo} from '@deck.gl/core';
-import {DeckGL} from '@deck.gl/react/legacy';
+import {DeckGL, Html} from '@deck.gl/react';
 import {useEffect, useMemo, useState} from 'react';
 import {createRoot} from 'react-dom/client';
 import {
@@ -204,7 +204,9 @@ export default function App({baseUrl = DATA_BASE_URL}: AppProps) {
           model && info.object ? getTooltipText(model, shownPeriod, info) : null
         }
       >
-        <OpenFreeMapAttribution style={BASEMAP_STYLE} />
+        <Html>
+          <OpenFreeMapAttribution style={BASEMAP_STYLE} />
+        </Html>
       </DeckGL>
       {model && flowPath && (
         <ProfilePanel

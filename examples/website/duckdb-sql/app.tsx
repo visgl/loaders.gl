@@ -6,7 +6,7 @@ import type {CSSProperties} from 'react'
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react'
 import {createRoot} from 'react-dom/client'
 
-import {DeckGL} from '@deck.gl/react/legacy'
+import {DeckGL, Html} from '@deck.gl/react'
 import {GeoJsonLayer} from '@deck.gl/layers'
 import {MapController} from '@deck.gl/core'
 import type {MapViewState} from '@deck.gl/core'
@@ -307,7 +307,9 @@ export default function App() {
             }
           }}
         >
+          <Html>
           <OpenFreeMapAttribution style={BASEMAP_STYLE} />
+        </Html>
         </DeckGL>
       </div>
     </div>

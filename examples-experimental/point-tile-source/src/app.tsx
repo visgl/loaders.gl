@@ -4,7 +4,7 @@ import {createRoot} from 'react-dom/client';
 import {Map} from 'react-map-gl/maplibre';
 import 'maplibre-gl/dist/maplibre-gl.css';
 
-import {DeckGL} from '@deck.gl/react/legacy';
+import {DeckGL, Html} from '@deck.gl/react';
 import {MapViewState} from '@deck.gl/core';
 import {PotreeLoader} from '@loaders.gl/tiles-3d/potree/bundled';
 
@@ -42,12 +42,18 @@ export default function App() {
   return (
     <div style={{position: 'relative', height: '100%'}}>
       <DeckGL initialViewState={viewState} layers={renderLayers()} controller={true}>
-        <Map
-          reuseMaps
-          mapLib={maplibregl}
-          mapStyle={'https://basemaps.cartocdn.com/gl/voyager-gl-style/style.json'}
-          canvasContextAttributes={{preserveDrawingBuffer: true}}
-        />
+        <Html behind>
+          {(mapViewState) => (
+            <Map
+              {...mapViewState}
+              reuseMaps
+              mapLib={maplibregl}
+              mapStyle={'https://basemaps.cartocdn.com/gl/voyager-gl-style/style.json'}
+              canvasContextAttributes={{preserveDrawingBuffer: true}}
+              interactive={false}
+            />
+          )}
+        </Html>
       </DeckGL>
     </div>
   );

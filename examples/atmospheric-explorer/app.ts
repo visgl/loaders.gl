@@ -1,4 +1,4 @@
-import {Deck, _GlobeView as GlobeView} from '@deck.gl/core';
+import {Deck, GlobeView} from '@deck.gl/core';
 import {ScatterplotLayer} from '@deck.gl/layers';
 import {createDataSourceSync} from '@loaders.gl/core';
 import {ZarrArrayLoader} from '@loaders.gl/scientific/zarr/bundled';

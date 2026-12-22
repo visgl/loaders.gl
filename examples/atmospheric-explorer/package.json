@@ -9,8 +9,8 @@
   },
   "dependencies": {
     "@deck.gl-community/panels": "10.0.0-alpha.4",
-    "@deck.gl/core": "10.0.0-alpha.3",
-    "@deck.gl/layers": "10.0.0-alpha.3",
+    "@deck.gl/core": "10.0.0-rc.2",
+    "@deck.gl/layers": "10.0.0-rc.2",
     "@loaders.gl/core": "workspace:*",
     "@loaders.gl/scientific": "workspace:*",
     "icechunk-js": "^0.6.0",

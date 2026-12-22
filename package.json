@@ -330,7 +330,8 @@
     "Use published textures 4.5.4 for legacy luma/glTF consumers to remove automatic texture-compressor/image-size 0.x installation",
     "POC: align the browser packages required by @vis.gl/dev-tools with Vitest 5; remove after upstream supports Vitest 5",
     "Use published webpack-dev-server 6 to remove the SockJS dependency on vulnerable UUID 8",
-    "Use published Undici 7.30.2 for Nx 23.3.1 until its exact 7.29.0 dependency is upgraded"
+    "Use published Undici 7.30.2 for Nx 23.3.1 until its exact 7.29.0 dependency is upgraded",
+    "Alias _Tileset2D in published @tangram.gl/basemap-layers 10.0.0-alpha.3, which imports Tileset2D that deck.gl 10.0.0-rc.2 no longer exports; remove once tangram.gl publishes a release built against deck.gl rc.2"
   ],
   "resolutions": {
     "katex@npm:^0.16.0": "npm:0.18.2",
@@ -367,6 +368,7 @@
     "minimatch@npm:^10.1.1": "npm:11.0.6",
     "minimatch@npm:^10.2.2": "npm:11.0.6",
     "minimatch@npm:^10.2.6": "npm:11.0.6",
-    "webpack-dev-server": "npm:6.1.0"
+    "webpack-dev-server": "npm:6.1.0",
+    "@tangram.gl/basemap-layers@npm:10.0.0-alpha.3": "patch:@tangram.gl/basemap-layers@npm%3A10.0.0-alpha.3#~/.yarn/patches/@tangram.gl-basemap-layers-npm-10.0.0-alpha.3-c8e83778d8.patch"
   }
 }

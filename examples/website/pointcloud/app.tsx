@@ -6,7 +6,7 @@ import {Table, type RecordBatch} from 'apache-arrow';
 import {type ReactNode, useEffect, useMemo, useRef, useState} from 'react';
 import {createRoot} from 'react-dom/client';
 
-import DeckGL from '@deck.gl/react/legacy';
+import {DeckGL} from '@deck.gl/react';
 import {
   FirstPersonView,
   type FirstPersonViewState,

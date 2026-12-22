@@ -5,7 +5,7 @@ import Map from 'react-map-gl/maplibre';
 import * as maplibregl from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 
-import DeckGL from '@deck.gl/react/legacy';
+import {DeckGL, Html} from '@deck.gl/react';
 import {ViewState, MapController, FlyToInterpolator} from '@deck.gl/core';
 import {SourceDataDrivenTile3DLayer} from '@deck.gl-community/layers/source-layers';
 
@@ -179,13 +179,19 @@ export default function App() {
         controller={MAP_CONTROLLER}
         widgets={widgets}
       >
-        <Map
-          reuseMaps
-          mapLib={maplibregl}
-          mapStyle={'https://loaders.gl/mapstyle/deck-dark.json'}
-          preventStyleDiffing
-          canvasContextAttributes={{preserveDrawingBuffer: true}}
-        />
+        <Html behind>
+          {(mapViewState) => (
+            <Map
+              {...mapViewState}
+              reuseMaps
+              mapLib={maplibregl}
+              mapStyle={'https://loaders.gl/mapstyle/deck-dark.json'}
+              preventStyleDiffing
+              canvasContextAttributes={{preserveDrawingBuffer: true}}
+              interactive={false}
+            />
+          )}
+        </Html>
       </DeckGL>
       {sublayers?.length ? (
         <BuildingExplorer

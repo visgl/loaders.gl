@@ -5,7 +5,7 @@
 import {OrthographicView} from '@deck.gl/core';
 import {BitmapLayer, PathLayer} from '@deck.gl/layers';
 
-import DeckGL from '@deck.gl/react/legacy';
+import {DeckGL} from '@deck.gl/react';
 import {parse} from '@loaders.gl/core';
 import type {
   FITSData,

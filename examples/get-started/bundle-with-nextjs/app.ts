@@ -9,8 +9,7 @@
 'use client'
 
 import React, { useState } from 'react';
-// @ts-ignore
-import DeckGL from '@deck.gl/react/typed';
+import {DeckGL} from '@deck.gl/react';
 
 // Map components
 
@@ -21,7 +20,6 @@ import DeckGL from '@deck.gl/react/typed';
 import {TileLayer} from '@deck.gl/geo-layers';
 // @ts-ignore
 import {BitmapLayer} from '@deck.gl/layers';
-import DeckGL from 'deck.gl';
 
 export default function Home({ viewState }) {
   const layer = new TileLayer({

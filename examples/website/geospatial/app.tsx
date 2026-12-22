@@ -5,7 +5,7 @@
 import {type ReactNode, useEffect, useMemo, useRef, useState} from 'react';
 import {createRoot} from 'react-dom/client';
 
-import {DeckGL} from '@deck.gl/react/legacy';
+import {DeckGL, Html} from '@deck.gl/react';
 import {MapController} from '@deck.gl/core';
 import {GeoJsonLayer} from '@deck.gl/layers';
 import {ColumnPanel, CustomPanel} from '@deck.gl-community/panels';
@@ -336,7 +336,9 @@ export default function App(props: AppProps = {}) {
         getTooltip={({object}) => getTooltipData({object}, state)}
         widgets={widgets}
       >
-        <OpenFreeMapAttribution style={BASEMAP_STYLE} />
+        <Html>
+          <OpenFreeMapAttribution style={BASEMAP_STYLE} />
+        </Html>
       </DeckGL>
     </div>
   );

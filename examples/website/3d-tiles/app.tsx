@@ -7,7 +7,7 @@ import {createRoot} from 'react-dom/client';
 import styled from 'styled-components';
 
 import {luma} from '@luma.gl/core';
-import DeckGL from '@deck.gl/react/legacy';
+import {DeckGL} from '@deck.gl/react';
 import {MapController} from '@deck.gl/core';
 import {altitudeToFovy, fovyToAltitude, getMeterZoom} from '@math.gl/geospatial/web-mercator';
 import {Tile3DSourceLayer} from '@deck.gl-community/layers/source-layers';

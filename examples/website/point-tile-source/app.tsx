@@ -5,7 +5,7 @@
 import React, {useEffect, useMemo, useState} from 'react';
 import {createRoot} from 'react-dom/client';
 
-import DeckGL from '@deck.gl/react/legacy';
+import {DeckGL, Html} from '@deck.gl/react';
 import {FlyToInterpolator, LinearInterpolator, OrbitView, TerrainController} from '@deck.gl/core';
 import type {PointCloudBoundingVolume} from '@loaders.gl/tiles-3d/point-cloud';
 import type {PointCloudTileset} from '@loaders.gl/tiles-3d/api';
@@ -402,7 +402,11 @@ export default function App({
           setViewState(nextViewState as PointTileViewState)
         }
       >
-        {isMapViewMode(activeViewMode) ? <OpenFreeMapAttribution style={BASEMAP_STYLE} /> : null}
+        {isMapViewMode(activeViewMode) ? (
+          <Html>
+            <OpenFreeMapAttribution style={BASEMAP_STYLE} />
+          </Html>
+        ) : null}
       </DeckGL>
 
       <div

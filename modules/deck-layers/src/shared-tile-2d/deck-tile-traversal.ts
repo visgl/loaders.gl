@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) vis.gl contributors
 
-import {Viewport, WebMercatorViewport, _GlobeViewport} from '@deck.gl/core';
+import {GlobeViewport, Viewport, WebMercatorViewport} from '@deck.gl/core';
 import {
   CullingVolume,
   Plane,
@@ -179,9 +179,7 @@ export function getOSMTileIndices(
   bounds?: Bounds
 ): TileIndex[] {
   const project: ((xyz: number[]) => number[]) | null =
-    viewport instanceof _GlobeViewport && viewport.resolution
-      ? viewport.projectPosition.bind(viewport)
-      : null;
+    viewport instanceof GlobeViewport ? viewport.projectPosition.bind(viewport) : null;
 
   const planes: Plane[] = Object.values(viewport.getFrustumPlanes()).map(
     ({normal, distance}) => new Plane(normal.clone().negate(), distance)
