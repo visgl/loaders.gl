@@ -29,7 +29,7 @@
     "@math.gl/core": "^5.0.7",
     "@math.gl/geometry": "^5.0.7",
     "@math.gl/geospatial": "^5.0.7",
-    "@tangram.gl/basemap-layers": "patch:@tangram.gl/basemap-layers@npm%3A10.0.0-alpha.3#~/.yarn/patches/@tangram.gl-basemap-layers-npm-10.0.0-alpha.3-c8e83778d8.patch",
+    "@tangram.gl/basemap-layers": "10.0.0-alpha.3",
     "apache-arrow": "^21.1.0",
     "marked": "~16.3.0",
     "probe.gl": "^5.0.0",

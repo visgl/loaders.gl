@@ -24,7 +24,7 @@
     "@luma.gl/core": "10.0.7",
     "@luma.gl/engine": "10.0.7",
     "@luma.gl/shaders": "10.0.7",
-    "@tangram.gl/basemap-layers": "patch:@tangram.gl/basemap-layers@npm%3A10.0.0-alpha.3#~/.yarn/patches/@tangram.gl-basemap-layers-npm-10.0.0-alpha.3-c8e83778d8.patch",
+    "@tangram.gl/basemap-layers": "10.0.0-alpha.3",
     "apache-arrow": "^21.1.0",
     "geotiff": "^2.1.0",
     "react": "^19.2.5",
