@@ -28,7 +28,7 @@
     "@luma.gl/engine": "10.0.7",
     "@luma.gl/shaders": "10.0.7",
     "@monaco-editor/react": "^4.5.0",
-    "@tangram.gl/basemap-layers": "10.0.0-alpha.3",
+    "@tangram.gl/basemap-layers": "10.0.0-alpha.4",
     "apache-arrow": "^21.1.0",
     "monaco-editor": "^0.52.2",
     "react": "^19.2.5",
