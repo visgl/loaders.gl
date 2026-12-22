@@ -31,6 +31,11 @@ export type FITSImageDecodeOptions = {
   hduIndex?: number;
   /** Largest pixel count to allocate. Default `DEFAULT_FITS_MAX_PIXELS`. */
   maxPixels?: number;
+  /**
+   * When true and BLANK is present, an integer image returns `Float32Array` (BITPIX 8 and 16)
+   * or `Float64Array` (BITPIX 32 and 64) with NaN for each BLANK pixel. Default false.
+   */
+  blankToNaN?: boolean;
 };
 
 /**
@@ -131,7 +136,7 @@ export function getFITSDataSize(header: FITSHeader): number {
  * Applies BSCALE, BZERO and BLANK as the FITS Standard describes.
  * @param bytes The data bytes of the HDU, big-endian.
  * @param header The header of the HDU.
- * @param options HDU index for error messages and the `maxPixels` limit.
+ * @param options HDU index for error messages, the `maxPixels` limit and `blankToNaN`.
  * @returns The image.
  * @throws Error when BITPIX is not valid, the bytes are too short, or the image has more
  * pixels than `maxPixels`.
@@ -157,8 +162,12 @@ export function decodeFITSImage(
   const zero = header.getNumber('BZERO') ?? 0;
   const blank = header.getNumber('BLANK');
   const isScaled = scale !== 1 || zero !== 0;
+  // With blankToNaN, an integer image with BLANK takes the float path below, also when it is
+  // not scaled. The float path writes NaN for each BLANK pixel and `value x 1 + 0` for the
+  // others, which is exact in the output type.
+  const isBlankToNaN = options.blankToNaN === true && bitpix > 0 && blank !== undefined;
 
-  if (bitpix === 16 && scale === 1 && zero === 32768) {
+  if (bitpix === 16 && scale === 1 && zero === 32768 && !isBlankToNaN) {
     const data = new Uint16Array(count);
     for (let index = 0; index < count; index++) {
       data[index] = view.getInt16(index * 2, false) + 32768;
@@ -166,7 +175,7 @@ export function decodeFITSImage(
     return {shape, data, bitpix, compressed: false};
   }
 
-  if (!isScaled) {
+  if (!isScaled && !isBlankToNaN) {
     return {
       shape,
       data: readRaw(view, bitpix, count),
