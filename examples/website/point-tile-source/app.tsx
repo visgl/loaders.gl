@@ -386,6 +386,8 @@ export default function App({
     <div style={{position: 'relative', height: '100%'}}>
       <DeckGL
         key={activeViewMode}
+        // Potree and COPC tiles carry 3-byte RGB colors, which deck.gl cannot upload on WebGPU yet
+        deviceProps={{type: 'webgl'}}
           controller={
             activeViewMode === 'map'
               ? ({

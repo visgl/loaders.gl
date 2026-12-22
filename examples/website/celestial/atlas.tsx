@@ -48,6 +48,8 @@ export function Atlas({controls, assetPath}: {controls?: HTMLElement; assetPath:
       >
         <DeckGL
           ref={deckRef}
+          // StarLayer shades stars in GLSL and fades them with attribute transitions, which need WebGL2
+          deviceProps={{type: 'webgl'}}
           views={VIEW}
           widgets={[zoomWidget]}
           viewState={view}

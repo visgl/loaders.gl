@@ -127,6 +127,8 @@ export function GaiaSky({
     <section className="gaia-sky">
       <div className="celestial-sky-map" ref={map} aria-label="Gaia DR3 sky map">
         <DeckGL
+          // The star fade-in uses attribute transitions, which need WebGL2
+          deviceProps={{type: 'webgl'}}
           views={SKY_VIEW}
           widgets={[zoomWidget]}
           controller

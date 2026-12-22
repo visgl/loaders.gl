@@ -41,7 +41,13 @@ export default function App() {
 
   return (
     <div style={{position: 'relative', height: '100%'}}>
-      <DeckGL initialViewState={viewState} layers={renderLayers()} controller={true}>
+      <DeckGL
+        // Point cloud tiles carry 3-byte RGB colors, which deck.gl cannot upload on WebGPU yet
+        deviceProps={{type: 'webgl'}}
+        initialViewState={viewState}
+        layers={renderLayers()}
+        controller={true}
+      >
         <Html behind>
           {(mapViewState) => (
             <Map
