@@ -130,7 +130,7 @@ export default function App() {
     <div style={{position: 'relative', height: '100%'}}>
       <DeckGL
         initialViewState={viewState}
-        layers={renderLayers()}
+        layers={[renderLayers()]}
         controller={MAP_CONTROLLER}
         widgets={widgets}
         onClick={onClickHandler}

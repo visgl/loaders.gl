@@ -23,7 +23,7 @@ const INITIAL_VIEW_STATE = {
 
 export default function App() {
   const [viewState, setViewState] = useState(INITIAL_VIEW_STATE);
-  const layers = useMemo(createHomeDemoLayer, []);
+  const layers = useMemo(() => [createHomeDemoLayer()], []);
   const widgets = useMemo(() => [new FullscreenWidget({id: 'home-demo-fullscreen'})], []);
 
   useEffect(() => {
