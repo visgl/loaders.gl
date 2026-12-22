@@ -1,1 +1,0 @@
-"use strict";(self.webpackChunkproject_website=self.webpackChunkproject_website||[]).push([["83294"],{638696(e,r,t){t.d(r,{queryArrowTable:()=>c});var s=t(578470),u=t(59850);function c(e,r){return(0,u.MD)(e,r,s.MD)}}}]);
