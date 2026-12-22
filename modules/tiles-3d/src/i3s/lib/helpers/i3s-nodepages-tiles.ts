@@ -43,7 +43,8 @@ const WEBGL_EXTENSIONS: Record<string, string> = {
 };
 
 /**
- * Compressed texture formats that the browser supports, probed once per page.
+ * Compressed texture formats that the browser supports, probed once per page
+ * (once a WebGL context could be created).
  * Each probe creates a WebGL context; browsers cap them and drop the oldest,
  * which can be the application's own map or deck.gl context.
  */
@@ -444,10 +445,12 @@ function getSupportedGPUTextureFormats(): Set<string> {
       }
     }
   }
-  // Release the probe context instead of waiting for garbage collection
-  gl?.getExtension('WEBGL_lose_context')?.loseContext();
-
-  supportedGPUTextureFormats = formats;
+  if (gl) {
+    // Release the probe context instead of waiting for garbage collection
+    gl.getExtension('WEBGL_lose_context')?.loseContext();
+    // Cache only a real probe, so a failed one (no context available yet) is retried next time
+    supportedGPUTextureFormats = formats;
+  }
   return formats;
 }
 

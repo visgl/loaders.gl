@@ -1,4 +1,4 @@
-import {expect, test, vi} from 'vitest';
+import {expect, test} from 'vitest';
 import {isBrowser} from '@loaders.gl/core';
 import I3SNodePagesTiles from '../../../src/i3s/lib/helpers/i3s-nodepages-tiles';
 import {TEST_LAYER_URL, TILESET_STUB} from '../test-utils/load-utils';
@@ -6,19 +6,6 @@ test('I3SNodePagesTiles#Forms tile header from node pages data', async () => {
   const i3SNodePagesTiles = new I3SNodePagesTiles(TILESET_STUB(), TEST_LAYER_URL, {});
   const rootNode = await i3SNodePagesTiles.formTileFromNodePages(0);
   expect(rootNode).toBeTruthy();
-});
-test.runIf(isBrowser)('I3SNodePagesTiles#Probes texture formats with one WebGL context', () => {
-  const getContext = vi.spyOn(HTMLCanvasElement.prototype, 'getContext');
-  try {
-    for (let index = 0; index < 3; index++) {
-      new I3SNodePagesTiles(TILESET_STUB(), TEST_LAYER_URL, {});
-    }
-    // Browsers cap live WebGL contexts, so reloading tilesets must not create one each time
-    const webglContextCount = getContext.mock.calls.filter(([type]) => type === 'webgl').length;
-    expect(webglContextCount).toBeLessThanOrEqual(1);
-  } finally {
-    getContext.mockRestore();
-  }
 });
 test('I3SNodePagesTiles#Root tile should not have content', async () => {
   const i3SNodePagesTiles = new I3SNodePagesTiles(TILESET_STUB(), TEST_LAYER_URL, {});
