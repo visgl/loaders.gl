@@ -27,7 +27,7 @@ __metadata:
     "@math.gl/core": "npm:^5.0.7"
     "@math.gl/geometry": "npm:^5.0.7"
     "@math.gl/geospatial": "npm:^5.0.7"
-    "@tangram.gl/basemap-layers": "npm:10.0.0-alpha.4"
+    "@tangram.gl/basemap-layers": "npm:10.0.0-alpha.5"
     apache-arrow: "npm:^21.1.0"
     marked: "npm:~16.3.0"
     probe.gl: "npm:^5.0.0"
@@ -8580,9 +8580,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@tangram.gl/basemap-layers@npm:10.0.0-alpha.4":
-  version: 10.0.0-alpha.4
-  resolution: "@tangram.gl/basemap-layers@npm:10.0.0-alpha.4"
+"@tangram.gl/basemap-layers@npm:10.0.0-alpha.5":
+  version: 10.0.0-alpha.5
+  resolution: "@tangram.gl/basemap-layers@npm:10.0.0-alpha.5"
   dependencies:
     "@loaders.gl/tiles": "npm:^5.0.11"
     "@mapbox/tiny-sdf": "npm:^2.0.5"
@@ -8606,7 +8606,7 @@ __metadata:
     "@loaders.gl/core": ^5.0.11
     "@luma.gl/core": 10.0.6
     "@luma.gl/engine": 10.0.6
-  checksum: 10c0/a7f6949d4a8a6e632d02a2153886a44da649272b382e8781b22e32b31500adae04a30bdb22c48f05baf3dbb054969b9a9f714cac70666d18ef6e8585a33469f9
+  checksum: 10c0/a310246a25dfea4619ec6f53336685378660046f6708f630b5ce71bc61565b2105b06e80894d44d29113732428d4a40fd7f9205744d1919e1e178419c8d913c4
   languageName: node
   linkType: hard
 
@@ -13543,7 +13543,7 @@ __metadata:
     "@luma.gl/core": "npm:10.0.7"
     "@luma.gl/engine": "npm:10.0.7"
     "@luma.gl/shaders": "npm:10.0.7"
-    "@tangram.gl/basemap-layers": "npm:10.0.0-alpha.4"
+    "@tangram.gl/basemap-layers": "npm:10.0.0-alpha.5"
     typescript: "npm:^5.6.0"
     vite: "npm:^8.3.5"
   languageName: unknown
@@ -15685,7 +15685,7 @@ __metadata:
     "@luma.gl/core": "npm:10.0.7"
     "@luma.gl/engine": "npm:10.0.7"
     "@luma.gl/shaders": "npm:10.0.7"
-    "@tangram.gl/basemap-layers": "npm:10.0.0-alpha.4"
+    "@tangram.gl/basemap-layers": "npm:10.0.0-alpha.5"
     apache-arrow: "npm:^21.2.0"
     react: "npm:^19.2.5"
     react-dom: "npm:^19.2.5"
@@ -17288,7 +17288,7 @@ __metadata:
     "@luma.gl/core": "npm:10.0.7"
     "@luma.gl/engine": "npm:10.0.7"
     "@luma.gl/shaders": "npm:10.0.7"
-    "@tangram.gl/basemap-layers": "npm:10.0.0-alpha.4"
+    "@tangram.gl/basemap-layers": "npm:10.0.0-alpha.5"
     apache-arrow: "npm:^21.1.0"
     react: "npm:^19.2.5"
     react-dom: "npm:^19.2.5"
@@ -17404,7 +17404,7 @@ __metadata:
     "@luma.gl/core": "npm:10.0.7"
     "@luma.gl/engine": "npm:10.0.7"
     "@luma.gl/shaders": "npm:10.0.7"
-    "@tangram.gl/basemap-layers": "npm:10.0.0-alpha.4"
+    "@tangram.gl/basemap-layers": "npm:10.0.0-alpha.5"
     apache-arrow: "npm:^21.1.0"
     path-browserify: "npm:^1.0.1"
     process: "npm:^0.11.10"
@@ -17432,7 +17432,7 @@ __metadata:
     "@luma.gl/core": "npm:10.0.7"
     "@luma.gl/engine": "npm:10.0.7"
     "@luma.gl/shaders": "npm:10.0.7"
-    "@tangram.gl/basemap-layers": "npm:10.0.0-alpha.4"
+    "@tangram.gl/basemap-layers": "npm:10.0.0-alpha.5"
     apache-arrow: "npm:^21.1.0"
     geotiff: "npm:^2.1.0"
     react: "npm:^19.2.5"
@@ -17474,7 +17474,7 @@ __metadata:
     "@luma.gl/core": "npm:10.0.7"
     "@luma.gl/engine": "npm:10.0.7"
     "@luma.gl/shaders": "npm:10.0.7"
-    "@tangram.gl/basemap-layers": "npm:10.0.0-alpha.4"
+    "@tangram.gl/basemap-layers": "npm:10.0.0-alpha.5"
     apache-arrow: "npm:^21.1.0"
     react: "npm:^19.2.5"
     react-dom: "npm:^19.2.5"
@@ -17842,7 +17842,7 @@ __metadata:
     "@luma.gl/core": "npm:10.0.7"
     "@luma.gl/engine": "npm:10.0.7"
     "@luma.gl/shaders": "npm:10.0.7"
-    "@tangram.gl/basemap-layers": "npm:10.0.0-alpha.4"
+    "@tangram.gl/basemap-layers": "npm:10.0.0-alpha.5"
     "@types/react": "npm:^19.0.0"
     "@types/react-dom": "npm:^19.0.0"
     react: "npm:^19.2.5"
@@ -22967,7 +22967,7 @@ __metadata:
     "@luma.gl/core": "npm:10.0.7"
     "@luma.gl/engine": "npm:10.0.7"
     "@luma.gl/shaders": "npm:10.0.7"
-    "@tangram.gl/basemap-layers": "npm:10.0.0-alpha.4"
+    "@tangram.gl/basemap-layers": "npm:10.0.0-alpha.5"
     apache-arrow: "npm:^21.1.0"
     react: "npm:^19.2.5"
     react-dom: "npm:^19.2.5"
@@ -23657,7 +23657,7 @@ __metadata:
     "@luma.gl/core": "npm:10.0.7"
     "@luma.gl/engine": "npm:10.0.7"
     "@luma.gl/shaders": "npm:10.0.7"
-    "@tangram.gl/basemap-layers": "npm:10.0.0-alpha.4"
+    "@tangram.gl/basemap-layers": "npm:10.0.0-alpha.5"
     apache-arrow: "npm:^21.1.0"
     react: "npm:19.2.3"
     react-dom: "npm:19.2.3"
@@ -25091,7 +25091,7 @@ __metadata:
     "@monaco-editor/react": "npm:^4.5.0"
     "@signalwire/docusaurus-plugin-llms-txt": "npm:^1.2.2"
     "@swc/plugin-styled-components": "npm:12.19.0"
-    "@tangram.gl/basemap-layers": "npm:10.0.0-alpha.4"
+    "@tangram.gl/basemap-layers": "npm:10.0.0-alpha.5"
     "@turf/turf": "npm:^6.5.0"
     "@types/node": "npm:^25.3.0"
     "@types/react": "npm:^19.0.0"
@@ -27867,7 +27867,7 @@ __metadata:
     "@luma.gl/core": "npm:10.0.7"
     "@luma.gl/engine": "npm:10.0.7"
     "@luma.gl/shaders": "npm:10.0.7"
-    "@tangram.gl/basemap-layers": "npm:10.0.0-alpha.4"
+    "@tangram.gl/basemap-layers": "npm:10.0.0-alpha.5"
     "@types/react": "npm:^19.0.0"
     "@types/react-dom": "npm:^19.0.0"
     apache-arrow: "npm:^21.1.0"
@@ -28026,7 +28026,7 @@ __metadata:
     "@luma.gl/core": "npm:10.0.7"
     "@luma.gl/engine": "npm:10.0.7"
     "@luma.gl/shaders": "npm:10.0.7"
-    "@tangram.gl/basemap-layers": "npm:10.0.0-alpha.4"
+    "@tangram.gl/basemap-layers": "npm:10.0.0-alpha.5"
     apache-arrow: "npm:^21.1.0"
     geotiff: "npm:^2.1.0"
     react: "npm:^19.2.5"
@@ -29673,7 +29673,7 @@ __metadata:
     "@luma.gl/engine": "npm:10.0.7"
     "@luma.gl/shaders": "npm:10.0.7"
     "@monaco-editor/react": "npm:^4.5.0"
-    "@tangram.gl/basemap-layers": "npm:10.0.0-alpha.4"
+    "@tangram.gl/basemap-layers": "npm:10.0.0-alpha.5"
     apache-arrow: "npm:^21.1.0"
     monaco-editor: "npm:^0.52.2"
     react: "npm:^19.2.5"
