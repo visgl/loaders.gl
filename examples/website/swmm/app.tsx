@@ -195,9 +195,6 @@ export default function App({baseUrl = DATA_BASE_URL}: AppProps) {
   return (
     <div className="swmm-map">
       <DeckGL
-        // The @tangram.gl/basemap-layers 10.0.0-alpha.4 line shader exceeds WebGPU's 16 vertex outputs
-        // at this zoom and blanks the canvas; return to WebGPU once tangram.gl fixes it (visgl/loaders.gl#4856)
-        deviceProps={{type: 'webgl'}}
         controller
         initialViewState={INITIAL_VIEW_STATE}
         layers={[basemap, ...layers]}
