@@ -76,7 +76,7 @@ export default function App(): React.ReactElement {
         renderer = new deckModule.DeckRenderer(view, {
           // ArcGIS draws render nodes with depth writes off, so the depth clear of deck.gl's
           // framebuffer has no effect and buildings fail the depth test once the camera moves.
-          // Turn depth writes on before deck.gl clears its framebuffer.
+          // Turn depth writes on before deck.gl clears its framebuffer (visgl/deck.gl#11858).
           onBeforeRender: ({device}: {device: {gl?: WebGL2RenderingContext}}) =>
             device.gl?.depthMask(true),
           layers: [
@@ -84,7 +84,8 @@ export default function App(): React.ReactElement {
               id: 'i3s-layer',
               data: getTilesetUrl(),
               loaders: [I3SLoader],
-              // Tile3DSourceLayer reads `loadOptions.core`, and deck.gl's default `loadOptions` is null.
+              // Tile3DSourceLayer reads `loadOptions.core`, and deck.gl's default `loadOptions` is null
+              // (visgl/deck.gl-community#1190).
               loadOptions: {}
             })
           ]
