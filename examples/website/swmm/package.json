@@ -23,7 +23,7 @@
     "@luma.gl/core": "10.0.7",
     "@luma.gl/engine": "10.0.7",
     "@luma.gl/shaders": "10.0.7",
-    "@tangram.gl/basemap-layers": "10.0.0-alpha.5",
+    "@tangram.gl/basemap-layers": "10.0.0-alpha.6",
     "apache-arrow": "^21.1.0",
     "proj4": "^2.22.0",
     "react": "^19.2.5",
