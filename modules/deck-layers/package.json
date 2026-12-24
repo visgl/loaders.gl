@@ -36,9 +36,9 @@
     "pre-build": "echo \"Nothing to build in @loaders.gl/deck-layers\""
   },
   "dependencies": {
-    "@deck.gl/core": "10.0.0-rc.2",
-    "@deck.gl/geo-layers": "10.0.0-rc.2",
-    "@deck.gl/layers": "10.0.0-rc.2",
+    "@deck.gl/core": "10.0.0-rc.3",
+    "@deck.gl/geo-layers": "10.0.0-rc.3",
+    "@deck.gl/layers": "10.0.0-rc.3",
     "@loaders.gl/archives": "5.0.0",
     "@loaders.gl/compression": "5.0.0",
     "@loaders.gl/tables": "5.0.0",
