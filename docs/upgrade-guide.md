@@ -156,6 +156,13 @@ column's declared byte width.
 Install the grouped npm package and use its format subpath. For example, replace
 `@loaders.gl/csv` with `@loaders.gl/tables/csv`.
 
+The v4 packages are still on npm, and installing one without a version gives you 4.x. A v4
+loader passed to v5 APIs, or to a library built on v5 such as deck.gl 10, installs without a
+warning and fails at run time with messages that don't name the version. For example, the v4 `MVTLoader`
+fails each tile with `mvt options required`, the v4 `LASLoader` throws
+`buf.slice is not a function`, and the v4 `Tiles3DLoader` cannot load its Draco decoder. Replace
+every import in the table below, and check that `npm ls @loaders.gl/core` lists only 5.x.
+
 | v4 packages | v5 entry points |
 | --- | --- |
 | `arrow`, `csv`, `json`, `parquet` | [`@loaders.gl/tables`](./modules/tables/README.md) with the matching format suffix |
@@ -182,6 +189,12 @@ The GeoArrow IPC loader and writer are available from `@loaders.gl/tables/geoarr
   `@loaders.gl/tables/csv/bundled`.
 - Rebuild custom workers and update hard-coded worker and WASM URLs to the owning
   package. Install optional decoder peers for the formats you use.
+- Format loaders start their workers from a URL relative to the package, such as
+  `new URL('../csv-worker.js', import.meta.url)`. Vite's dev server pre-bundles dependencies and
+  breaks that URL, and parsing fails with a message such as `Failed to load worker tables:csv (#1 of 1) from built-in worker factory`.
+  Production builds are not affected. In development, list the format packages you use in
+  `optimizeDeps.exclude`, for example `['@loaders.gl/tables', '@loaders.gl/scene']`, or set
+  `core: {worker: false}`.
 - Excel loading and the deprecated compressed-texture writer were removed. Convert
   Excel input to a supported table format before loading it.
 
@@ -194,6 +207,16 @@ The GeoArrow IPC loader and writer are available from `@loaders.gl/tables/geoarr
   For GeoJSON object rows, use `geojson.shape: 'geojson-table'`.
 - GraphML and DOT default to Arrow node and edge tables. Set the format's
   `shape: 'plain-graph-data'` to keep reading `graph.nodes` and `graph.edges`.
+- OBJ, PLY and PCD default to Mesh Arrow tables. Set `obj.shape`, `ply.shape` or `pcd.shape` to
+  `'mesh'` to keep reading `mesh.attributes`. Renderers that expect mesh objects, such as
+  deck.gl's `SimpleMeshLayer`, need this option.
+
+### Shared options under `core`
+
+Options shared by all loaders moved under `core`, for example `core: {fetch, worker}` in place
+of a top-level `fetch` or `worker`. A top-level shared option is ignored without a warning, so a
+`fetch: {headers}` that carries an API key sends no headers. See
+[Core options](./modules/core/api-reference/loader-options.md#core-options).
 
 ### Tile converter defaults to v5
 
