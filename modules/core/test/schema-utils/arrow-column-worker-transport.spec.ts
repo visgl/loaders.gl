@@ -13,6 +13,8 @@ import {
   List,
   Field,
   Int32,
+  TimestampMicrosecond,
+  makeData,
   tableFromArrays
 } from 'apache-arrow';
 import {
@@ -38,6 +40,19 @@ test('Worker adapters pass non-Arrow results through', () => {
   const mesh = {attributes: {}};
   expect(serializeArrowWorkerResult(mesh)).toBe(mesh);
   expect(deserializeArrowWorkerResult(mesh)).toBe(mesh);
+});
+
+test('Worker transport keeps timestamp timezones and exact counts', () => {
+  const counts = BigInt64Array.of(-1n, 9_007_199_254_740_992n, 9_007_199_254_740_993n);
+  const time = makeData({type: new TimestampMicrosecond('UTC'), length: 3, data: counts});
+  const table = new Table({time: vectorFromArray(time)});
+  const restored = deserializeArrowWorkerResult<Table>(
+    structuredClone(serializeArrowWorkerResult(table))
+  );
+  expect(String(restored.getChild('time')!.type)).toBe('Timestamp<MICROSECOND, UTC>');
+  expect(Array.from(restored.getChild('time')!.data[0].values as BigInt64Array)).toEqual(
+    Array.from(counts)
+  );
 });
 
 test('Owned column copies preserve shared views within a message', () => {

@@ -175,6 +175,11 @@ test('generic Arrow type classes serialize every unit branch', () => {
     'timestamp-nanosecond'
   );
   expect(serializeArrowType(new arrow.Timestamp(99 as arrow.TimeUnit))).toBe('timestamp-second');
+  expect(serializeArrowType(new arrow.Timestamp(99 as arrow.TimeUnit, 'UTC'))).toEqual({
+    type: 'timestamp',
+    unit: 'second',
+    timezone: 'UTC'
+  });
   expect(serializeArrowType(new arrow.Interval(arrow.IntervalUnit.DAY_TIME))).toBe(
     'interval-daytime'
   );
@@ -182,6 +187,49 @@ test('generic Arrow type classes serialize every unit branch', () => {
     'interval-yearmonth'
   );
   expect(serializeArrowType(new arrow.Interval(99 as arrow.IntervalUnit))).toBe('interval-daytime');
+});
+
+test('Arrow timestamp timezones survive schema conversion and IPC', () => {
+  const timestampTypes = [
+    new arrow.TimestampSecond('UTC'),
+    new arrow.TimestampMillisecond('UTC'),
+    new arrow.TimestampMicrosecond('UTC'),
+    new arrow.TimestampNanosecond('America/New_York'),
+    new arrow.TimestampMicrosecond()
+  ];
+  const arrowSchema = new arrow.Schema(
+    timestampTypes.map((type, index) => new arrow.Field(`time${index}`, type, true))
+  );
+  const schema = convertArrowToSchema(arrowSchema);
+  expect(schema.fields.map(field => field.type)).toEqual([
+    {type: 'timestamp', unit: 'second', timezone: 'UTC'},
+    {type: 'timestamp', unit: 'millisecond', timezone: 'UTC'},
+    {type: 'timestamp', unit: 'microsecond', timezone: 'UTC'},
+    {type: 'timestamp', unit: 'nanosecond', timezone: 'America/New_York'},
+    'timestamp-microsecond'
+  ]);
+  // Serialized schemas are plain JSON, as worker messages and stored metadata require.
+  const restored = convertSchemaToArrow(JSON.parse(JSON.stringify(schema)));
+  expect(restored.fields.map(field => String(field.type))).toEqual(
+    timestampTypes.map(type => String(type))
+  );
+  expect(restored.fields[2].type).toBeInstanceOf(arrow.TimestampMicrosecond);
+
+  const table = new arrow.Table(
+    restored,
+    arrow.makeData({
+      type: new arrow.Struct(restored.fields),
+      length: 0,
+      children: restored.fields.map(field => arrow.makeData({type: field.type, length: 0}))
+    })
+  );
+  const ipcTypes = arrow
+    .tableFromIPC(arrow.tableToIPC(table))
+    .schema.fields.map(field => String(field.type));
+  expect(ipcTypes).toEqual(timestampTypes.map(type => String(type)));
+  expect(() =>
+    deserializeArrowType({type: 'timestamp', unit: 'minute' as never, timezone: 'UTC'})
+  ).toThrow('timestamp unit not supported: minute');
 });
 
 test('nested and parameterized Arrow types round-trip', () => {

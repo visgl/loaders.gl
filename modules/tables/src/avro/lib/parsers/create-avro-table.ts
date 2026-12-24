@@ -4,6 +4,10 @@
 
 import {mergeArrowSchemas, updateArrowTableSchema} from '@loaders.gl/core/schema-utils';
 import * as arrow from 'apache-arrow';
+import {
+  getTimestampStorageType,
+  viewTimestampStorageData
+} from '../../../lib/arrow-timestamp-storage';
 import type {AvroSchema} from './parse-avro';
 
 /** Builds Arrow vectors with schema-defined binary types instead of inferring byte indices. */
@@ -16,12 +20,17 @@ export function createAvroTable(
   registerTypes(schema, namedTypes);
   const type = createArrowType(schema, rows, namedTypes, new Set(), longType);
   if (!arrow.DataType.isStruct(type)) throw new Error('Avro root schema must be a record');
+  // Arrow's timestamp builders take epoch milliseconds, so build exact Int64 storage instead.
+  const storageType = getTimestampStorageType(type);
   const vector = arrow.vectorFromArray(
-    rows.map(row => normalizeArrowValue(row, type)),
-    type
+    rows.map(row => normalizeArrowValue(row, storageType)),
+    storageType
   );
   return new arrow.Table(
-    vector.data.map(data => new arrow.RecordBatch(new arrow.Schema(type.children), data))
+    vector.data.map(
+      data =>
+        new arrow.RecordBatch(new arrow.Schema(type.children), viewTimestampStorageData(data, type))
+    )
   );
 }
 
@@ -108,9 +117,20 @@ function createArrowType(
         new arrow.Field('milliseconds', new arrow.Float64(), true)
       ]);
     case 'date':
-    case 'timestamp-millis':
-    case 'timestamp-micros':
       return new arrow.TimestampMillisecond();
+    // Avro timestamps are instants; local timestamps have no timezone.
+    case 'timestamp-millis':
+      return new arrow.TimestampMillisecond('UTC');
+    case 'timestamp-micros':
+      return new arrow.TimestampMicrosecond('UTC');
+    case 'timestamp-nanos':
+      return new arrow.TimestampNanosecond('UTC');
+    case 'local-timestamp-millis':
+      return new arrow.TimestampMillisecond();
+    case 'local-timestamp-micros':
+      return new arrow.TimestampMicrosecond();
+    case 'local-timestamp-nanos':
+      return new arrow.TimestampNanosecond();
   }
   if (ancestors.has(schema)) return arrow.vectorFromArray(values).type;
   const descendants = new Set(ancestors).add(schema);
@@ -187,6 +207,11 @@ function normalizeArrowValue(value: unknown, type: arrow.DataType): unknown {
   if (arrow.DataType.isInt(type) && type.bitWidth === 64 && typeof value === 'number') {
     return BigInt(value);
   }
+  // Avro dates decode as JavaScript dates and are stored as Int64 millisecond counts.
+  if (arrow.DataType.isInt(type) && type.bitWidth === 64 && value instanceof Date) {
+    return BigInt(value.getTime());
+  }
+  if (arrow.DataType.isFloat(type) && typeof value === 'bigint') return Number(value);
   if (arrow.DataType.isStruct(type)) {
     return Object.fromEntries(
       type.children.map(field => [
