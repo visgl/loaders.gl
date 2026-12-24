@@ -123,7 +123,8 @@ The GeoArrow IPC loader and writer are available from `@loaders.gl/tables/geoarr
 * Table loaders return native Apache Arrow `Table` objects and batch iterators yield `RecordBatch` objects. Replace wrapper access such as `result.data` or `batch.recordBatch` with the returned value. See the [table guide](https://loaders.gl/next/docs/modules/core/schema/table-guide.md#native-apache-arrow-output).
 * Choose a format's `shape: 'arrow'` option in place of a dedicated Arrow loader variant. For GeoJSON object rows, use `geojson.shape: 'geojson-table'`.
 * GraphML and DOT default to Arrow node and edge tables. Set the format's `shape: 'plain-graph-data'` to keep reading `graph.nodes` and `graph.edges`.
-* OBJ, PLY and PCD default to Mesh Arrow tables. Set `obj.shape`, `ply.shape` or `pcd.shape` to `'mesh'` to keep reading `mesh.attributes`. Renderers that expect mesh objects, such as deck.gl's `SimpleMeshLayer`, need this option.
+* CSV defaults to an Arrow table. Set `csv: {shape: 'object-row-table'}` to keep reading `result.data` as an array of row objects, for example as a deck.gl layer's `data`.
+* OBJ, PLY and PCD default to Mesh Arrow tables, and LAS and LAZ to Arrow point tables. Set `obj.shape`, `ply.shape`, `pcd.shape` or `las.shape` to `'mesh'` to keep reading `mesh.attributes`. Renderers that expect mesh objects need this option, such as deck.gl's `SimpleMeshLayer` and `PointCloudLayer`.
 
 ### Shared options under `core`[​](#shared-options-under-core "Direct link to shared-options-under-core")
 
