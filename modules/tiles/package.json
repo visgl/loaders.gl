@@ -172,7 +172,7 @@
     "zod": "^4.1.12"
   },
   "devDependencies": {
-    "@deck.gl/core": "10.0.0-rc.2",
+    "@deck.gl/core": "10.0.0-rc.3",
     "@types/pbf": "^3.0.2"
   },
   "peerDependencies": {
