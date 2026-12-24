@@ -90,6 +90,8 @@ Direct and streaming Arrow predicates follow math.gl's operand restrictions. For
 
 Install the grouped npm package and use its format subpath. For example, replace `@loaders.gl/csv` with `@loaders.gl/tables/csv`.
 
+The v4 packages are still on npm, and installing one without a version gives you 4.x. A v4 loader passed to v5 APIs, or to a library built on v5 such as deck.gl 10, installs without a warning and fails at run time with messages that don't name the version. For example, the v4 `MVTLoader` fails each tile with `mvt options required`, the v4 `LASLoader` throws `buf.slice is not a function`, and the v4 `Tiles3DLoader` cannot load its Draco decoder. Replace every import in the table below, and check that `npm ls @loaders.gl/core` lists only 5.x.
+
 | v4 packages                                                           | v5 entry points                                                                                                       |
 | --------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
 | `arrow`, `csv`, `json`, `parquet`                                     | [`@loaders.gl/tables`](https://loaders.gl/next/docs/modules/tables.md) with the matching format suffix           |
@@ -113,6 +115,7 @@ The GeoArrow IPC loader and writer are available from `@loaders.gl/tables/geoarr
 
 * Use format loaders with `load()` or `parse()`. For `parseSync()`, use the parser-bearing loader from the format's `/bundled` entry point where available, such as `@loaders.gl/tables/csv/bundled`.
 * Rebuild custom workers and update hard-coded worker and WASM URLs to the owning package. Install optional decoder peers for the formats you use.
+* Format loaders start their workers from a URL relative to the package, such as `new URL('../csv-worker.js', import.meta.url)`. Vite's dev server pre-bundles dependencies and breaks that URL, and parsing fails with a message such as `Failed to load worker tables:csv (#1 of 1) from built-in worker factory`. Production builds are not affected. In development, list the format packages you use in `optimizeDeps.exclude`, for example `['@loaders.gl/tables', '@loaders.gl/scene']`, or set `core: {worker: false}`.
 * Excel loading and the deprecated compressed-texture writer were removed. Convert Excel input to a supported table format before loading it.
 
 ### Loader outputs[​](#loader-outputs "Direct link to Loader outputs")
@@ -120,6 +123,11 @@ The GeoArrow IPC loader and writer are available from `@loaders.gl/tables/geoarr
 * Table loaders return native Apache Arrow `Table` objects and batch iterators yield `RecordBatch` objects. Replace wrapper access such as `result.data` or `batch.recordBatch` with the returned value. See the [table guide](https://loaders.gl/next/docs/modules/core/schema/table-guide.md#native-apache-arrow-output).
 * Choose a format's `shape: 'arrow'` option in place of a dedicated Arrow loader variant. For GeoJSON object rows, use `geojson.shape: 'geojson-table'`.
 * GraphML and DOT default to Arrow node and edge tables. Set the format's `shape: 'plain-graph-data'` to keep reading `graph.nodes` and `graph.edges`.
+* OBJ, PLY and PCD default to Mesh Arrow tables. Set `obj.shape`, `ply.shape` or `pcd.shape` to `'mesh'` to keep reading `mesh.attributes`. Renderers that expect mesh objects, such as deck.gl's `SimpleMeshLayer`, need this option.
+
+### Shared options under `core`[​](#shared-options-under-core "Direct link to shared-options-under-core")
+
+Options shared by all loaders moved under `core`, for example `core: {fetch, worker}` in place of a top-level `fetch` or `worker`. A top-level shared option is ignored without a warning, so a `fetch: {headers}` that carries an API key sends no headers. See [Core options](https://loaders.gl/next/docs/modules/core/api-reference/loader-options.md#core-options).
 
 ### Tile converter defaults to v5[​](#tile-converter-defaults-to-v5 "Direct link to Tile converter defaults to v5")
 
