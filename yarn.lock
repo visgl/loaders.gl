@@ -518,7 +518,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@arcgis/core@npm:^4.25.0, @arcgis/core@npm:^4.34.8":
+"@arcgis/core@npm:^4.34.8":
   version: 4.34.8
   resolution: "@arcgis/core@npm:4.34.8"
   dependencies:
@@ -4513,17 +4513,6 @@ __metadata:
   bin:
     spriter: bin/spriter.js
   checksum: 10c0/ea323b4749e4eaaf0d1bf8378acab889f49ab5a8109bc9d21f7a8432b842b6d10e1cd05db6608f2ac1c1522a5fef724d50a7803719247372b784f9bccde13bd5
-  languageName: node
-  linkType: hard
-
-"@esri/react-arcgis@npm:^5.2.0":
-  version: 5.2.0
-  resolution: "@esri/react-arcgis@npm:5.2.0"
-  peerDependencies:
-    esri-loader: ^2.14
-    react: ^16 || ^17 || ^18
-    react-dom: ^16 || ^17 || ^18
-  checksum: 10c0/7f9b1c536e72790cc01def581683678fedc3a2457acabcffd0e58cdb41558e7da782c553482eff66b13ef287591c8aa1af5216aac6975d3eb8ff1934d2f5f50d
   languageName: node
   linkType: hard
 
@@ -16497,13 +16486,6 @@ __metadata:
   languageName: node
   linkType: hard
 
-"esri-loader@npm:^2.15.0":
-  version: 2.16.0
-  resolution: "esri-loader@npm:2.16.0"
-  checksum: 10c0/c6ee353338402888e50c940b772843509d82a2f54a0ba828217347019f5cd8db833ad0714a8a6086742f1ea3eb93a642452890e3fba6afedae49f75375df406f
-  languageName: node
-  linkType: hard
-
 "esri-loader@npm:^3.7.0":
   version: 3.7.0
   resolution: "esri-loader@npm:3.7.0"
@@ -18559,7 +18541,7 @@ __metadata:
   version: 0.0.0-use.local
   resolution: "i3s-arcgis-loaders-example@workspace:examples/website/i3s-arcgis"
   dependencies:
-    "@arcgis/core": "npm:^4.25.0"
+    "@arcgis/core": "npm:^4.34.8"
     "@deck.gl-community/layers": "npm:10.0.0-alpha.4"
     "@deck.gl/arcgis": "npm:10.0.0-rc.2"
     "@deck.gl/core": "npm:10.0.0-rc.2"
@@ -18567,14 +18549,12 @@ __metadata:
     "@deck.gl/geo-layers": "npm:10.0.0-rc.2"
     "@deck.gl/layers": "npm:10.0.0-rc.2"
     "@deck.gl/mesh-layers": "npm:10.0.0-rc.2"
-    "@esri/react-arcgis": "npm:^5.2.0"
     "@loaders.gl/core": "workspace:*"
     "@loaders.gl/tiles-3d": "workspace:*"
     "@luma.gl/core": "npm:10.0.7"
     "@luma.gl/engine": "npm:10.0.7"
     "@luma.gl/shaders": "npm:10.0.7"
     apache-arrow: "npm:^21.1.0"
-    esri-loader: "npm:^2.15.0"
     react: "npm:^19.2.5"
     react-dom: "npm:^19.2.5"
     typescript: "npm:^5.6.0"
@@ -25059,7 +25039,6 @@ __metadata:
     "@docusaurus/preset-classic": "npm:^3.10.2"
     "@docusaurus/tsconfig": "npm:^3.10.2"
     "@esri/arcgis-rest-request": "npm:^4"
-    "@esri/react-arcgis": "npm:^5.2.0"
     "@fontsource-variable/source-sans-3": "npm:^5.2.7"
     "@fontsource-variable/space-grotesk": "npm:^5.2.7"
     "@fontsource/ibm-plex-mono": "npm:^5.2.7"
@@ -25109,7 +25088,6 @@ __metadata:
     d3-request: "npm:^1.0.6"
     docusaurus-mdx-checker: "npm:^3.0.0"
     domain-browser: "npm:^4.19.0"
-    esri-loader: "npm:^2.15.0"
     events: "npm:^3.3.0"
     fflate: "npm:0.7.5"
     https-browserify: "npm:^1.0.0"

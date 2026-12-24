@@ -10,7 +10,7 @@
     "serve": "vite preview"
   },
   "dependencies": {
-    "@arcgis/core": "^4.25.0",
+    "@arcgis/core": "^4.34.8",
     "@deck.gl-community/layers": "10.0.0-alpha.4",
     "@deck.gl/arcgis": "10.0.0-rc.2",
     "@deck.gl/core": "10.0.0-rc.2",
@@ -18,14 +18,12 @@
     "@deck.gl/geo-layers": "10.0.0-rc.2",
     "@deck.gl/layers": "10.0.0-rc.2",
     "@deck.gl/mesh-layers": "10.0.0-rc.2",
-    "@esri/react-arcgis": "^5.2.0",
     "@loaders.gl/core": "workspace:*",
     "@loaders.gl/tiles-3d": "workspace:*",
     "@luma.gl/core": "10.0.7",
     "@luma.gl/engine": "10.0.7",
     "@luma.gl/shaders": "10.0.7",
     "apache-arrow": "^21.1.0",
-    "esri-loader": "^2.15.0",
     "react": "^19.2.5",
     "react-dom": "^19.2.5"
   },
