@@ -11282,15 +11282,15 @@ __metadata:
   linkType: hard
 
 "@vaadin/component-base@npm:~24.9.10":
-  version: 24.9.10
-  resolution: "@vaadin/component-base@npm:24.9.10"
+  version: 24.9.23
+  resolution: "@vaadin/component-base@npm:24.9.23"
   dependencies:
     "@open-wc/dedupe-mixin": "npm:^1.3.0"
     "@polymer/polymer": "npm:^3.0.0"
     "@vaadin/vaadin-development-mode-detector": "npm:^2.0.0"
     "@vaadin/vaadin-usage-statistics": "npm:^2.1.0"
     lit: "npm:^3.0.0"
-  checksum: 10c0/16512a22bda9553a41c9166b6b311218c9ad9ebbc1c68030c9353ea88a296d0fed3a3c0a644d3b8d745acec0c74aa997f894432a444d971878c69675b1ec3646
+  checksum: 10c0/fe52507e7bfbb966b1801c30dd4800b6cc670a35f9f87388f5a850583105f0057018b172548f0ea0f6a2b065c563700cf1c58a1e01ce0e1852dee2fc4e40b9b4
   languageName: node
   linkType: hard
 
