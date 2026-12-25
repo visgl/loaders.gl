@@ -255,6 +255,11 @@ class ParserState {
 
     this.addVertex(ia, ib, ic);
 
+    // Colors use the vertex index. Below, ia, ib and ic become UV and normal indices.
+    if (this.colors.length > 0) {
+      this.addColor(ia, ib, ic);
+    }
+
     if (ua !== undefined && ua !== '') {
       const uvLen = this.uvs.length;
       ia = this.parseUVIndex(ua, uvLen);
@@ -272,10 +277,6 @@ class ParserState {
       ic = na === nc ? ia : this.parseNormalIndex(nc, nLen);
 
       this.addNormal(ia, ib, ic);
-    }
-
-    if (this.colors.length > 0) {
-      this.addColor(ia, ib, ic);
     }
   }
 
@@ -348,7 +349,13 @@ export function parseOBJMeshes(text) {
         case 'v':
           state.vertices.push(parseFloat(data[1]), parseFloat(data[2]), parseFloat(data[3]));
           if (data.length >= 7) {
+            if (state.colors.length === 0) {
+              // Earlier vertices are white, to keep vertex and color indices the same
+              state.colors = new Array(state.vertices.length - 3).fill(1);
+            }
             state.colors.push(parseFloat(data[4]), parseFloat(data[5]), parseFloat(data[6]));
+          } else if (state.colors.length > 0) {
+            state.colors.push(1, 1, 1);
           }
           break;
         case 'vn':
