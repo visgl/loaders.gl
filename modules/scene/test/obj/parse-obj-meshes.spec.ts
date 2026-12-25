@@ -4,6 +4,7 @@
 
 import {expect, test} from 'vitest';
 
+import {parseOBJ} from '../../src/obj/lib/parse-obj';
 import {parseOBJMeshes} from '../../src/obj/lib/parse-obj-meshes';
 
 test('parseOBJMeshes handles faces, materials, colors, normals, UVs, lines, and points', () => {
@@ -51,6 +52,49 @@ test('parseOBJMeshes handles faces, materials, colors, normals, UVs, lines, and 
   expect(result.meshes[0].materials[0]).toMatchObject({name: 'colored', flatShading: true});
   expect(result.meshes[0].materials[0].mtllib).toBeUndefined();
   expect(result.materials).toHaveLength(4);
+});
+
+test.each([
+  'f 1 2 3',
+  'f 1/2 2/3 3/1',
+  'f 1//1 2//1 3//1',
+  'f 1/2/1 2/3/1 3/1/1'
+])('parseOBJMeshes reads vertex colors by vertex index for "%s"', face => {
+  const text = [
+    'v 0 0 0 1 0 0',
+    'v 1 0 0 0 1 0',
+    'v 0 1 0 0 0 1',
+    'vt 0 1',
+    'vt 0 0',
+    'vt 1 0',
+    'vn 0 0 1',
+    face
+  ].join('\n');
+
+  const {meshes} = parseOBJMeshes(text);
+
+  expect(Array.from(meshes[0].attributes.COLOR_0.value)).toEqual([1, 0, 0, 0, 1, 0, 0, 0, 1]);
+});
+
+test('parseOBJ uses white for vertices without a color', () => {
+  const text = [
+    'o plain',
+    'v 0 0 0',
+    'v 1 0 0',
+    'v 0 1 0',
+    'f 1 2 3',
+    'o colored',
+    'v 0 0 1 1 0 0',
+    'v 1 0 1 0 1 0',
+    'v 0 1 1',
+    'f 4 5 6'
+  ].join('\n');
+
+  const {attributes} = parseOBJ(text);
+
+  expect(Array.from(attributes.COLOR_0.value)).toEqual([
+    1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 1, 0, 1, 1, 1
+  ]);
 });
 
 test('parseOBJMeshes rejects unknown statements after tolerating empty input', () => {
