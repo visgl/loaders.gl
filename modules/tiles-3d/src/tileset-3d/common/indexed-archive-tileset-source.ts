@@ -2,7 +2,13 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) vis.gl contributors
 
-import {BlobFile, HttpFile, ScheduledReadableFile, path} from '@loaders.gl/core/loader-utils';
+import {
+  BlobFile,
+  HttpFile,
+  ScheduledReadableFile,
+  isObject,
+  path
+} from '@loaders.gl/core/loader-utils';
 import type {
   CoreAPI,
   Loader,
@@ -116,7 +122,11 @@ export class IndexedArchiveTilesetSource<ArchiveT> implements TilesetSourceResol
       loader,
       {
         ...loadOptions,
-        core: {...loadOptions.core, fetch: archiveFetch}
+        core: {
+          ...loadOptions.core,
+          // Request options such as a signal are applied to the archive fetch in the context.
+          fetch: isObject(loadOptions.core?.fetch) ? loadOptions.core.fetch : archiveFetch
+        }
       },
       {
         url: resourceUrl,

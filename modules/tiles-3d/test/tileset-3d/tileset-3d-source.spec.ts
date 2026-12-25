@@ -949,6 +949,12 @@ test('IndexedArchiveTilesetSource reads nested resources from the archive when c
   const loadOptions = {core: {fetch: callerFetch, log}};
   expect(await archiveSource.loadRoot('', loader, loadOptions)).toBe('tile');
   expect(callerFetch).not.toHaveBeenCalled();
+
+  const controller = new AbortController();
+  const signalOptions = {core: {fetch: {signal: controller.signal}, log}};
+  expect(await archiveSource.loadRoot('', loader, signalOptions)).toBe('tile');
+  controller.abort('cancelled');
+  await expect(archiveSource.loadRoot('', loader, signalOptions)).rejects.toBe('cancelled');
   expect(log.messages, 'the source passes no removed options').toEqual([]);
 });
 test('IndexedArchiveTilesetSource resolves archive marker paths and local inputs', async () => {
