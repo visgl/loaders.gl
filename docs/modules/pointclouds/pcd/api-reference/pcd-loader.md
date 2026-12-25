@@ -74,7 +74,7 @@ import {loadInBatches} from '@loaders.gl/core';
 import {PCDLoader} from '@loaders.gl/pointclouds/pcd';
 
 const batches = await loadInBatches(url, PCDLoader, {
-  batchSize: 100_000,
+  core: {batchSize: 100_000},
   pcd: {shape: 'arrow'}
 });
 

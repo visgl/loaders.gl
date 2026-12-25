@@ -91,13 +91,13 @@ If no JSONPath is specified, the loader streams the first array it encounters in
 
 ### Metadata Batches
 
-When batch parsing an embedded JSON array as a table, set `metadata: true` to access the containing object. The loader yields an initial and final batch with `batch.container` providing the container object and `batch.batchType` set to `partial-result` and `final-result`.
+When batch parsing an embedded JSON array as a table, set `core.metadata: true` to access the containing object. The loader yields an initial and final batch with `batch.container` providing the container object and `batch.batchType` set to `partial-result` and `final-result`.
 
 ```typescript
 import {JSONLoader} from '@loaders.gl/tables/json';
 import {loadInBatches} from '@loaders.gl/core';
 
-const batches = await loadInBatches('geojson.json', JSONLoader, {metadata: true});
+const batches = await loadInBatches('geojson.json', JSONLoader, {core: {metadata: true}});
 
 for await (const batch of batches) {
   switch (batch.batchType) {
@@ -117,12 +117,12 @@ for await (const batch of batches) {
 ### Streaming Semantics
 
 - `JSONLoader` streams rows from a single JSON array. Every `batch.data` entry in a `data` batch is a complete row that the streaming parser has fully parsed before it is emitted.
-- If `metadata: true` is set, the loader also yields `partial-result` and `final-result` batches that intentionally exclude the streamed array from `batch.container`. These batches describe only the surrounding container object; the streamed rows remain in the `data` batches.
+- If `core.metadata: true` is set, the loader also yields `partial-result` and `final-result` batches that intentionally exclude the streamed array from `batch.container`. These batches describe only the surrounding container object; the streamed rows remain in the `data` batches.
 
 To avoid confusion when inspecting batches:
 
 1. Consume `batch.data` only when `batch.batchType === 'data'`; metadata batches appear incomplete by design because they omit the streamed array.
-2. If you need the full root object after streaming, enable `metadata: true` and merge the streamed `data` rows back into the container object instead of relying on the metadata batches alone.
+2. If you need the full root object after streaming, enable `core.metadata: true` and merge the streamed `data` rows back into the container object instead of relying on the metadata batches alone.
 
 ## Data Format
 

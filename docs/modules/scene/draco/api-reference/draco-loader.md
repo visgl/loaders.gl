@@ -56,7 +56,7 @@ import {load} from '@loaders.gl/core';
 
 const data = await load(url, DracoLoader, options);
 const table = await load(url, DracoLoader, {
-  worker: false,
+  core: {worker: false},
   draco: {shape: 'arrow'}
 });
 ```
