@@ -186,15 +186,15 @@ if (images.length > 1) {
 
 Used to query if the GPU supports specific proprietary compressed texture formats.
 
-| Extension                                                                                                                    | Enables                             |
-| ---------------------------------------------------------------------------------------------------------------------------- | ----------------------------------- |
-| [`WEBGL_compressed_texture_s3tc`\(https://www.khronos.org/registry/webgl/extensions/WEBGL_compressed_texture_s3tc)           | S3 texture compression formats      |
-| [`WEBGL_compressed_texture_s3tc_srgb`\(https://www.khronos.org/registry/webgl/extensions/WEBGL_compressed_texture_s3tc_srgb) | S3 SRGB texture compression formats |
-| [`WEBGL_compressed_texture_atc`\(https://www.khronos.org/registry/webgl/extensions/WEBGL_compressed_texture_atc)             | AMD texture compression formats     |
-| [`WEBGL_compressed_texture_pvrtc`\(https://www.khronos.org/registry/webgl/extensions/WEBGL_compressed_texture_pvrtc)         | PowerVR texture compression formats |
-| [`WEBGL_compressed_texture_etc1`\(https://www.khronos.org/registry/webgl/extensions/WEBGL_compressed_texture_etc1)           | texture compression formats         |
-| [`WEBGL_compressed_texture_etc`\(https://www.khronos.org/registry/webgl/extensions/WEBGL_compressed_texture_etc)             | texture compression formats         |
-| [`WEBGL_compressed_texture_astc`\(https://www.khronos.org/registry/webgl/extensions/WEBGL_compressed_texture_astc)           | texture compression formats         |
+| Extension                                                                                                                 | Enables                             |
+| ------------------------------------------------------------------------------------------------------------------------- | ----------------------------------- |
+| [`WEBGL_compressed_texture_s3tc`](https://registry.khronos.org/webgl/extensions/WEBGL_compressed_texture_s3tc/)           | S3 texture compression formats      |
+| [`WEBGL_compressed_texture_s3tc_srgb`](https://registry.khronos.org/webgl/extensions/WEBGL_compressed_texture_s3tc_srgb/) | S3 SRGB texture compression formats |
+| [`WEBGL_compressed_texture_atc`](https://registry.khronos.org/webgl/extensions/rejected/WEBGL_compressed_texture_atc/)    | AMD texture compression formats     |
+| [`WEBGL_compressed_texture_pvrtc`](https://registry.khronos.org/webgl/extensions/WEBGL_compressed_texture_pvrtc/)         | PowerVR texture compression formats |
+| [`WEBGL_compressed_texture_etc1`](https://registry.khronos.org/webgl/extensions/WEBGL_compressed_texture_etc1/)           | texture compression formats         |
+| [`WEBGL_compressed_texture_etc`](https://registry.khronos.org/webgl/extensions/WEBGL_compressed_texture_etc/)             | texture compression formats         |
+| [`WEBGL_compressed_texture_astc`](https://registry.khronos.org/webgl/extensions/WEBGL_compressed_texture_astc/)           | texture compression formats         |
 
 ### Using Compressed Textures in WebGPU
 
