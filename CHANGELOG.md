@@ -14,6 +14,8 @@
 - Bake `KHR_texture_transform` rotations in the direction the extension defines. Before, `GLTFLoader` turned the UVs the opposite way.
 - Bake I3S mesh writer texture rotations in the same direction as `GLTFLoader`. Before, `encodeI3SMeshLayer` and SLPK conversion turned the UVs the opposite way.
 - Read FlatGeobuf `DateTime` columns as their ISO 8601 text. Before, `FlatGeobufLoader` threw `Cannot convert ... to a BigInt` for any file with a `DateTime` column.
+- Warn once at every log level when a removed top-level option such as `fetch` or `worker` is passed. Before, it was ignored without a message unless the log level was raised.
+- Read nested 3TZ and SLPK resources from the archive when the load options set `core.fetch`.
 
 ### v5.0.0
 

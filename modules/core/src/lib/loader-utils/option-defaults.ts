@@ -66,12 +66,12 @@ export const REMOVED_LOADER_OPTIONS = {
 
   shape: 'core.shape',
   batchSize: 'core.batchSize',
-  batchDebounceMs: '(removed; use core.batchMaxRowsPerSecond)',
+  batchDebounceMs: 'core.batchMaxRowsPerSecond',
   metadata: 'core.metadata',
   transforms: 'core.transforms',
 
   // Older deprecations
-  throws: 'nothrow',
+  throws: 'core.nothrow',
   dataType: '(no longer used)',
   uri: 'core.baseUrl',
 
@@ -86,6 +86,5 @@ export const REMOVED_LOADER_OPTIONS = {
   referrer: 'core.fetch.referrer',
   referrerPolicy: 'core.fetch.referrerPolicy',
   integrity: 'core.fetch.integrity',
-  keepalive: 'core.fetch.keepalive',
-  signal: 'core.fetch.signal'
+  keepalive: 'core.fetch.keepalive'
 };

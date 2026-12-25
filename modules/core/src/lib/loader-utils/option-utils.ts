@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) vis.gl contributors
 
+import type {Logger} from 'probe.gl/log';
 import {
   Loader,
   LoaderOptions,
@@ -151,8 +152,10 @@ function validateOptionsObject(
     if (!(key in defaultOptions) && !isLifecycleOption && !isWorkerUrlOption) {
       // Issue deprecation warnings
       if (key in deprecatedOptions) {
-        if (probeLog.level > 0) {
-          probeLog.warn(
+        // Removed top-level options are ignored, so warn at any log level. Loggers emit each warning once.
+        if (!id || probeLog.level > 0) {
+          const log = id ? probeLog : getOptionsLog(options);
+          log.warn(
             `${loaderName} loader option \'${prefix}${key}\' no longer supported, use \'${deprecatedOptions[key]}\'`
           )();
         }
@@ -166,6 +169,15 @@ function validateOptionsObject(
       }
     }
   }
+}
+
+/**
+ * Resolves the logger for removed option warnings: `core.log` in the validated options, or the
+ * global `core.log` when the options don't set one. `null` suppresses the warnings.
+ * @param options options being validated
+ */
+function getOptionsLog(options: LoaderOptions): Logger {
+  return getLoaderLog(options.core?.log === undefined ? getGlobalLoaderOptions() : options);
 }
 
 function findSimilarOption(optionKey: string, loaders: Loader[]): string {

@@ -217,8 +217,8 @@ The GeoArrow IPC loader and writer are available from `@loaders.gl/tables/geoarr
 ### Shared options under `core`
 
 Options shared by all loaders moved under `core`, for example `core: {fetch, worker}` in place
-of a top-level `fetch` or `worker`. A top-level shared option is ignored without a warning, so a
-`fetch: {headers}` that carries an API key sends no headers. See
+of a top-level `fetch` or `worker`. A top-level shared option is ignored, so a `fetch: {headers}`
+that carries an API key sends no headers. Each one logs a warning that names its replacement. See
 [Core options](./modules/core/api-reference/loader-options.md#core-options).
 
 ### Tile converter defaults to v5

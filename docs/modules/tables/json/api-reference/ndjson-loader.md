@@ -103,7 +103,7 @@ const table = await load(url, NDJSONLoader, {
 });
 
 const batches = await loadInBatches('ndjson.ndjson', NDJSONLoader, {
-  batchSize: 1000,
+  core: {batchSize: 1000},
   ndjson: {shape: 'arrow'}
 });
 ```

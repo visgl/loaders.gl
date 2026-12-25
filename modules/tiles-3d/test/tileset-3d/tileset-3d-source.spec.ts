@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: MIT AND Apache-2.0
 // Copyright vis.gl contributors
 
-import {expect, test} from 'vitest';
+import {MemoryLog} from 'probe.gl/log';
+import {expect, test, vi} from 'vitest';
 import {coreApi} from '@loaders.gl/core';
 import {
   createQueryParameterCredential,
@@ -916,6 +917,39 @@ test.each([
     {path: 'tileset.json', mode: undefined},
     {path: 'models/tile.b3dm', mode: undefined}
   ]);
+});
+test('IndexedArchiveTilesetSource reads nested resources from the archive when core.fetch is set', async () => {
+  const files: Record<string, string> = {'tileset.json': 'root', 'models/tile.b3dm': 'tile'};
+  const callerFetch = vi.fn(async () => new Response('network'));
+  const log = new MemoryLog();
+  const loader: LoaderWithParser = {
+    id: 'archive-root',
+    name: 'Archive root',
+    module: 'test',
+    version: 'latest',
+    extensions: [],
+    mimeTypes: [],
+    options: {},
+    parse: async (_data, options, context) => {
+      expect(options?.core?.log, 'other core options reach the loader').toBe(log);
+      return await (await context!.fetch('models/tile.b3dm')).text();
+    }
+  };
+  const archiveSource = new IndexedArchiveTilesetSource({
+    data: new Blob(['archive']),
+    fallbackFilename: 'tileset.3tz',
+    archiveExtension: '3tz',
+    rootPath: 'tileset.json',
+    parseArchive: async () => files,
+    getFile: async (archive, pathInArchive) =>
+      new TextEncoder().encode(archive[pathInArchive]).buffer,
+    getCoreApi: () => coreApi,
+    missingCoreApiMessage: 'missing core api'
+  });
+  const loadOptions = {core: {fetch: callerFetch, log}};
+  expect(await archiveSource.loadRoot('', loader, loadOptions)).toBe('tile');
+  expect(callerFetch).not.toHaveBeenCalled();
+  expect(log.messages, 'the source passes no removed options').toEqual([]);
 });
 test('IndexedArchiveTilesetSource resolves archive marker paths and local inputs', async () => {
   const encoder = new TextEncoder();

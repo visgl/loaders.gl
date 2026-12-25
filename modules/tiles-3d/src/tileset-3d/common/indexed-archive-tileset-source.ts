@@ -116,7 +116,7 @@ export class IndexedArchiveTilesetSource<ArchiveT> implements TilesetSourceResol
       loader,
       {
         ...loadOptions,
-        fetch: archiveFetch
+        core: {...loadOptions.core, fetch: archiveFetch}
       },
       {
         url: resourceUrl,

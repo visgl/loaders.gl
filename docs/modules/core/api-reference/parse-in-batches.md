@@ -95,7 +95,7 @@ Parse CSV in batches, requesting an initial metadata batch:
 import {fetchFile, parseInBatches} from '@loaders.gl/core';
 import {CSVLoader} from '@loaders.gl/tables/csv';
 
-const batchIterator = await parseInBatches(fetchFile(url), CSVLoader, {metadata: true});
+const batchIterator = await parseInBatches(fetchFile(url), CSVLoader, {core: {metadata: true}});
 for await (const batch of batchIterator) {
   switch (batch.batchType) {
     case 'metadata':
