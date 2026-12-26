@@ -13,6 +13,7 @@ import {
 import {ImageLoader} from '@loaders.gl/images/image';
 import {DracoLoader} from '@loaders.gl/scene/draco';
 import {LASLoader} from '@loaders.gl/pointclouds/las';
+import {OBJLoader} from '@loaders.gl/scene/obj';
 import {Tiles3DLoader} from '@loaders.gl/tiles-3d/3d-tiles';
 import {KMLLoader} from '@loaders.gl/geospatial/kml';
 import {JSONTableLoader} from '@loaders.gl/tables/json';
@@ -234,6 +235,41 @@ test('selectLoader#explicit loaders take priority over registered loaders', asyn
     expect(selectLoaderSync(body, [DracoLoader])).toBe(registeredLoader);
   } finally {
     registry.splice(registry.indexOf(registeredLoader), 1);
+  }
+});
+
+test.each([
+  'text/plain',
+  'application/octet-stream'
+])('selectLoader#registered URL extension beats an explicit loader matching only %s', async mimeType => {
+  const response = () => new Response('[1]', {headers: {'Content-Type': mimeType}});
+  const contextFor = (url: string) =>
+    getLoaderContext({url} as Parameters<typeof getLoaderContext>[0], {}, null);
+  const explicitLoader = {...OBJLoader, mimeTypes: [mimeType]};
+  const registry = getRegisteredLoaders();
+  const previousLoaders = registry.splice(0);
+  registerLoaders(JSONTableLoader);
+
+  try {
+    const json = contextFor('https://example.test/data.JSON');
+    expect(await selectLoader(response(), [explicitLoader], {}, json)).toBe(JSONTableLoader);
+    expect(selectLoaderSync(response(), [explicitLoader], {}, json)).toBe(JSONTableLoader);
+
+    // The explicit loader is kept when nothing better is known about the format
+    for (const [url, options] of [
+      ['https://example.test/model.obj', {}],
+      ['https://example.test/data.unknown', {}],
+      ['https://example.test/data.json', {core: {ignoreRegisteredLoaders: true}}],
+      ['https://example.test/data.json', {core: {mimeType}}]
+    ] as const) {
+      const context = contextFor(url);
+      expect(await selectLoader(response(), [explicitLoader], options, context)).toBe(
+        explicitLoader
+      );
+      expect(selectLoaderSync(response(), [explicitLoader], options, context)).toBe(explicitLoader);
+    }
+  } finally {
+    registry.splice(0, registry.length, ...previousLoaders);
   }
 });
 
