@@ -19,6 +19,8 @@ import {getRegisteredLoaders} from './register-loaders';
 import {stripQueryString} from '../utils/url-utils';
 
 const EXT_PATTERN = /\.([^.]+)$/;
+/** MIME types that servers use for many formats, so they say little about the actual format */
+const GENERIC_MIME_TYPES = ['text/plain', 'application/octet-stream'];
 
 // TODO - Need a variant that peeks at streams for parseInBatches
 // TODO - Detect multiple matching loaders? Use heuristics to grade matches?
@@ -65,7 +67,9 @@ export async function selectLoader(
   }
 
   let loader = await matchCandidates(loaders || []);
-  if (!loader && !options?.core?.ignoreRegisteredLoaders) {
+  if (loader) {
+    loader = preferRegisteredURLMatch(loader, data, options, context, operation);
+  } else if (!options?.core?.ignoreRegisteredLoaders) {
     loader = await matchCandidates(getRegisteredLoaders());
   }
 
@@ -119,7 +123,9 @@ export function selectLoaderSync(
   const candidates = loaders || [];
   normalizeLoaders(candidates);
   let loader = selectLoaderInternal(data, candidates, options, context, operation);
-  if (!loader && !options?.core?.ignoreRegisteredLoaders) {
+  if (loader) {
+    loader = preferRegisteredURLMatch(loader, data, options, context, operation);
+  } else if (!options?.core?.ignoreRegisteredLoaders) {
     loader = selectLoaderInternal(data, getRegisteredLoaders(), options, context, operation);
   }
 
@@ -129,6 +135,44 @@ export function selectLoaderSync(
   }
 
   return loader;
+}
+
+/**
+ * Replaces an explicit loader that accepts a generic MIME type, such as `text/plain`, with a
+ * registered loader matching the URL extension. Returns the explicit loader if its own URL rules
+ * match, or if the caller forced a MIME type or source type.
+ */
+function preferRegisteredURLMatch(
+  loader: Loader,
+  data: DataType,
+  options?: LoaderOptions,
+  context?: LoaderContext,
+  operation: 'parse' | 'source' = 'parse'
+): Loader {
+  const type = getResourceMIMEType(data).toLowerCase();
+  const url = stripQueryString(getResourceUrl(data)) || context?.url;
+  const sourceType =
+    options?.core && 'type' in options.core ? (options.core.type as string | undefined) : undefined;
+
+  if (
+    options?.core?.ignoreRegisteredLoaders ||
+    options?.core?.mimeType ||
+    (sourceType && sourceType !== 'auto') ||
+    !GENERIC_MIME_TYPES.includes(type) ||
+    !findLoaderByMIMEType([loader], type) ||
+    findLoaderByUrl([loader], url) ||
+    (url && loader.testURL?.(url))
+  ) {
+    return loader;
+  }
+
+  let registeredLoaders = getRegisteredLoaders();
+  normalizeLoaders(registeredLoaders);
+  // A source loader with its own URL test is not selected by extension when opening a source
+  if (operation === 'source') {
+    registeredLoaders = registeredLoaders.filter(candidate => !candidate.testURL);
+  }
+  return findLoaderByUrl(registeredLoaders, url) || loader;
 }
 
 /** Implements loaders selection logic */

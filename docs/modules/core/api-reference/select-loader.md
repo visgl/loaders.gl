@@ -55,6 +55,10 @@ Loader selection heuristics are based on:
 Selection searches the supplied loaders first. If none match, it searches the registered loaders
 unless `options.core.ignoreRegisteredLoaders` is `true`.
 
+One exception: if a supplied loader accepts the generic MIME type of a resource (`text/plain` or
+`application/octet-stream`) but not its URL extension, a registered loader that matches the extension is
+selected instead.
+
 ## Usage
 
 Select a loader from a list of provided loaders:
