@@ -87,6 +87,7 @@ BLANK applies to integer images only:
 
 - A scaled integer image (`Float32Array` or `Float64Array` output) has NaN for each BLANK pixel.
 - An unscaled integer image (`Uint8Array`, `Int16Array`, `Uint16Array`, `Int32Array` or `BigInt64Array`) keeps the BLANK value. The loader does not change it to NaN. Read `header.get('BLANK')` to find these pixels. For a `Uint16Array`, the BLANK pixels hold `BLANK + 32768`.
+- With `fits.blankToNaN: true`, an integer image with a BLANK keyword always returns float pixels. BITPIX 8 and 16 give `Float32Array`. BITPIX 32 and 64 give `Float64Array`, because `Float32Array` cannot hold all 32-bit integers exactly. Each pixel with the raw value BLANK becomes NaN, before BSCALE and BZERO. The other pixels keep their values. BITPIX 64 values above 2^53 lose precision.
 - A float image ignores BLANK. NaN is the null value of float pixels.
 
 Pixels keep the FITS order. The first row of `data` is FITS row 1, which is the bottom of the image. Flip the rows if you draw the image top-down.
@@ -120,6 +121,7 @@ When `CDELT1` or `CDELT2` is 0, the ratio terms use 1.
 | --- | --- | --- |
 | `fits.hdus` | all HDUs | HDU indexes to decode. The loader returns the headers of all HDUs. |
 | `fits.maxPixels` | `2 ** 28` | Largest pixel count of one image. Larger images throw before the loader allocates memory. A value that is not a finite number of 0 or more throws an error. |
+| `fits.blankToNaN` | `false` | When true, an integer image with a BLANK keyword returns `Float32Array` or `Float64Array` with NaN for each BLANK pixel. This includes unscaled, BZERO 32768 and tile-compressed integer images. Float images do not change. A value that is not a boolean throws an error. |
 
 ## Tile-compressed images
 

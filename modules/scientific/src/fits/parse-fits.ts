@@ -50,6 +50,10 @@ export async function parseFITS(
   if (typeof maxPixels !== 'number' || !Number.isFinite(maxPixels) || maxPixels < 0) {
     throw new Error(`FITS fits.maxPixels ${maxPixels} is not valid`);
   }
+  const blankToNaN = options?.fits?.blankToNaN ?? false;
+  if (typeof blankToNaN !== 'boolean') {
+    throw new Error(`FITS fits.blankToNaN ${blankToNaN} is not valid`);
+  }
   const hdus: FITSHDU[] = [];
   let offset = 0;
 
@@ -91,7 +95,8 @@ export async function parseFITS(
           heapBytes,
           header,
           index,
-          maxPixels
+          maxPixels,
+          blankToNaN
         ));
       } else {
         header = mapFITSCompressedImageHeader(header, index);
@@ -99,7 +104,7 @@ export async function parseFITS(
       hdus.push({index, type: 'image', header, image});
     } else {
       if (isSelected && (type === 'primary' || type === 'image') && size > 0) {
-        image = decodeFITSImage(dataBytes, header, {hduIndex: index, maxPixels});
+        image = decodeFITSImage(dataBytes, header, {hduIndex: index, maxPixels, blankToNaN});
       }
       hdus.push({index, type, header, image});
     }

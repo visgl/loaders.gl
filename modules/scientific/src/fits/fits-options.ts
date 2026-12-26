@@ -20,5 +20,11 @@ export type FITSLoaderOptions = LoaderOptions & {
      * Default: 2 ** 28 pixels.
      */
     maxPixels?: number;
+    /**
+     * When true, an integer image with a BLANK keyword returns float pixels with NaN for each
+     * BLANK pixel. Float images do not change. Default: false (unscaled integer output keeps
+     * the BLANK value).
+     */
+    blankToNaN?: boolean;
   };
 };

@@ -174,3 +174,105 @@ test('parseFITS rejects an empty buffer', async () => {
     'FITS file does not start with SIMPLE = T'
   );
 });
+
+/** Returns the constructor name and the bytes of a typed array, to compare two outputs. */
+function bytesOf(data: ArrayBufferView): [string, number[]] {
+  return [
+    data.constructor.name,
+    Array.from(new Uint8Array(data.buffer, data.byteOffset, data.byteLength))
+  ];
+}
+
+/** Integer images with a BLANK pixel at index 1, for each integer BITPIX. */
+const BLANK_CASES = [
+  {bitpix: 8, data: new Uint8Array([1, 200, 3]), extra: [card('BLANK', 200)]},
+  {bitpix: 16, data: bigEndian('int16', [1, -1, 3]), extra: [card('BLANK', -1)]},
+  {
+    bitpix: 16,
+    data: bigEndian('int16', [-32768, 7, 0]),
+    extra: [card('BZERO', 32768), card('BLANK', 7)]
+  },
+  {bitpix: 32, data: bigEndian('int32', [1, -99, 2147483647]), extra: [card('BLANK', -99)]},
+  {bitpix: 64, data: bigEndian('int64', [1n, -99n, 3n]), extra: [card('BLANK', -99)]},
+  {
+    bitpix: 32,
+    data: bigEndian('int32', [1, -99, 3]),
+    extra: [card('BZERO', 1), card('BLANK', -99)]
+  }
+];
+
+test('fits.blankToNaN false keeps the default output byte-equal', async () => {
+  for (const {bitpix, data, extra} of BLANK_CASES) {
+    const file = imageFile(bitpix, data, 3, extra);
+    const plain = (await parseFITS(file)).hdus[0].image!.data;
+    const off = (await parseFITS(file, {fits: {blankToNaN: false}})).hdus[0].image!.data;
+    expect(bytesOf(off)).toEqual(bytesOf(plain));
+  }
+});
+
+test.each([
+  [8, new Uint8Array([1, 200, 3]), [card('BLANK', 200)], Float32Array, [1, NaN, 3]],
+  [16, bigEndian('int16', [1, -1, -32768]), [card('BLANK', -1)], Float32Array, [1, NaN, -32768]],
+  [
+    32,
+    bigEndian('int32', [2147483647, -99, -2147483648]),
+    [card('BLANK', -99)],
+    Float64Array,
+    [2147483647, NaN, -2147483648]
+  ],
+  [
+    64,
+    bigEndian('int64', [2n ** 53n, -99n, -(2n ** 53n)]),
+    [card('BLANK', -99)],
+    Float64Array,
+    [2 ** 53, NaN, -(2 ** 53)]
+  ]
+] as const)('fits.blankToNaN maps BLANK to NaN in unscaled BITPIX %s', async (bitpix, data, extra, ArrayType, expected) => {
+  const file = imageFile(bitpix, data, 3, [...extra]);
+  const image = (await parseFITS(file, {fits: {blankToNaN: true}})).hdus[0].image!;
+  expect(image.data).toBeInstanceOf(ArrayType);
+  expect(Array.from(image.data as ArrayLike<number>)).toEqual(expected);
+  expect(image.bitpix).toBe(bitpix);
+});
+
+test('fits.blankToNaN maps BLANK to NaN before BZERO 32768', async () => {
+  // The raw value 7 is BLANK. The raw value -32761 becomes 7 after BZERO, and stays a number.
+  const file = imageFile(16, bigEndian('int16', [-32768, 7, -32761, 32767]), 4, [
+    card('BZERO', 32768),
+    card('BLANK', 7)
+  ]);
+  const data = (await parseFITS(file, {fits: {blankToNaN: true}})).hdus[0].image!.data;
+  expect(data).toBeInstanceOf(Float32Array);
+  expect(Array.from(data as Float32Array)).toEqual([0, NaN, 7, 65535]);
+});
+
+test('fits.blankToNaN does not change scaled integer output', async () => {
+  const file = imageFile(16, bigEndian('int16', [1, -1, 3]), 3, [
+    card('BSCALE', 0.5),
+    card('BZERO', 10),
+    card('BLANK', -1)
+  ]);
+  const plain = (await parseFITS(file)).hdus[0].image!.data;
+  const data = (await parseFITS(file, {fits: {blankToNaN: true}})).hdus[0].image!.data;
+  expect(bytesOf(data)).toEqual(bytesOf(plain));
+  expect(Array.from(data as Float32Array)).toEqual([10.5, NaN, 11.5]);
+});
+
+test('fits.blankToNaN does not change float images or images without BLANK', async () => {
+  const float = imageFile(-32, bigEndian('float32', [1, -99, 3]), 3, [card('BLANK', -99)]);
+  const floatData = (await parseFITS(float, {fits: {blankToNaN: true}})).hdus[0].image!.data;
+  expect(floatData).toBeInstanceOf(Float32Array);
+  expect(Array.from(floatData as Float32Array)).toEqual([1, -99, 3]);
+
+  const noBlank = imageFile(16, bigEndian('int16', [1, -1, 3]), 3);
+  const plain = (await parseFITS(noBlank)).hdus[0].image!.data;
+  const data = (await parseFITS(noBlank, {fits: {blankToNaN: true}})).hdus[0].image!.data;
+  expect(bytesOf(data)).toEqual(bytesOf(plain));
+});
+
+test('fits.blankToNaN rejects a value that is not a boolean', async () => {
+  const file = imageFile(8, new Uint8Array([1, 2, 3]), 3);
+  await expect(parseFITS(file, {fits: {blankToNaN: 1 as unknown as boolean}})).rejects.toThrow(
+    'FITS fits.blankToNaN 1 is not valid'
+  );
+});
