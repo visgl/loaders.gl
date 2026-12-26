@@ -147,7 +147,9 @@ export function parsePMTilesHeader(
   // Application can optionally include the raw header and metadata.
   if (options?.includeFormatHeader) {
     metadata.formatHeader = header;
-    metadata.formatMetadata = metadata;
+    if (pmtilesMetadata) {
+      metadata.formatMetadata = pmtilesMetadata;
+    }
   }
 
   return metadata;
