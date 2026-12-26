@@ -18,1727 +18,1725 @@
     "types": [
       "node"
     ],
-    "ignoreDeprecations": "6.0",
-    "baseUrl": ".",
     "paths": {
       "@loaders.gl/tiles-3d/tiles-3d-source": [
-        "modules/tiles-3d/src/tileset-3d/format-3d-tiles/tiles-3d-source.ts"
+        "./modules/tiles-3d/src/tileset-3d/format-3d-tiles/tiles-3d-source.ts"
       ],
       "@loaders.gl/tiles-3d/i3s-source": [
-        "modules/tiles-3d/src/tileset-3d/format-i3s/i3s-source.ts"
+        "./modules/tiles-3d/src/tileset-3d/format-i3s/i3s-source.ts"
       ],
       "@loaders.gl/raster/quantized-mesh/parser": [
-        "modules/raster/src/terrain/quantized-mesh-loader.ts"
+        "./modules/raster/src/terrain/quantized-mesh-loader.ts"
       ],
       "@loaders.gl/raster/terrain/parser": [
-        "modules/raster/src/terrain/terrain-loader.ts"
+        "./modules/raster/src/terrain/terrain-loader.ts"
       ],
       "@loaders.gl/raster/lerc/parser": [
-        "modules/raster/src/lerc/lerc-loader.ts"
+        "./modules/raster/src/lerc/lerc-loader.ts"
       ],
       "@loaders.gl/raster/geotiff/raster-parser": [
-        "modules/raster/src/geotiff/geotiff-raster-loader.ts"
+        "./modules/raster/src/geotiff/geotiff-raster-loader.ts"
       ],
       "@loaders.gl/raster/geotiff/parser": [
-        "modules/raster/src/geotiff/geotiff-loader.ts"
+        "./modules/raster/src/geotiff/geotiff-loader.ts"
       ],
       "@loaders.gl/documents/markdown/parser": [
-        "modules/documents/src/markdown-loader.ts"
+        "./modules/documents/src/markdown-loader.ts"
       ],
       "@loaders.gl/documents/bson/parser": [
-        "modules/documents/src/bson-loader.ts"
+        "./modules/documents/src/bson-loader.ts"
       ],
       "@loaders.gl/documents/html/parser": [
-        "modules/documents/src/html-loader.ts"
+        "./modules/documents/src/html-loader.ts"
       ],
       "@loaders.gl/documents/toml/parser": [
-        "modules/documents/src/toml-loader.ts"
+        "./modules/documents/src/toml-loader.ts"
       ],
       "@loaders.gl/documents/yaml/parser": [
-        "modules/documents/src/yaml-loader.ts"
+        "./modules/documents/src/yaml-loader.ts"
       ],
       "@loaders.gl/documents/xml/parser": [
-        "modules/documents/src/xml-loader.ts"
+        "./modules/documents/src/xml-loader.ts"
       ],
       "@loaders.gl/documents/json/parser": [
-        "modules/documents/src/json-loader.ts"
+        "./modules/documents/src/json-loader.ts"
       ],
       "zarr": [
-        "node_modules/zarr/types/zarr.d.ts"
+        "./node_modules/zarr/types/zarr.d.ts"
       ],
       "@loaders.gl/archives/zip/bundled": [
-        "modules/archives/src/zip/bundled.ts"
+        "./modules/archives/src/zip/bundled.ts"
       ],
       "@loaders.gl/archives/tar/bundled": [
-        "modules/archives/src/tar/bundled.ts"
+        "./modules/archives/src/tar/bundled.ts"
       ],
       "@loaders.gl/graphs/graphml/bundled": [
-        "modules/graphs/src/graphml-bundled.ts"
+        "./modules/graphs/src/graphml-bundled.ts"
       ],
       "@loaders.gl/graphs/dot/bundled": [
-        "modules/graphs/src/dot-bundled.ts"
+        "./modules/graphs/src/dot-bundled.ts"
       ],
       "@loaders.gl/graphs/gexf/bundled": [
-        "modules/graphs/src/gexf-bundled.ts"
+        "./modules/graphs/src/gexf-bundled.ts"
       ],
       "@loaders.gl/graphs/swmm/bundled": [
-        "modules/graphs/src/swmm-bundled.ts"
+        "./modules/graphs/src/swmm-bundled.ts"
       ],
       "@loaders.gl/traces/chrome-trace/bundled": [
-        "modules/traces/src/chrome-trace-bundled-entry.ts"
+        "./modules/traces/src/chrome-trace-bundled-entry.ts"
       ],
       "@loaders.gl/traces/otlp/bundled": [
-        "modules/traces/src/otlp-bundled.ts"
+        "./modules/traces/src/otlp-bundled.ts"
       ],
       "@loaders.gl/traces/jaeger/bundled": [
-        "modules/traces/src/jaeger-bundled.ts"
+        "./modules/traces/src/jaeger-bundled.ts"
       ],
       "@loaders.gl/traces/zipkin/bundled": [
-        "modules/traces/src/zipkin-bundled.ts"
+        "./modules/traces/src/zipkin-bundled.ts"
       ],
       "@loaders.gl/traces/perfetto/bundled": [
-        "modules/traces/src/perfetto-bundled.ts"
+        "./modules/traces/src/perfetto-bundled.ts"
       ],
       "@loaders.gl/arcgis/feature-service/bundled": [
-        "modules/arcgis/src/feature-service/bundled.ts"
+        "./modules/arcgis/src/feature-service/bundled.ts"
       ],
       "@loaders.gl/arcgis/image-service/bundled": [
-        "modules/arcgis/src/image-service/bundled.ts"
+        "./modules/arcgis/src/image-service/bundled.ts"
       ],
       "@loaders.gl/arcgis/map-service/bundled": [
-        "modules/arcgis/src/map-service/bundled.ts"
+        "./modules/arcgis/src/map-service/bundled.ts"
       ],
       "@loaders.gl/arcgis/scene-service/bundled": [
-        "modules/arcgis/src/scene-service/bundled.ts"
+        "./modules/arcgis/src/scene-service/bundled.ts"
       ],
       "@loaders.gl/arcgis/vector-tile-service/bundled": [
-        "modules/arcgis/src/vector-tile-service/bundled.ts"
+        "./modules/arcgis/src/vector-tile-service/bundled.ts"
       ],
       "@loaders.gl/images/crunch/bundled": [
-        "modules/images/src/crunch/bundled-entry.ts"
+        "./modules/images/src/crunch/bundled-entry.ts"
       ],
       "@loaders.gl/ogc/stac/bundled": [
-        "modules/ogc/src/stac/bundled.ts"
+        "./modules/ogc/src/stac/bundled.ts"
       ],
       "@loaders.gl/ogc/csw/bundled": [
-        "modules/ogc/src/csw/bundled.ts"
+        "./modules/ogc/src/csw/bundled.ts"
       ],
       "@loaders.gl/ogc/wmts/bundled": [
-        "modules/ogc/src/wmts/bundled.ts"
+        "./modules/ogc/src/wmts/bundled.ts"
       ],
       "@loaders.gl/ogc/wfs/bundled": [
-        "modules/ogc/src/wfs/bundled.ts"
+        "./modules/ogc/src/wfs/bundled.ts"
       ],
       "@loaders.gl/ogc/gml/bundled": [
-        "modules/ogc/src/gml/bundled.ts"
+        "./modules/ogc/src/gml/bundled.ts"
       ],
       "@loaders.gl/scientific/pdb": [
-        "modules/scientific/src/pdb/metadata-entry.ts"
+        "./modules/scientific/src/pdb/metadata-entry.ts"
       ],
       "@loaders.gl/splats/rad": [
-        "modules/splats/src/rad/metadata-entry.ts"
+        "./modules/splats/src/rad/metadata-entry.ts"
       ],
       "@loaders.gl/splats/rad/bundled": [
-        "modules/splats/src/rad/bundled-entry.ts"
+        "./modules/splats/src/rad/bundled-entry.ts"
       ],
       "@loaders.gl/splats/splat": [
-        "modules/splats/src/splat/metadata-entry.ts"
+        "./modules/splats/src/splat/metadata-entry.ts"
       ],
       "@loaders.gl/splats/splat/bundled": [
-        "modules/splats/src/splat/bundled.ts"
+        "./modules/splats/src/splat/bundled.ts"
       ],
       "@loaders.gl/splats/ksplat": [
-        "modules/splats/src/ksplat/metadata-entry.ts"
+        "./modules/splats/src/ksplat/metadata-entry.ts"
       ],
       "@loaders.gl/splats/ksplat/bundled": [
-        "modules/splats/src/ksplat/bundled.ts"
+        "./modules/splats/src/ksplat/bundled.ts"
       ],
       "@loaders.gl/splats/spz": [
-        "modules/splats/src/spz/metadata-entry.ts"
+        "./modules/splats/src/spz/metadata-entry.ts"
       ],
       "@loaders.gl/splats/spz/bundled": [
-        "modules/splats/src/spz/bundled-entry.ts"
+        "./modules/splats/src/spz/bundled-entry.ts"
       ],
       "@loaders.gl/tiles-3d/copc/bundled": [
-        "modules/tiles-3d/src/copc/bundled.ts"
+        "./modules/tiles-3d/src/copc/bundled.ts"
       ],
       "@loaders.gl/tiles-3d/point-cloud/bundled": [
-        "modules/tiles-3d/src/point-cloud/bundled.ts"
+        "./modules/tiles-3d/src/point-cloud/bundled.ts"
       ],
       "@loaders.gl/core/null": [
-        "modules/core/src/null-loader-metadata.ts"
+        "./modules/core/src/null-loader-metadata.ts"
       ],
       "@loaders.gl/core/null/bundled": [
-        "modules/core/src/null-loader.ts"
+        "./modules/core/src/null-loader.ts"
       ],
       "@loaders.gl/core/json": [
-        "modules/core/src/loader-utils/json-loader-metadata.ts"
+        "./modules/core/src/loader-utils/json-loader-metadata.ts"
       ],
       "@loaders.gl/core/json/bundled": [
-        "modules/core/src/loader-utils/json-loader.ts"
+        "./modules/core/src/loader-utils/json-loader.ts"
       ],
       "@loaders.gl/core/api": [
-        "modules/core/src/api.ts"
+        "./modules/core/src/api.ts"
       ],
       "@loaders.gl/tables": [
-        "modules/tables/src"
+        "./modules/tables/src"
       ],
       "@loaders.gl/tables/csv": [
-        "modules/tables/src/csv/metadata-entry.ts"
+        "./modules/tables/src/csv/metadata-entry.ts"
       ],
       "@loaders.gl/tables/avro": [
-        "modules/tables/src/avro/metadata-entry.ts"
+        "./modules/tables/src/avro/metadata-entry.ts"
       ],
       "@loaders.gl/tables/excel": [
-        "modules/tables/src/excel"
+        "./modules/tables/src/excel"
       ],
       "@loaders.gl/tables/arrow": [
-        "modules/tables/src/arrow/metadata-entry.ts"
+        "./modules/tables/src/arrow/metadata-entry.ts"
       ],
       "@loaders.gl/tables/json": [
-        "modules/tables/src/json/metadata-entry.ts"
+        "./modules/tables/src/json/metadata-entry.ts"
       ],
       "@loaders.gl/tables/lance": [
-        "modules/tables/src/lance/metadata-entry.ts"
+        "./modules/tables/src/lance/metadata-entry.ts"
       ],
       "@loaders.gl/tables/orc": [
-        "modules/tables/src/orc/metadata-entry.ts"
+        "./modules/tables/src/orc/metadata-entry.ts"
       ],
       "@loaders.gl/tables/parquet": [
-        "modules/tables/src/parquet/index.ts"
+        "./modules/tables/src/parquet/index.ts"
       ],
       "@loaders.gl/tables/*": [
-        "modules/tables/src/*"
+        "./modules/tables/src/*"
       ],
       "@loaders.gl/geospatial": [
-        "modules/geospatial/src/index.ts"
+        "./modules/geospatial/src/index.ts"
       ],
       "@loaders.gl/geospatial/kml": [
-        "modules/geospatial/src/kml/metadata-entry.ts"
+        "./modules/geospatial/src/kml/metadata-entry.ts"
       ],
       "@loaders.gl/geospatial/gpx": [
-        "modules/geospatial/src/gpx/metadata-entry.ts"
+        "./modules/geospatial/src/gpx/metadata-entry.ts"
       ],
       "@loaders.gl/geospatial/topojson": [
-        "modules/geospatial/src/topojson/metadata-entry.ts"
+        "./modules/geospatial/src/topojson/metadata-entry.ts"
       ],
       "@loaders.gl/geospatial/topojson/parser": [
-        "modules/geospatial/src/topojson/topojson-loader.ts"
+        "./modules/geospatial/src/topojson/topojson-loader.ts"
       ],
       "@loaders.gl/geospatial/topojson/bundled": [
-        "modules/geospatial/src/topojson/bundled-entry.ts"
+        "./modules/geospatial/src/topojson/bundled-entry.ts"
       ],
       "@loaders.gl/geospatial/tcx": [
-        "modules/geospatial/src/tcx/metadata-entry.ts"
+        "./modules/geospatial/src/tcx/metadata-entry.ts"
       ],
       "@loaders.gl/geospatial/kmz": [
-        "modules/geospatial/src/kmz/metadata-entry.ts"
+        "./modules/geospatial/src/kmz/metadata-entry.ts"
       ],
       "@loaders.gl/geospatial/shapefile": [
-        "modules/geospatial/src/shapefile/metadata-entry.ts"
+        "./modules/geospatial/src/shapefile/metadata-entry.ts"
       ],
       "@loaders.gl/geospatial/shp": [
-        "modules/geospatial/src/shp/metadata-entry.ts"
+        "./modules/geospatial/src/shp/metadata-entry.ts"
       ],
       "@loaders.gl/geospatial/dbf": [
-        "modules/geospatial/src/dbf/metadata-entry.ts"
+        "./modules/geospatial/src/dbf/metadata-entry.ts"
       ],
       "@loaders.gl/geospatial/flatgeobuf": [
-        "modules/geospatial/src/flatgeobuf/metadata-entry.ts"
+        "./modules/geospatial/src/flatgeobuf/metadata-entry.ts"
       ],
       "@loaders.gl/geospatial/geopackage": [
-        "modules/geospatial/src/geopackage/metadata-entry.ts"
+        "./modules/geospatial/src/geopackage/metadata-entry.ts"
       ],
       "@loaders.gl/geospatial/*": [
-        "modules/geospatial/src/*"
+        "./modules/geospatial/src/*"
       ],
       "@loaders.gl/graphs/dot-loader": [
-        "modules/graphs/src/dot-loader.ts"
+        "./modules/graphs/src/dot-loader.ts"
       ],
       "@loaders.gl/graphs": [
-        "modules/graphs/src"
+        "./modules/graphs/src"
       ],
       "@loaders.gl/graphs/graphml-loader": [
-        "modules/graphs/src/graphml-loader.ts"
+        "./modules/graphs/src/graphml-loader.ts"
       ],
       "@loaders.gl/graphs/gexf-loader": [
-        "modules/graphs/src/gexf-loader.ts"
+        "./modules/graphs/src/gexf-loader.ts"
       ],
       "@loaders.gl/graphs/swmm-loader": [
-        "modules/graphs/src/swmm-loader.ts"
+        "./modules/graphs/src/swmm-loader.ts"
       ],
       "@loaders.gl/graphs/swmm-output-loader": [
-        "modules/graphs/src/swmm-output-loader.ts"
+        "./modules/graphs/src/swmm-output-loader.ts"
       ],
       "@loaders.gl/arcgis": [
-        "modules/arcgis/src"
+        "./modules/arcgis/src"
       ],
       "@loaders.gl/arcgis/items": [
-        "modules/arcgis/src/arcgis-items.ts"
+        "./modules/arcgis/src/arcgis-items.ts"
       ],
       "@loaders.gl/arcgis/authentication": [
-        "modules/arcgis/src/authentication.ts"
+        "./modules/arcgis/src/authentication.ts"
       ],
       "@loaders.gl/arcgis/discovery": [
-        "modules/arcgis/src/discovery.ts"
+        "./modules/arcgis/src/discovery.ts"
       ],
       "@loaders.gl/arcgis/scene-aggregation": [
-        "modules/arcgis/src/arcgis/arcgis-scene-aggregation.ts"
+        "./modules/arcgis/src/arcgis/arcgis-scene-aggregation.ts"
       ],
       "@loaders.gl/arcgis/bundled": [
-        "modules/arcgis/src/bundled.ts"
+        "./modules/arcgis/src/bundled.ts"
       ],
       "@loaders.gl/arcgis/arcgis-feature-server-loader": [
-        "modules/arcgis/src/arcgis-feature-server-loader.ts"
+        "./modules/arcgis/src/arcgis-feature-server-loader.ts"
       ],
       "@loaders.gl/arcgis/arcgis-image-server-loader": [
-        "modules/arcgis/src/arcgis/arcgis-image-server-loader.ts"
+        "./modules/arcgis/src/arcgis/arcgis-image-server-loader.ts"
       ],
       "@loaders.gl/arcgis/arcgis-image-tile-loader": [
-        "modules/arcgis/src/arcgis/arcgis-image-tile-loader.ts"
+        "./modules/arcgis/src/arcgis/arcgis-image-tile-loader.ts"
       ],
       "@loaders.gl/arcgis/arcgis-map-tile-loader": [
-        "modules/arcgis/src/arcgis/arcgis-map-tile-loader.ts"
+        "./modules/arcgis/src/arcgis/arcgis-map-tile-loader.ts"
       ],
       "@loaders.gl/arcgis/arcgis-scene-server-loader": [
-        "modules/arcgis/src/arcgis/arcgis-scene-server-loader.ts"
+        "./modules/arcgis/src/arcgis/arcgis-scene-server-loader.ts"
       ],
       "@loaders.gl/arcgis/arcgis-vector-tile-server-loader": [
-        "modules/arcgis/src/arcgis/arcgis-vector-tile-server-loader.ts"
+        "./modules/arcgis/src/arcgis/arcgis-vector-tile-server-loader.ts"
       ],
       "@loaders.gl/core/constants": [
-        "modules/core/src/constants"
+        "./modules/core/src/constants"
       ],
       "@loaders.gl/core/worker-utils": [
-        "modules/core/src/worker-utils"
+        "./modules/core/src/worker-utils"
       ],
       "@loaders.gl/core/worker-utils/test": [
-        "modules/core/test/worker-utils"
+        "./modules/core/test/worker-utils"
       ],
       "@loaders.gl/core/loader-utils/tile-grid": [
-        "modules/core/src/loader-utils/tile-grid"
+        "./modules/core/src/loader-utils/tile-grid"
       ],
       "@loaders.gl/core/loader-utils": [
-        "modules/core/src/loader-utils"
+        "./modules/core/src/loader-utils"
       ],
       "@loaders.gl/core/loader-utils/test": [
-        "modules/core/test/loader-utils"
+        "./modules/core/test/loader-utils"
       ],
       "@loaders.gl/core/polyfills": [
-        "modules/core/src/polyfills"
+        "./modules/core/src/polyfills"
       ],
       "@loaders.gl/core/polyfills/test": [
-        "modules/core/test/polyfills"
+        "./modules/core/test/polyfills"
       ],
       "@loaders.gl/core": [
-        "modules/core/src"
+        "./modules/core/src"
       ],
       "@loaders.gl/core/lib/*": [
-        "modules/core/src/lib/*"
+        "./modules/core/src/lib/*"
       ],
       "@loaders.gl/core/test": [
-        "modules/core/test"
+        "./modules/core/test"
       ],
       "@loaders.gl/test-utils/vitest": [
-        "test/vitest-async-test-utils.ts"
+        "./test/vitest-async-test-utils.ts"
       ],
       "@loaders.gl/deck-layers": [
-        "modules/deck-layers/src"
+        "./modules/deck-layers/src"
       ],
       "@loaders.gl/compression": [
-        "modules/compression/src"
+        "./modules/compression/src"
       ],
       "@loaders.gl/compression/*": [
-        "modules/compression/src/*"
+        "./modules/compression/src/*"
       ],
       "@loaders.gl/compression/test": [
-        "modules/compression/test"
+        "./modules/compression/test"
       ],
       "@loaders.gl/tiles-3d/copc": [
-        "modules/tiles-3d/src/copc/metadata-entry.ts"
+        "./modules/tiles-3d/src/copc/metadata-entry.ts"
       ],
       "@loaders.gl/tiles-3d/copc/test": [
-        "modules/tiles-3d/test/copc"
+        "./modules/tiles-3d/test/copc"
       ],
       "@loaders.gl/crypto": [
-        "modules/crypto/src"
+        "./modules/crypto/src"
       ],
       "@loaders.gl/crypto/test": [
-        "modules/crypto/test"
+        "./modules/crypto/test"
       ],
       "@loaders.gl/tiles-3d/3d-tiles": [
-        "modules/tiles-3d/src/3d-tiles/metadata-entry.ts"
+        "./modules/tiles-3d/src/3d-tiles/metadata-entry.ts"
       ],
       "@loaders.gl/3d-tiles": [
-        "modules/tiles-3d/src/3d-tiles"
+        "./modules/tiles-3d/src/3d-tiles"
       ],
       "@loaders.gl/tiles-3d/3d-tiles/test": [
-        "modules/tiles-3d/test/3d-tiles"
+        "./modules/tiles-3d/test/3d-tiles"
       ],
       "@loaders.gl/scene/draco/test": [
-        "modules/scene/test/draco"
+        "./modules/scene/test/draco"
       ],
       "@loaders.gl/raster/geotiff": [
-        "modules/raster/src/geotiff/metadata-entry.ts"
+        "./modules/raster/src/geotiff/metadata-entry.ts"
       ],
       "@loaders.gl/raster/test/geotiff": [
-        "modules/raster/test/geotiff"
+        "./modules/raster/test/geotiff"
       ],
       "@loaders.gl/scene/gltf": [
-        "modules/scene/src/gltf/metadata-entry.ts"
+        "./modules/scene/src/gltf/metadata-entry.ts"
       ],
       "@loaders.gl/scene/gltf/test": [
-        "modules/scene/test/gltf"
+        "./modules/scene/test/gltf"
       ],
       "@loaders.gl/images/test": [
-        "modules/images/test"
+        "./modules/images/test"
       ],
       "@loaders.gl/images/*": [
-        "modules/images/src/*"
+        "./modules/images/src/*"
       ],
       "@loaders.gl/images": [
-        "modules/images/src"
+        "./modules/images/src"
       ],
       "@loaders.gl/tiles-3d/i3s": [
-        "modules/tiles-3d/src/i3s/metadata-entry.ts"
+        "./modules/tiles-3d/src/i3s/metadata-entry.ts"
       ],
       "@loaders.gl/tiles-3d/i3s/*": [
-        "modules/tiles-3d/src/i3s/*"
+        "./modules/tiles-3d/src/i3s/*"
       ],
       "@loaders.gl/tiles-3d/i3s/test": [
-        "modules/tiles-3d/test/i3s"
+        "./modules/tiles-3d/test/i3s"
       ],
       "@loaders.gl/documents/test/config": [
-        "modules/documents/test/config"
+        "./modules/documents/test/config"
       ],
       "@loaders.gl/pointclouds/las": [
-        "modules/pointclouds/src/las/metadata-entry.ts"
+        "./modules/pointclouds/src/las/metadata-entry.ts"
       ],
       "@loaders.gl/pointclouds/las/*": [
-        "modules/pointclouds/src/las/*"
+        "./modules/pointclouds/src/las/*"
       ],
       "@loaders.gl/pointclouds/las/test": [
-        "modules/pointclouds/test/las"
+        "./modules/pointclouds/test/las"
       ],
       "@loaders.gl/raster/lerc": [
-        "modules/raster/src/lerc/metadata-entry.ts"
+        "./modules/raster/src/lerc/metadata-entry.ts"
       ],
       "@loaders.gl/raster/test/lerc": [
-        "modules/raster/test/lerc"
+        "./modules/raster/test/lerc"
       ],
       "@loaders.gl/tiles/mlt": [
-        "modules/tiles/src/mlt/metadata-entry.ts"
+        "./modules/tiles/src/mlt/metadata-entry.ts"
       ],
       "@loaders.gl/tiles/mlt/test": [
-        "modules/tiles/test/mlt"
+        "./modules/tiles/test/mlt"
       ],
       "@loaders.gl/tiles/mvt": [
-        "modules/tiles/src/mvt/metadata-entry.ts"
+        "./modules/tiles/src/mvt/metadata-entry.ts"
       ],
       "@loaders.gl/tiles/arrow-table-tile-loader": [
-        "modules/tiles/src/mvt/arrow-table-tile-loader.ts"
+        "./modules/tiles/src/mvt/arrow-table-tile-loader.ts"
       ],
       "@loaders.gl/tiles/mvt-geojson-loader": [
-        "modules/tiles/src/mvt/mvt-geojson-loader.ts"
+        "./modules/tiles/src/mvt/mvt-geojson-loader.ts"
       ],
       "@loaders.gl/tiles/mvt/test": [
-        "modules/tiles/test/mvt"
+        "./modules/tiles/test/mvt"
       ],
       "@loaders.gl/scientific": [
-        "modules/scientific/src"
+        "./modules/scientific/src"
       ],
       "@loaders.gl/scientific/*": [
-        "modules/scientific/src/*"
+        "./modules/scientific/src/*"
       ],
       "@loaders.gl/scientific/test": [
-        "modules/scientific/test"
+        "./modules/scientific/test"
       ],
       "@loaders.gl/scientific/test/*": [
-        "modules/scientific/test/*"
+        "./modules/scientific/test/*"
       ],
       "@loaders.gl/scene/colmap": [
-        "modules/scene/src/colmap/metadata-entry.ts"
+        "./modules/scene/src/colmap/metadata-entry.ts"
       ],
       "@loaders.gl/scene/colmap/parser": [
-        "modules/scene/src/colmap/colmap-loader.ts"
+        "./modules/scene/src/colmap/colmap-loader.ts"
       ],
       "@loaders.gl/scene/colmap/source": [
-        "modules/scene/src/colmap/colmap-source.ts"
+        "./modules/scene/src/colmap/colmap-source.ts"
       ],
       "@loaders.gl/scene/colmap/bundled": [
-        "modules/scene/src/colmap/bundled.ts"
+        "./modules/scene/src/colmap/bundled.ts"
       ],
       "@loaders.gl/scene/obj": [
-        "modules/scene/src/obj/metadata-entry.ts"
+        "./modules/scene/src/obj/metadata-entry.ts"
       ],
       "@loaders.gl/scene/obj/test": [
-        "modules/scene/test/obj"
+        "./modules/scene/test/obj"
       ],
       "@loaders.gl/pointclouds/pcd": [
-        "modules/pointclouds/src/pcd/metadata-entry.ts"
+        "./modules/pointclouds/src/pcd/metadata-entry.ts"
       ],
       "@loaders.gl/pointclouds/pcd/test": [
-        "modules/pointclouds/test/pcd"
+        "./modules/pointclouds/test/pcd"
       ],
       "@loaders.gl/tiles/pmtiles": [
-        "modules/tiles/src/pmtiles/metadata-entry.ts"
+        "./modules/tiles/src/pmtiles/metadata-entry.ts"
       ],
       "@loaders.gl/tiles/pmtiles/test": [
-        "modules/tiles/test/pmtiles"
+        "./modules/tiles/test/pmtiles"
       ],
       "@loaders.gl/sql": [
-        "modules/sql/src"
+        "./modules/sql/src"
       ],
       "@loaders.gl/sql/test": [
-        "modules/sql/test"
+        "./modules/sql/test"
       ],
       "@loaders.gl/pointclouds/ply": [
-        "modules/pointclouds/src/ply/metadata-entry.ts"
+        "./modules/pointclouds/src/ply/metadata-entry.ts"
       ],
       "@loaders.gl/pointclouds/ply/test": [
-        "modules/pointclouds/test/ply"
+        "./modules/pointclouds/test/ply"
       ],
       "@loaders.gl/splats": [
-        "modules/splats/src"
+        "./modules/splats/src"
       ],
       "@loaders.gl/splats/*": [
-        "modules/splats/src/*"
+        "./modules/splats/src/*"
       ],
       "@loaders.gl/splats/test": [
-        "modules/splats/test"
+        "./modules/splats/test"
       ],
       "@loaders.gl/scene/*": [
-        "modules/scene/src/*"
+        "./modules/scene/src/*"
       ],
       "@loaders.gl/scene/test": [
-        "modules/scene/test"
+        "./modules/scene/test"
       ],
       "@loaders.gl/tiles-3d/potree-loader": [
-        "modules/tiles-3d/src/potree/potree-loader.ts"
+        "./modules/tiles-3d/src/potree/potree-loader.ts"
       ],
       "@loaders.gl/tiles-3d/potree": [
-        "modules/tiles-3d/src/potree/metadata-entry.ts"
+        "./modules/tiles-3d/src/potree/metadata-entry.ts"
       ],
       "@loaders.gl/tiles-3d/potree/test": [
-        "modules/tiles-3d/test/potree"
+        "./modules/tiles-3d/test/potree"
       ],
       "@loaders.gl/tiles-3d/point-cloud-tile-source": [
-        "modules/tiles-3d/src/point-cloud-tile-source.ts"
+        "./modules/tiles-3d/src/point-cloud-tile-source.ts"
       ],
       "@loaders.gl/tiles-3d/point-cloud-tile-loader": [
-        "modules/tiles-3d/src/point-cloud-tile-loader.ts"
+        "./modules/tiles-3d/src/point-cloud-tile-loader.ts"
       ],
       "@loaders.gl/tiles": [
-        "modules/tiles/src"
+        "./modules/tiles/src"
       ],
       "@loaders.gl/tiles/test": [
-        "modules/tiles/test"
+        "./modules/tiles/test"
       ],
       "@loaders.gl/tile-converter": [
-        "apps/tile-converter/src"
+        "./apps/tile-converter/src"
       ],
       "@loaders.gl/tile-converter/v5": [
-        "apps/tile-converter/src/v5/index.ts"
+        "./apps/tile-converter/src/v5/index.ts"
       ],
       "@loaders.gl/tile-converter/v5/browser": [
-        "apps/tile-converter/src/v5/browser.ts"
+        "./apps/tile-converter/src/v5/browser.ts"
       ],
       "@loaders.gl/tile-converter/v5/core": [
-        "apps/tile-converter/src/v5/core.ts"
+        "./apps/tile-converter/src/v5/core.ts"
       ],
       "@loaders.gl/tile-converter/v5/adapters": [
-        "apps/tile-converter/src/v5/adapters.ts"
+        "./apps/tile-converter/src/v5/adapters.ts"
       ],
       "@loaders.gl/tile-converter/test": [
-        "apps/tile-converter/test"
+        "./apps/tile-converter/test"
       ],
       "@loaders.gl/raster/terrain": [
-        "modules/raster/src/terrain/metadata-entry.ts"
+        "./modules/raster/src/terrain/metadata-entry.ts"
       ],
       "@loaders.gl/raster/test/terrain": [
-        "modules/raster/test/terrain"
+        "./modules/raster/test/terrain"
       ],
       "@loaders.gl/traces": [
-        "modules/traces/src"
+        "./modules/traces/src"
       ],
       "@loaders.gl/traces/*": [
-        "modules/traces/src/*"
+        "./modules/traces/src/*"
       ],
       "@loaders.gl/traces/test": [
-        "modules/traces/test"
+        "./modules/traces/test"
       ],
       "@loaders.gl/scientific/adsb": [
-        "modules/scientific/src/adsb/index.ts"
+        "./modules/scientific/src/adsb/index.ts"
       ],
       "@loaders.gl/scientific/ais": [
-        "modules/scientific/src/ais/index.ts"
+        "./modules/scientific/src/ais/index.ts"
       ],
       "@loaders.gl/scientific/gtfs": [
-        "modules/scientific/src/gtfs/index.ts"
+        "./modules/scientific/src/gtfs/index.ts"
       ],
       "@loaders.gl/scientific/gtfs-realtime": [
-        "modules/scientific/src/gtfs-realtime/index.ts"
+        "./modules/scientific/src/gtfs-realtime/index.ts"
       ],
       "@loaders.gl/scientific/omm": [
-        "modules/scientific/src/omm/index.ts"
+        "./modules/scientific/src/omm/index.ts"
       ],
       "@loaders.gl/scientific/adsb/test": [
-        "modules/scientific/test/adsb"
+        "./modules/scientific/test/adsb"
       ],
       "@loaders.gl/scientific/ais/test": [
-        "modules/scientific/test/ais"
+        "./modules/scientific/test/ais"
       ],
       "@loaders.gl/scientific/gtfs/test": [
-        "modules/scientific/test/gtfs"
+        "./modules/scientific/test/gtfs"
       ],
       "@loaders.gl/scientific/gtfs-realtime/test": [
-        "modules/scientific/test/gtfs-realtime"
+        "./modules/scientific/test/gtfs-realtime"
       ],
       "@loaders.gl/scientific/omm/test": [
-        "modules/scientific/test/omm"
+        "./modules/scientific/test/omm"
       ],
       "@loaders.gl/scientific/tle": [
-        "modules/scientific/src/tle/index.ts"
+        "./modules/scientific/src/tle/index.ts"
       ],
       "@loaders.gl/scientific/tle/test": [
-        "modules/scientific/test/tle"
+        "./modules/scientific/test/tle"
       ],
       "@loaders.gl/geospatial/wkt": [
-        "modules/geospatial/src/wkt/metadata-entry.ts"
+        "./modules/geospatial/src/wkt/metadata-entry.ts"
       ],
       "@loaders.gl/geospatial/wkt/*": [
-        "modules/geospatial/src/wkt/*"
+        "./modules/geospatial/src/wkt/*"
       ],
       "@loaders.gl/geospatial/wkt/test": [
-        "modules/geospatial/test/wkt"
+        "./modules/geospatial/test/wkt"
       ],
       "@loaders.gl/services": [
-        "modules/services/src"
+        "./modules/services/src"
       ],
       "@loaders.gl/services/test": [
-        "modules/services/test"
+        "./modules/services/test"
       ],
       "@loaders.gl/documents/test/xml": [
-        "modules/documents/test/xml"
+        "./modules/documents/test/xml"
       ],
       "@loaders.gl/archives/indexed-zip-writer": [
-        "modules/archives/src/zip/indexed-zip-writer.ts"
+        "./modules/archives/src/zip/indexed-zip-writer.ts"
       ],
       "@loaders.gl/archives/zip-loader": [
-        "modules/archives/src/zip/zip-loader.ts"
+        "./modules/archives/src/zip/zip-loader.ts"
       ],
       "@loaders.gl/archives": [
-        "modules/archives/src"
+        "./modules/archives/src"
       ],
       "@loaders.gl/archives/tar": [
-        "modules/archives/src/tar/index.ts"
+        "./modules/archives/src/tar/index.ts"
       ],
       "@loaders.gl/archives/tar-loader": [
-        "modules/archives/src/tar/tar-loader.ts"
+        "./modules/archives/src/tar/tar-loader.ts"
       ],
       "@loaders.gl/archives/zip": [
-        "modules/archives/src/zip/index.ts"
+        "./modules/archives/src/zip/index.ts"
       ],
       "@loaders.gl/archives/zip/test": [
-        "modules/archives/test"
+        "./modules/archives/test"
       ],
       "test": [
-        "test"
+        "./test"
       ],
       "@loaders.gl/raster": [
-        "modules/raster/src/index.ts"
+        "./modules/raster/src/index.ts"
       ],
       "@loaders.gl/raster/*": [
-        "modules/raster/src/*"
+        "./modules/raster/src/*"
       ],
       "@loaders.gl/raster/test/*": [
-        "modules/raster/test/*"
+        "./modules/raster/test/*"
       ],
       "@loaders.gl/tiles-3d": [
-        "modules/tiles-3d/src"
+        "./modules/tiles-3d/src"
       ],
       "@loaders.gl/tiles-3d/test": [
-        "modules/tiles-3d/test"
+        "./modules/tiles-3d/test"
       ],
       "@loaders.gl/core/schema": [
-        "modules/core/src/schema"
+        "./modules/core/src/schema"
       ],
       "@loaders.gl/core/schema/*": [
-        "modules/core/src/schema/*"
+        "./modules/core/src/schema/*"
       ],
       "@loaders.gl/core/schema/test": [
-        "modules/core/test/schema"
+        "./modules/core/test/schema"
       ],
       "@loaders.gl/core/schema-utils": [
-        "modules/core/src/schema-utils"
+        "./modules/core/src/schema-utils"
       ],
       "@loaders.gl/core/schema-utils/test": [
-        "modules/core/test/schema-utils"
+        "./modules/core/test/schema-utils"
       ],
       "@loaders.gl/tables/arrow/test": [
-        "modules/tables/test/arrow"
+        "./modules/tables/test/arrow"
       ],
       "@loaders.gl/tables/avro/test": [
-        "modules/tables/test/avro"
+        "./modules/tables/test/avro"
       ],
       "@loaders.gl/documents/test/bson": [
-        "modules/documents/test/bson"
+        "./modules/documents/test/bson"
       ],
       "@loaders.gl/tables/csv/test": [
-        "modules/tables/test/csv"
+        "./modules/tables/test/csv"
       ],
       "@loaders.gl/tables/excel/test": [
-        "modules/tables/test/excel"
+        "./modules/tables/test/excel"
       ],
       "@loaders.gl/tables/json/test": [
-        "modules/tables/test/json"
+        "./modules/tables/test/json"
       ],
       "@loaders.gl/tables/lance/test": [
-        "modules/tables/test/lance"
+        "./modules/tables/test/lance"
       ],
       "@loaders.gl/tables/orc/test": [
-        "modules/tables/test/orc"
+        "./modules/tables/test/orc"
       ],
       "@loaders.gl/tables/parquet/test": [
-        "modules/tables/test/parquet"
+        "./modules/tables/test/parquet"
       ],
       "@loaders.gl/geospatial/flatgeobuf/test": [
-        "modules/geospatial/test/flatgeobuf"
+        "./modules/geospatial/test/flatgeobuf"
       ],
       "@loaders.gl/geospatial/geopackage/test": [
-        "modules/geospatial/test/geopackage"
+        "./modules/geospatial/test/geopackage"
       ],
       "@loaders.gl/geospatial/kml/test": [
-        "modules/geospatial/test/kml"
+        "./modules/geospatial/test/kml"
       ],
       "@loaders.gl/geospatial/topojson/test": [
-        "modules/geospatial/test/topojson"
+        "./modules/geospatial/test/topojson"
       ],
       "@loaders.gl/geospatial/shapefile/test": [
-        "modules/geospatial/test/shapefile"
+        "./modules/geospatial/test/shapefile"
       ],
       "@loaders.gl/ogc": [
-        "modules/ogc/src"
+        "./modules/ogc/src"
       ],
       "@loaders.gl/ogc/test": [
-        "modules/ogc/test"
+        "./modules/ogc/test"
       ],
       "@loaders.gl/ogc/wms": [
-        "modules/ogc/src/wms/metadata-entry.ts"
+        "./modules/ogc/src/wms/metadata-entry.ts"
       ],
       "@loaders.gl/ogc/wms/*": [
-        "modules/ogc/src/wms/*"
+        "./modules/ogc/src/wms/*"
       ],
       "@loaders.gl/ogc/wms/test": [
-        "modules/ogc/test/wms"
+        "./modules/ogc/test/wms"
       ],
       "@loaders.gl/ogc/stac": [
-        "modules/ogc/src/stac/metadata-entry.ts"
+        "./modules/ogc/src/stac/metadata-entry.ts"
       ],
       "@loaders.gl/ogc/stac/*": [
-        "modules/ogc/src/stac/*"
+        "./modules/ogc/src/stac/*"
       ],
       "@loaders.gl/ogc/stac/test": [
-        "modules/ogc/test/stac"
+        "./modules/ogc/test/stac"
       ],
       "@loaders.gl/core/arrow-geometry": [
-        "modules/core/src/arrow-geometry/index.ts"
+        "./modules/core/src/arrow-geometry/index.ts"
       ],
       "@loaders.gl/core/arrow-geometry/*": [
-        "modules/core/src/arrow-geometry/*"
+        "./modules/core/src/arrow-geometry/*"
       ],
       "@loaders.gl/core/arrow-geometry/test": [
-        "modules/core/test/arrow-geometry"
+        "./modules/core/test/arrow-geometry"
       ],
       "@loaders.gl/core/geoarrow": [
-        "modules/core/src/geoarrow/index.ts"
+        "./modules/core/src/geoarrow/index.ts"
       ],
       "@loaders.gl/core/geoarrow/*": [
-        "modules/core/src/geoarrow/*"
+        "./modules/core/src/geoarrow/*"
       ],
       "@loaders.gl/core/geoarrow/test": [
-        "modules/core/test/geoarrow"
+        "./modules/core/test/geoarrow"
       ],
       "@loaders.gl/core/federated-table-scan-source": [
-        "modules/core/src/scan/federated-table-scan-source.ts"
+        "./modules/core/src/scan/federated-table-scan-source.ts"
       ],
       "@loaders.gl/core/vector-table-scan-source": [
-        "modules/core/src/scan/vector-table-scan-source.ts"
+        "./modules/core/src/scan/vector-table-scan-source.ts"
       ],
       "@loaders.gl/core/query": [
-        "modules/core/src/scan/index.ts"
+        "./modules/core/src/scan/index.ts"
       ],
       "@loaders.gl/core/scan-scales": [
-        "modules/core/src/scan/query-scales.ts"
+        "./modules/core/src/scan/query-scales.ts"
       ],
       "@loaders.gl/core/query/sql": [
-        "modules/core/src/scan/query.ts"
+        "./modules/core/src/scan/query.ts"
       ],
       "@loaders.gl/core/query/*": [
-        "modules/core/src/scan/*"
+        "./modules/core/src/scan/*"
       ],
       "@loaders.gl/core/query/test": [
-        "modules/core/test/scan"
+        "./modules/core/test/scan"
       ],
       "@loaders.gl/core/wkt": [
-        "modules/core/src/wkt/index.ts"
+        "./modules/core/src/wkt/index.ts"
       ],
       "@loaders.gl/core/wkt/*": [
-        "modules/core/src/wkt/*"
+        "./modules/core/src/wkt/*"
       ],
       "@loaders.gl/core/wkt/test": [
-        "modules/core/test/wkt"
+        "./modules/core/test/wkt"
       ],
       "@loaders.gl/core/query/test/*": [
-        "modules/core/test/scan/*"
+        "./modules/core/test/scan/*"
       ],
       "@loaders.gl/core/geoarrow/test/*": [
-        "modules/core/test/geoarrow/*"
+        "./modules/core/test/geoarrow/*"
       ],
       "@loaders.gl/core/arrow-geometry/test/*": [
-        "modules/core/test/arrow-geometry/*"
+        "./modules/core/test/arrow-geometry/*"
       ],
       "@loaders.gl/core/wkt/test/*": [
-        "modules/core/test/wkt/*"
+        "./modules/core/test/wkt/*"
       ],
       "@loaders.gl/core/geoarrow/cluster-index": [
-        "modules/core/src/geoarrow/clustering/cluster-index.ts"
+        "./modules/core/src/geoarrow/clustering/cluster-index.ts"
       ],
       "@loaders.gl/core/cluster-source": [
-        "modules/core/src/geoarrow/clustering/cluster-source.ts"
+        "./modules/core/src/geoarrow/clustering/cluster-source.ts"
       ],
       "@loaders.gl/core/geoarrow/get-representative-point": [
-        "modules/core/src/geoarrow/clustering/get-representative-point.ts"
+        "./modules/core/src/geoarrow/clustering/get-representative-point.ts"
       ],
       "@loaders.gl/core/geoarrow/geoarrow-builder": [
-        "modules/core/src/arrow-geometry/geoarrow-builder.ts"
+        "./modules/core/src/arrow-geometry/geoarrow-builder.ts"
       ],
       "@loaders.gl/core/geoarrow/geoarrow-geometry-converter": [
-        "modules/core/src/geoarrow/geoarrow-converter/geoarrow-geometry-converter.ts"
+        "./modules/core/src/geoarrow/geoarrow-converter/geoarrow-geometry-converter.ts"
       ],
       "@loaders.gl/pointclouds": [
-        "modules/pointclouds/src/index.ts"
+        "./modules/pointclouds/src/index.ts"
       ],
       "@loaders.gl/pointclouds/las/parser": [
-        "modules/pointclouds/src/las/las-loader.ts"
+        "./modules/pointclouds/src/las/las-loader.ts"
       ],
       "@loaders.gl/pointclouds/las/bundled": [
-        "modules/pointclouds/src/las/bundled.ts"
+        "./modules/pointclouds/src/las/bundled.ts"
       ],
       "@loaders.gl/pointclouds/pcd/parser": [
-        "modules/pointclouds/src/pcd-loader.ts"
+        "./modules/pointclouds/src/pcd-loader.ts"
       ],
       "@loaders.gl/pointclouds/pcd/bundled": [
-        "modules/pointclouds/src/pcd/bundled.ts"
+        "./modules/pointclouds/src/pcd/bundled.ts"
       ],
       "@loaders.gl/pointclouds/ply/parser": [
-        "modules/pointclouds/src/ply-loader.ts"
+        "./modules/pointclouds/src/ply-loader.ts"
       ],
       "@loaders.gl/pointclouds/ply/bundled": [
-        "modules/pointclouds/src/ply/bundled.ts"
+        "./modules/pointclouds/src/ply/bundled.ts"
       ],
       "@loaders.gl/scene/obj/parser": [
-        "modules/scene/src/obj-loader.ts"
+        "./modules/scene/src/obj-loader.ts"
       ],
       "@loaders.gl/scene/obj/bundled": [
-        "modules/scene/src/obj/bundled.ts"
+        "./modules/scene/src/obj/bundled.ts"
       ],
       "@loaders.gl/scene/gltf/parser": [
-        "modules/scene/src/gltf/gltf-loader.ts"
+        "./modules/scene/src/gltf/gltf-loader.ts"
       ],
       "@loaders.gl/scene/gltf/bundled": [
-        "modules/scene/src/gltf/bundled-entry.ts"
+        "./modules/scene/src/gltf/bundled-entry.ts"
       ],
       "@loaders.gl/scene/gltf/mesh-arrow": [
-        "modules/scene/src/gltf/mesh-arrow.ts"
+        "./modules/scene/src/gltf/mesh-arrow.ts"
       ],
       "@loaders.gl/scene/gltf/schema": [
-        "modules/scene/src/gltf/schema.ts"
+        "./modules/scene/src/gltf/schema.ts"
       ],
       "@loaders.gl/scene/usd": [
-        "modules/scene/src/usd/metadata-entry.ts"
+        "./modules/scene/src/usd/metadata-entry.ts"
       ],
       "@loaders.gl/geospatial/kml/parser": [
-        "modules/geospatial/src/kml/kml-loader.ts"
+        "./modules/geospatial/src/kml/kml-loader.ts"
       ],
       "@loaders.gl/geospatial/kml/bundled": [
-        "modules/geospatial/src/kml/bundled-entry.ts"
+        "./modules/geospatial/src/kml/bundled-entry.ts"
       ],
       "@loaders.gl/geospatial/shapefile/parser": [
-        "modules/geospatial/src/shapefile/shapefile-loader.ts"
+        "./modules/geospatial/src/shapefile/shapefile-loader.ts"
       ],
       "@loaders.gl/geospatial/shapefile/bundled": [
-        "modules/geospatial/src/shapefile/bundled-entry.ts"
+        "./modules/geospatial/src/shapefile/bundled-entry.ts"
       ],
       "@loaders.gl/geospatial/flatgeobuf/parser": [
-        "modules/geospatial/src/flatgeobuf-loader.ts"
+        "./modules/geospatial/src/flatgeobuf-loader.ts"
       ],
       "@loaders.gl/geospatial/flatgeobuf/bundled": [
-        "modules/geospatial/src/flatgeobuf/bundled-entry.ts"
+        "./modules/geospatial/src/flatgeobuf/bundled-entry.ts"
       ],
       "@loaders.gl/geospatial/geopackage/parser": [
-        "modules/geospatial/src/geopackage/geopackage-loader.ts"
+        "./modules/geospatial/src/geopackage/geopackage-loader.ts"
       ],
       "@loaders.gl/geospatial/geopackage/bundled": [
-        "modules/geospatial/src/geopackage/bundled-entry.ts"
+        "./modules/geospatial/src/geopackage/bundled-entry.ts"
       ],
       "@loaders.gl/scientific/adsb/parser": [
-        "modules/scientific/src/adsb/adsb-loader.ts"
+        "./modules/scientific/src/adsb/adsb-loader.ts"
       ],
       "@loaders.gl/scientific/adsb/bundled": [
-        "modules/scientific/src/adsb/bundled.ts"
+        "./modules/scientific/src/adsb/bundled.ts"
       ],
       "@loaders.gl/scientific/ais/parser": [
-        "modules/scientific/src/ais/ais-loader.ts"
+        "./modules/scientific/src/ais/ais-loader.ts"
       ],
       "@loaders.gl/scientific/ais/bundled": [
-        "modules/scientific/src/ais/bundled.ts"
+        "./modules/scientific/src/ais/bundled.ts"
       ],
       "@loaders.gl/scientific/gtfs/parser": [
-        "modules/scientific/src/gtfs/gtfs-loader.ts"
+        "./modules/scientific/src/gtfs/gtfs-loader.ts"
       ],
       "@loaders.gl/scientific/gtfs/bundled": [
-        "modules/scientific/src/gtfs/bundled.ts"
+        "./modules/scientific/src/gtfs/bundled.ts"
       ],
       "@loaders.gl/scientific/gtfs-realtime/parser": [
-        "modules/scientific/src/gtfs-realtime/gtfs-realtime-loader.ts"
+        "./modules/scientific/src/gtfs-realtime/gtfs-realtime-loader.ts"
       ],
       "@loaders.gl/scientific/gtfs-realtime/bundled": [
-        "modules/scientific/src/gtfs-realtime/bundled.ts"
+        "./modules/scientific/src/gtfs-realtime/bundled.ts"
       ],
       "@loaders.gl/scientific/omm/parser": [
-        "modules/scientific/src/omm/omm-loader.ts"
+        "./modules/scientific/src/omm/omm-loader.ts"
       ],
       "@loaders.gl/scientific/omm/bundled": [
-        "modules/scientific/src/omm/bundled.ts"
+        "./modules/scientific/src/omm/bundled.ts"
       ],
       "@loaders.gl/scientific/tle/parser": [
-        "modules/scientific/src/tle/tle-loader.ts"
+        "./modules/scientific/src/tle/tle-loader.ts"
       ],
       "@loaders.gl/scientific/tle/bundled": [
-        "modules/scientific/src/tle/bundled.ts"
+        "./modules/scientific/src/tle/bundled.ts"
       ],
       "@loaders.gl/geospatial/wkt/crs-parser": [
-        "modules/geospatial/src/wkt/wkt-crs-loader.ts"
+        "./modules/geospatial/src/wkt/wkt-crs-loader.ts"
       ],
       "@loaders.gl/geospatial/wkt/parser": [
-        "modules/geospatial/src/wkt/wkt-loader.ts"
+        "./modules/geospatial/src/wkt/wkt-loader.ts"
       ],
       "@loaders.gl/geospatial/wkt/bundled": [
-        "modules/geospatial/src/wkt/bundled.ts"
+        "./modules/geospatial/src/wkt/bundled.ts"
       ],
       "@loaders.gl/geospatial/wkb": [
-        "modules/geospatial/src/wkb/metadata-entry.ts"
+        "./modules/geospatial/src/wkb/metadata-entry.ts"
       ],
       "@loaders.gl/pointclouds/pcd/*": [
-        "modules/pointclouds/src/pcd/*"
+        "./modules/pointclouds/src/pcd/*"
       ],
       "@loaders.gl/pointclouds/ply/*": [
-        "modules/pointclouds/src/ply/*"
+        "./modules/pointclouds/src/ply/*"
       ],
       "@loaders.gl/scene/obj/*": [
-        "modules/scene/src/obj/*"
+        "./modules/scene/src/obj/*"
       ],
       "@loaders.gl/scene/gltf/*": [
-        "modules/scene/src/gltf/*"
+        "./modules/scene/src/gltf/*"
       ],
       "@loaders.gl/scene/usd/*": [
-        "modules/scene/src/usd/*"
+        "./modules/scene/src/usd/*"
       ],
       "@loaders.gl/documents": [
-        "modules/documents/src"
+        "./modules/documents/src"
       ],
       "@loaders.gl/documents/*": [
-        "modules/documents/src/*"
+        "./modules/documents/src/*"
       ],
       "@loaders.gl/documents/test": [
-        "modules/documents/test"
+        "./modules/documents/test"
       ],
       "@loaders.gl/documents/test/*": [
-        "modules/documents/test/*"
+        "./modules/documents/test/*"
       ],
       "@loaders.gl/ogc/wmts-capabilities-loader-with-parser": [
-        "modules/ogc/src/wms/wmts-capabilities-loader-with-parser.ts"
+        "./modules/ogc/src/wms/wmts-capabilities-loader-with-parser.ts"
       ],
       "@loaders.gl/scene": [
-        "modules/scene/src"
+        "./modules/scene/src"
       ],
       "@loaders.gl/core/arrow-worker-transport": [
-        "modules/core/src/arrow-worker-transport"
+        "./modules/core/src/arrow-worker-transport"
       ],
       "@loaders.gl/tiles-3d/potree-metadata-schema": [
-        "modules/tiles-3d/src/potree/potree-metadata-schema.ts"
+        "./modules/tiles-3d/src/potree/potree-metadata-schema.ts"
       ],
       "@loaders.gl/tiles-3d/i3s-zod-schema": [
-        "modules/tiles-3d/src/i3s/i3s-zod-schema.ts"
+        "./modules/tiles-3d/src/i3s/i3s-zod-schema.ts"
       ],
       "@loaders.gl/archives/zip-encode": [
-        "modules/archives/src/zip/zip-encode.ts"
+        "./modules/archives/src/zip/zip-encode.ts"
       ],
       "@loaders.gl/raster/lerc-wasm-url": [
-        "modules/raster/src/lerc/lerc-wasm-url.ts"
+        "./modules/raster/src/lerc/lerc-wasm-url.ts"
       ],
       "@loaders.gl/raster/terrain/lib/delatin": [
-        "modules/raster/src/terrain/lib/delatin/index.ts"
+        "./modules/raster/src/terrain/lib/delatin/index.ts"
       ],
       "@loaders.gl/tables/geoarrow": [
-        "modules/tables/src/geoarrow/metadata-entry.ts"
+        "./modules/tables/src/geoarrow/metadata-entry.ts"
       ],
       "@loaders.gl/tables/geojson": [
-        "modules/tables/src/geojson/metadata-entry.ts"
+        "./modules/tables/src/geojson/metadata-entry.ts"
       ],
       "@loaders.gl/documents/json": [
-        "modules/documents/src/json/metadata-entry.ts"
+        "./modules/documents/src/json/metadata-entry.ts"
       ],
       "@loaders.gl/tables/iceberg": [
-        "modules/tables/src/iceberg/index.ts"
+        "./modules/tables/src/iceberg/index.ts"
       ],
       "@loaders.gl/tables/delta": [
-        "modules/tables/src/delta/metadata-entry.ts"
+        "./modules/tables/src/delta/metadata-entry.ts"
       ],
       "@loaders.gl/tables/hudi": [
-        "modules/tables/src/hudi/index.ts"
+        "./modules/tables/src/hudi/index.ts"
       ],
       "@loaders.gl/tables/csv/parser": [
-        "modules/tables/src/csv-loader.ts"
+        "./modules/tables/src/csv-loader.ts"
       ],
       "@loaders.gl/tables/csv/bundled": [
-        "modules/tables/src/csv/bundled-entry.ts"
+        "./modules/tables/src/csv/bundled-entry.ts"
       ],
       "@loaders.gl/tables/arrow/triangulate-on-worker": [
-        "modules/tables/src/arrow/triangulate-on-worker.ts"
+        "./modules/tables/src/arrow/triangulate-on-worker.ts"
       ],
       "@loaders.gl/tables/arrow/types": [
-        "modules/tables/src/arrow/types.ts"
+        "./modules/tables/src/arrow/types.ts"
       ],
       "@loaders.gl/tables/arrow/parser": [
-        "modules/tables/src/arrow-loader.ts"
+        "./modules/tables/src/arrow-loader.ts"
       ],
       "@loaders.gl/tables/arrow/bundled": [
-        "modules/tables/src/arrow/bundled-entry.ts"
+        "./modules/tables/src/arrow/bundled-entry.ts"
       ],
       "@loaders.gl/tables/arrow/geometry": [
-        "modules/tables/src/arrow/geometry/index.ts"
+        "./modules/tables/src/arrow/geometry/index.ts"
       ],
       "@loaders.gl/tables/json/parser": [
-        "modules/tables/src/json-loader.ts"
+        "./modules/tables/src/json-loader.ts"
       ],
       "@loaders.gl/tables/json/table-parser": [
-        "modules/tables/src/json-table-loader.ts"
+        "./modules/tables/src/json-table-loader.ts"
       ],
       "@loaders.gl/tables/json/ndjson-parser": [
-        "modules/tables/src/ndjson-loader.ts"
+        "./modules/tables/src/ndjson-loader.ts"
       ],
       "@loaders.gl/tables/json/bundled": [
-        "modules/tables/src/json/bundled-entry.ts"
+        "./modules/tables/src/json/bundled-entry.ts"
       ],
       "@loaders.gl/tables/orc/parser": [
-        "modules/tables/src/orc/orc-loader.ts"
+        "./modules/tables/src/orc/orc-loader.ts"
       ],
       "@loaders.gl/tables/orc/bundled": [
-        "modules/tables/src/orc/bundled-entry.ts"
+        "./modules/tables/src/orc/bundled-entry.ts"
       ],
       "@loaders.gl/tables/parquet/bundled": [
-        "modules/tables/src/parquet/bundled-entry.ts"
+        "./modules/tables/src/parquet/bundled-entry.ts"
       ],
       "@loaders.gl/tables/delta/parser": [
-        "modules/tables/src/parquet/delta-loader.ts"
+        "./modules/tables/src/parquet/delta-loader.ts"
       ],
       "@loaders.gl/tables/delta/bundled": [
-        "modules/tables/src/delta-bundled.ts"
+        "./modules/tables/src/delta-bundled.ts"
       ],
       "@loaders.gl/tables/avro/parser": [
-        "modules/tables/src/avro/avro-loader.ts"
+        "./modules/tables/src/avro/avro-loader.ts"
       ],
       "@loaders.gl/tables/avro/bundled": [
-        "modules/tables/src/avro-bundled-entry.ts"
+        "./modules/tables/src/avro-bundled-entry.ts"
       ],
       "@loaders.gl/tables/lance/parser": [
-        "modules/tables/src/lance/lance-loader.ts"
+        "./modules/tables/src/lance/lance-loader.ts"
       ],
       "@loaders.gl/tables/lance/bundled": [
-        "modules/tables/src/lance-bundled-entry.ts"
+        "./modules/tables/src/lance-bundled-entry.ts"
       ],
       "@loaders.gl/tables/geojson/parser": [
-        "modules/tables/src/geojson-loader.ts"
+        "./modules/tables/src/geojson-loader.ts"
       ],
       "@loaders.gl/tables/geojson/ndgeojson-parser": [
-        "modules/tables/src/json/ndgeojson-loader.ts"
+        "./modules/tables/src/json/ndgeojson-loader.ts"
       ],
       "@loaders.gl/tables/geojson/bundled": [
-        "modules/tables/src/geojson-bundled.ts"
+        "./modules/tables/src/geojson-bundled.ts"
       ],
       "@loaders.gl/tables/geoarrow/parser": [
-        "modules/tables/src/geoarrow-loader.ts"
+        "./modules/tables/src/geoarrow-loader.ts"
       ],
       "@loaders.gl/tables/geoarrow/bundled": [
-        "modules/tables/src/geoarrow-bundled.ts"
+        "./modules/tables/src/geoarrow-bundled.ts"
       ],
       "@loaders.gl/geospatial/gpx/parser": [
-        "modules/geospatial/src/kml/gpx-loader.ts"
+        "./modules/geospatial/src/kml/gpx-loader.ts"
       ],
       "@loaders.gl/geospatial/gpx/bundled": [
-        "modules/geospatial/src/gpx-bundled-entry.ts"
+        "./modules/geospatial/src/gpx-bundled-entry.ts"
       ],
       "@loaders.gl/geospatial/tcx/parser": [
-        "modules/geospatial/src/kml/tcx-loader.ts"
+        "./modules/geospatial/src/kml/tcx-loader.ts"
       ],
       "@loaders.gl/geospatial/tcx/bundled": [
-        "modules/geospatial/src/tcx-bundled-entry.ts"
+        "./modules/geospatial/src/tcx-bundled-entry.ts"
       ],
       "@loaders.gl/geospatial/kmz/parser": [
-        "modules/geospatial/src/kml/kmz-loader.ts"
+        "./modules/geospatial/src/kml/kmz-loader.ts"
       ],
       "@loaders.gl/geospatial/kmz/bundled": [
-        "modules/geospatial/src/kmz-bundled-entry.ts"
+        "./modules/geospatial/src/kmz-bundled-entry.ts"
       ],
       "@loaders.gl/geospatial/shp/parser": [
-        "modules/geospatial/src/shapefile/shp-loader.ts"
+        "./modules/geospatial/src/shapefile/shp-loader.ts"
       ],
       "@loaders.gl/geospatial/shp/bundled": [
-        "modules/geospatial/src/shp-bundled-entry.ts"
+        "./modules/geospatial/src/shp-bundled-entry.ts"
       ],
       "@loaders.gl/geospatial/dbf/parser": [
-        "modules/geospatial/src/shapefile/dbf-loader.ts"
+        "./modules/geospatial/src/shapefile/dbf-loader.ts"
       ],
       "@loaders.gl/geospatial/dbf/bundled": [
-        "modules/geospatial/src/dbf-bundled.ts"
+        "./modules/geospatial/src/dbf-bundled.ts"
       ],
       "@loaders.gl/geospatial/wkb/hex-parser": [
-        "modules/geospatial/src/wkt/hex-wkb-loader.ts"
+        "./modules/geospatial/src/wkt/hex-wkb-loader.ts"
       ],
       "@loaders.gl/geospatial/wkb/tiny-parser": [
-        "modules/geospatial/src/wkt/twkb-loader.ts"
+        "./modules/geospatial/src/wkt/twkb-loader.ts"
       ],
       "@loaders.gl/geospatial/wkb/parser": [
-        "modules/geospatial/src/wkt/wkb-loader.ts"
+        "./modules/geospatial/src/wkt/wkb-loader.ts"
       ],
       "@loaders.gl/geospatial/wkb/bundled": [
-        "modules/geospatial/src/wkb-bundled-entry.ts"
+        "./modules/geospatial/src/wkb-bundled-entry.ts"
       ],
       "@loaders.gl/raster/geotiff/bundled": [
-        "modules/raster/src/geotiff/bundled.ts"
+        "./modules/raster/src/geotiff/bundled.ts"
       ],
       "@loaders.gl/raster/geotiff/discover-geotiff": [
-        "modules/raster/src/geotiff/discover-geotiff.ts"
+        "./modules/raster/src/geotiff/discover-geotiff.ts"
       ],
       "@loaders.gl/raster/geotiff/lib/load-geotiff": [
-        "modules/raster/src/geotiff/lib/load-geotiff.ts"
+        "./modules/raster/src/geotiff/lib/load-geotiff.ts"
       ],
       "@loaders.gl/raster/geotiff/lib/ome/load-ome-tiff": [
-        "modules/raster/src/geotiff/lib/ome/load-ome-tiff.ts"
+        "./modules/raster/src/geotiff/lib/ome/load-ome-tiff.ts"
       ],
       "@loaders.gl/raster/geotiff/lib/ome/ome-indexers": [
-        "modules/raster/src/geotiff/lib/ome/ome-indexers.ts"
+        "./modules/raster/src/geotiff/lib/ome/ome-indexers.ts"
       ],
       "@loaders.gl/raster/geotiff/lib/ome/ome-utils": [
-        "modules/raster/src/geotiff/lib/ome/ome-utils.ts"
+        "./modules/raster/src/geotiff/lib/ome/ome-utils.ts"
       ],
       "@loaders.gl/raster/geotiff/lib/ome/omexml": [
-        "modules/raster/src/geotiff/lib/ome/omexml.ts"
+        "./modules/raster/src/geotiff/lib/ome/omexml.ts"
       ],
       "@loaders.gl/raster/geotiff/lib/ome/utils": [
-        "modules/raster/src/geotiff/lib/ome/utils.ts"
+        "./modules/raster/src/geotiff/lib/ome/utils.ts"
       ],
       "@loaders.gl/raster/geotiff/lib/tiff/decode-tiff-samples": [
-        "modules/raster/src/geotiff/lib/tiff/decode-tiff-samples.ts"
+        "./modules/raster/src/geotiff/lib/tiff/decode-tiff-samples.ts"
       ],
       "@loaders.gl/raster/geotiff/lib/tiff/geotiff-decoder-adapter": [
-        "modules/raster/src/geotiff/lib/tiff/geotiff-decoder-adapter.ts"
+        "./modules/raster/src/geotiff/lib/tiff/geotiff-decoder-adapter.ts"
       ],
       "@loaders.gl/raster/geotiff/lib/tiff/geotiff-source-adapter": [
-        "modules/raster/src/geotiff/lib/tiff/geotiff-source-adapter.ts"
+        "./modules/raster/src/geotiff/lib/tiff/geotiff-source-adapter.ts"
       ],
       "@loaders.gl/raster/geotiff/lib/tiff/plan-tiff-blocks": [
-        "modules/raster/src/geotiff/lib/tiff/plan-tiff-blocks.ts"
+        "./modules/raster/src/geotiff/lib/tiff/plan-tiff-blocks.ts"
       ],
       "@loaders.gl/raster/geotiff/lib/tiff/read-tiff-directory": [
-        "modules/raster/src/geotiff/lib/tiff/read-tiff-directory.ts"
+        "./modules/raster/src/geotiff/lib/tiff/read-tiff-directory.ts"
       ],
       "@loaders.gl/raster/geotiff/lib/tiff/tiff-gdal-metadata": [
-        "modules/raster/src/geotiff/lib/tiff/tiff-gdal-metadata.ts"
+        "./modules/raster/src/geotiff/lib/tiff/tiff-gdal-metadata.ts"
       ],
       "@loaders.gl/raster/geotiff/lib/tiff/tiff-metadata": [
-        "modules/raster/src/geotiff/lib/tiff/tiff-metadata.ts"
+        "./modules/raster/src/geotiff/lib/tiff/tiff-metadata.ts"
       ],
       "@loaders.gl/raster/geotiff/lib/tiff/tiff-numeric-decoder": [
-        "modules/raster/src/geotiff/lib/tiff/tiff-numeric-decoder.ts"
+        "./modules/raster/src/geotiff/lib/tiff/tiff-numeric-decoder.ts"
       ],
       "@loaders.gl/raster/geotiff/lib/tiff/tiff-source-decoder": [
-        "modules/raster/src/geotiff/lib/tiff/tiff-source-decoder.ts"
+        "./modules/raster/src/geotiff/lib/tiff/tiff-source-decoder.ts"
       ],
       "@loaders.gl/raster/geotiff/lib/tiff/tiff-types": [
-        "modules/raster/src/geotiff/lib/tiff/tiff-types.ts"
+        "./modules/raster/src/geotiff/lib/tiff/tiff-types.ts"
       ],
       "@loaders.gl/raster/geotiff/lib/tiff-pixel-source": [
-        "modules/raster/src/geotiff/lib/tiff-pixel-source.ts"
+        "./modules/raster/src/geotiff/lib/tiff-pixel-source.ts"
       ],
       "@loaders.gl/raster/geotiff/lib/utils/tiff-utils": [
-        "modules/raster/src/geotiff/lib/utils/tiff-utils.ts"
+        "./modules/raster/src/geotiff/lib/utils/tiff-utils.ts"
       ],
       "@loaders.gl/raster/geotiff/loaders": [
-        "modules/raster/src/geotiff/loaders.ts"
+        "./modules/raster/src/geotiff/loaders.ts"
       ],
       "@loaders.gl/raster/geotiff/types": [
-        "modules/raster/src/geotiff/types.ts"
+        "./modules/raster/src/geotiff/types.ts"
       ],
       "@loaders.gl/raster/lerc/bundled": [
-        "modules/raster/src/lerc/bundled.ts"
+        "./modules/raster/src/lerc/bundled.ts"
       ],
       "@loaders.gl/raster/lerc/lib/parsers/lerc/lerc-types": [
-        "modules/raster/src/lerc/lib/parsers/lerc/lerc-types.ts"
+        "./modules/raster/src/lerc/lib/parsers/lerc/lerc-types.ts"
       ],
       "@loaders.gl/raster/quantized-mesh": [
-        "modules/raster/src/quantized-mesh/metadata-entry.ts"
+        "./modules/raster/src/quantized-mesh/metadata-entry.ts"
       ],
       "@loaders.gl/raster/terrain/bundled": [
-        "modules/raster/src/terrain/bundled.ts"
+        "./modules/raster/src/terrain/bundled.ts"
       ],
       "@loaders.gl/raster/terrain/heightmap": [
-        "modules/raster/src/terrain/heightmap.ts"
+        "./modules/raster/src/terrain/heightmap.ts"
       ],
       "@loaders.gl/raster/terrain/lib/decode-quantized-mesh": [
-        "modules/raster/src/terrain/lib/decode-quantized-mesh.ts"
+        "./modules/raster/src/terrain/lib/decode-quantized-mesh.ts"
       ],
       "@loaders.gl/raster/terrain/lib/decode-terrain-heightmap": [
-        "modules/raster/src/terrain/lib/decode-terrain-heightmap.ts"
+        "./modules/raster/src/terrain/lib/decode-terrain-heightmap.ts"
       ],
       "@loaders.gl/raster/terrain/lib/helpers/skirt": [
-        "modules/raster/src/terrain/lib/helpers/skirt.ts"
+        "./modules/raster/src/terrain/lib/helpers/skirt.ts"
       ],
       "@loaders.gl/raster/terrain/lib/parse-quantized-mesh": [
-        "modules/raster/src/terrain/lib/parse-quantized-mesh.ts"
+        "./modules/raster/src/terrain/lib/parse-quantized-mesh.ts"
       ],
       "@loaders.gl/raster/terrain/lib/parse-terrain": [
-        "modules/raster/src/terrain/lib/parse-terrain.ts"
+        "./modules/raster/src/terrain/lib/parse-terrain.ts"
       ],
       "@loaders.gl/raster/terrain/lib/terrain-contracts": [
-        "modules/raster/src/terrain/lib/terrain-contracts.ts"
+        "./modules/raster/src/terrain/lib/terrain-contracts.ts"
       ],
       "@loaders.gl/raster/terrain/lib/terrain-heightmap-types": [
-        "modules/raster/src/terrain/lib/terrain-heightmap-types.ts"
+        "./modules/raster/src/terrain/lib/terrain-heightmap-types.ts"
       ],
       "@loaders.gl/raster/terrain/lib/utils/version": [
-        "modules/raster/src/terrain/lib/utils/version.ts"
+        "./modules/raster/src/terrain/lib/utils/version.ts"
       ],
       "@loaders.gl/raster/quantized-mesh/bundled": [
-        "modules/raster/src/quantized-mesh-bundled.ts"
+        "./modules/raster/src/quantized-mesh-bundled.ts"
       ],
       "@loaders.gl/scene/mtl": [
-        "modules/scene/src/mtl/metadata-entry.ts"
+        "./modules/scene/src/mtl/metadata-entry.ts"
       ],
       "@loaders.gl/scene/glb": [
-        "modules/scene/src/glb/metadata-entry.ts"
+        "./modules/scene/src/glb/metadata-entry.ts"
       ],
       "@loaders.gl/scene/draco": [
-        "modules/scene/src/draco/metadata-entry.ts"
+        "./modules/scene/src/draco/metadata-entry.ts"
       ],
       "@loaders.gl/scene/materialx": [
-        "modules/scene/src/materialx/metadata-entry.ts"
+        "./modules/scene/src/materialx/metadata-entry.ts"
       ],
       "@loaders.gl/scene/stl": [
-        "modules/scene/src/stl/metadata-entry.ts"
+        "./modules/scene/src/stl/metadata-entry.ts"
       ],
       "@loaders.gl/scene/usd/parser": [
-        "modules/scene/src/usd/usd-loader.ts"
+        "./modules/scene/src/usd/usd-loader.ts"
       ],
       "@loaders.gl/scene/usd/bundled": [
-        "modules/scene/src/usd-bundled-entry.ts"
+        "./modules/scene/src/usd-bundled-entry.ts"
       ],
       "@loaders.gl/scene/mtl/parser": [
-        "modules/scene/src/obj/mtl-loader.ts"
+        "./modules/scene/src/obj/mtl-loader.ts"
       ],
       "@loaders.gl/scene/mtl/bundled": [
-        "modules/scene/src/mtl-bundled.ts"
+        "./modules/scene/src/mtl-bundled.ts"
       ],
       "@loaders.gl/scene/glb/parser": [
-        "modules/scene/src/gltf/glb-loader.ts"
+        "./modules/scene/src/gltf/glb-loader.ts"
       ],
       "@loaders.gl/scene/glb/bundled": [
-        "modules/scene/src/glb-bundled.ts"
+        "./modules/scene/src/glb-bundled.ts"
       ],
       "@loaders.gl/scene/draco/bundled": [
-        "modules/scene/src/draco-bundled-entry.ts"
+        "./modules/scene/src/draco-bundled-entry.ts"
       ],
       "@loaders.gl/scene/draco/draco3d-parser": [
-        "modules/scene/src/draco/draco3d-loader-with-parser.ts"
+        "./modules/scene/src/draco/draco3d-loader-with-parser.ts"
       ],
       "@loaders.gl/scene/draco/javascript-parser": [
-        "modules/scene/src/draco/draco-javascript-loader-with-parser.ts"
+        "./modules/scene/src/draco/draco-javascript-loader-with-parser.ts"
       ],
       "@loaders.gl/scene/draco/wasm-parser": [
-        "modules/scene/src/draco/draco-wasm-loader-with-parser.ts"
+        "./modules/scene/src/draco/draco-wasm-loader-with-parser.ts"
       ],
       "@loaders.gl/scene/materialx/parser": [
-        "modules/scene/src/materialx-loader.ts"
+        "./modules/scene/src/materialx-loader.ts"
       ],
       "@loaders.gl/scene/materialx/bundled": [
-        "modules/scene/src/materialx-bundled.ts"
+        "./modules/scene/src/materialx-bundled.ts"
       ],
       "@loaders.gl/scene/stl/parser": [
-        "modules/scene/src/stl-loader.ts"
+        "./modules/scene/src/stl-loader.ts"
       ],
       "@loaders.gl/scene/stl/bundled": [
-        "modules/scene/src/stl-bundled.ts"
+        "./modules/scene/src/stl-bundled.ts"
       ],
       "@loaders.gl/scientific/netcdf": [
-        "modules/scientific/src/netcdf/metadata-entry.ts"
+        "./modules/scientific/src/netcdf/metadata-entry.ts"
       ],
       "@loaders.gl/scientific/zarr": [
-        "modules/scientific/src/zarr/metadata-entry.ts"
+        "./modules/scientific/src/zarr/metadata-entry.ts"
       ],
       "@loaders.gl/scientific/grib2": [
-        "modules/scientific/src/grib2/index.ts"
+        "./modules/scientific/src/grib2/index.ts"
       ],
       "@loaders.gl/scientific/scientific-array": [
-        "modules/scientific/src/scientific-array.ts"
+        "./modules/scientific/src/scientific-array.ts"
       ],
       "@loaders.gl/scientific/hdf5": [
-        "modules/scientific/src/hdf5/index.ts"
+        "./modules/scientific/src/hdf5/index.ts"
       ],
       "@loaders.gl/scientific/vtk": [
-        "modules/scientific/src/vtk/metadata-entry.ts"
+        "./modules/scientific/src/vtk/metadata-entry.ts"
       ],
       "@loaders.gl/scientific/vector-field": [
-        "modules/scientific/src/vector-field/index.ts"
+        "./modules/scientific/src/vector-field/index.ts"
       ],
       "@loaders.gl/scientific/npy": [
-        "modules/scientific/src/npy/metadata-entry.ts"
+        "./modules/scientific/src/npy/metadata-entry.ts"
       ],
       "@loaders.gl/scientific/fits": [
-        "modules/scientific/src/fits/metadata-entry.ts"
+        "./modules/scientific/src/fits/metadata-entry.ts"
       ],
       "@loaders.gl/scientific/fits/parser": [
-        "modules/scientific/src/fits-loader.ts"
+        "./modules/scientific/src/fits-loader.ts"
       ],
       "@loaders.gl/scientific/fits/bundled": [
-        "modules/scientific/src/fits-bundled.ts"
+        "./modules/scientific/src/fits-bundled.ts"
       ],
       "@loaders.gl/scientific/nrrd": [
-        "modules/scientific/src/nrrd/metadata-entry.ts"
+        "./modules/scientific/src/nrrd/metadata-entry.ts"
       ],
       "@loaders.gl/scientific/netcdf/parser": [
-        "modules/scientific/src/netcdf/netcdf-loader-with-parser.ts"
+        "./modules/scientific/src/netcdf/netcdf-loader-with-parser.ts"
       ],
       "@loaders.gl/scientific/netcdf/bundled": [
-        "modules/scientific/src/netcdf-bundled-entry.ts"
+        "./modules/scientific/src/netcdf-bundled-entry.ts"
       ],
       "@loaders.gl/scientific/zarr/spatial-data-parser": [
-        "modules/scientific/src/zarr/spatial-data-loader.ts"
+        "./modules/scientific/src/zarr/spatial-data-loader.ts"
       ],
       "@loaders.gl/scientific/zarr/array-parser": [
-        "modules/scientific/src/zarr/zarr-array-loader.ts"
+        "./modules/scientific/src/zarr/zarr-array-loader.ts"
       ],
       "@loaders.gl/scientific/zarr/geo-parser": [
-        "modules/scientific/src/zarr/geo-zarr-loader.ts"
+        "./modules/scientific/src/zarr/geo-zarr-loader.ts"
       ],
       "@loaders.gl/scientific/zarr/ome-parser": [
-        "modules/scientific/src/zarr/ome-zarr-loader.ts"
+        "./modules/scientific/src/zarr/ome-zarr-loader.ts"
       ],
       "@loaders.gl/scientific/zarr/bundled": [
-        "modules/scientific/src/zarr-bundled-entry.ts"
+        "./modules/scientific/src/zarr-bundled-entry.ts"
       ],
       "@loaders.gl/scientific/vtk/parser": [
-        "modules/scientific/src/vtk-loader.ts"
+        "./modules/scientific/src/vtk-loader.ts"
       ],
       "@loaders.gl/scientific/vtk/bundled": [
-        "modules/scientific/src/vtk-bundled-entry.ts"
+        "./modules/scientific/src/vtk-bundled-entry.ts"
       ],
       "@loaders.gl/scientific/npy/parser": [
-        "modules/scientific/src/npy-loader.ts"
+        "./modules/scientific/src/npy-loader.ts"
       ],
       "@loaders.gl/scientific/npy/bundled": [
-        "modules/scientific/src/npy-bundled.ts"
+        "./modules/scientific/src/npy-bundled.ts"
       ],
       "@loaders.gl/scientific/nrrd/parser": [
-        "modules/scientific/src/nrrd-loader.ts"
+        "./modules/scientific/src/nrrd-loader.ts"
       ],
       "@loaders.gl/scientific/nrrd/bundled": [
-        "modules/scientific/src/nrrd-bundled.ts"
+        "./modules/scientific/src/nrrd-bundled.ts"
       ],
       "@loaders.gl/documents/xml-parser": [
-        "modules/documents/src/xml-parser.ts"
+        "./modules/documents/src/xml-parser.ts"
       ],
       "@loaders.gl/documents/xml-utils": [
-        "modules/documents/src/xml-utils.ts"
+        "./modules/documents/src/xml-utils.ts"
       ],
       "@loaders.gl/documents/sax-parser": [
-        "modules/documents/src/sax-parser.ts"
+        "./modules/documents/src/sax-parser.ts"
       ],
       "@loaders.gl/documents/bson-codec": [
-        "modules/documents/src/bson-codec.ts"
+        "./modules/documents/src/bson-codec.ts"
       ],
       "@loaders.gl/documents/xml": [
-        "modules/documents/src/xml/metadata-entry.ts"
+        "./modules/documents/src/xml/metadata-entry.ts"
       ],
       "@loaders.gl/documents/html": [
-        "modules/documents/src/html/metadata-entry.ts"
+        "./modules/documents/src/html/metadata-entry.ts"
       ],
       "@loaders.gl/documents/yaml": [
-        "modules/documents/src/yaml/metadata-entry.ts"
+        "./modules/documents/src/yaml/metadata-entry.ts"
       ],
       "@loaders.gl/documents/toml": [
-        "modules/documents/src/toml/metadata-entry.ts"
+        "./modules/documents/src/toml/metadata-entry.ts"
       ],
       "@loaders.gl/documents/bson": [
-        "modules/documents/src/bson/metadata-entry.ts"
+        "./modules/documents/src/bson/metadata-entry.ts"
       ],
       "@loaders.gl/documents/markdown": [
-        "modules/documents/src/markdown/metadata-entry.ts"
+        "./modules/documents/src/markdown/metadata-entry.ts"
       ],
       "@loaders.gl/documents/json/bundled": [
-        "modules/documents/src/json-bundled.ts"
+        "./modules/documents/src/json-bundled.ts"
       ],
       "@loaders.gl/documents/xml/bundled": [
-        "modules/documents/src/xml-bundled.ts"
+        "./modules/documents/src/xml-bundled.ts"
       ],
       "@loaders.gl/documents/html/bundled": [
-        "modules/documents/src/html-bundled.ts"
+        "./modules/documents/src/html-bundled.ts"
       ],
       "@loaders.gl/documents/yaml/bundled": [
-        "modules/documents/src/yaml-bundled.ts"
+        "./modules/documents/src/yaml-bundled.ts"
       ],
       "@loaders.gl/documents/toml/bundled": [
-        "modules/documents/src/toml-bundled.ts"
+        "./modules/documents/src/toml-bundled.ts"
       ],
       "@loaders.gl/documents/bson/bundled": [
-        "modules/documents/src/bson-bundled-entry.ts"
+        "./modules/documents/src/bson-bundled-entry.ts"
       ],
       "@loaders.gl/documents/markdown/bundled": [
-        "modules/documents/src/markdown-bundled.ts"
+        "./modules/documents/src/markdown-bundled.ts"
       ],
       "@loaders.gl/images/bundled": [
-        "modules/images/src/bundled-entry.ts"
+        "./modules/images/src/bundled-entry.ts"
       ],
       "@loaders.gl/images/types": [
-        "modules/images/src/types.ts"
+        "./modules/images/src/types.ts"
       ],
       "@loaders.gl/images/color-lut": [
-        "modules/images/src/color-lut/metadata-entry.ts"
+        "./modules/images/src/color-lut/metadata-entry.ts"
       ],
       "@loaders.gl/images/texture": [
-        "modules/images/src/texture/metadata-entry.ts"
+        "./modules/images/src/texture/metadata-entry.ts"
       ],
       "@loaders.gl/images/basis": [
-        "modules/images/src/basis/metadata-entry.ts"
+        "./modules/images/src/basis/metadata-entry.ts"
       ],
       "@loaders.gl/images/image": [
-        "modules/images/src/image/metadata-entry.ts"
+        "./modules/images/src/image/metadata-entry.ts"
       ],
       "@loaders.gl/images/video": [
-        "modules/images/src/video/metadata-entry.ts"
+        "./modules/images/src/video/metadata-entry.ts"
       ],
       "@loaders.gl/images/radiance-hdr": [
-        "modules/images/src/radiance-hdr/metadata-entry.ts"
+        "./modules/images/src/radiance-hdr/metadata-entry.ts"
       ],
       "@loaders.gl/images/crunch": [
-        "modules/images/src/crunch/metadata-entry.ts"
+        "./modules/images/src/crunch/metadata-entry.ts"
       ],
       "@loaders.gl/images/ies": [
-        "modules/images/src/ies/metadata-entry.ts"
+        "./modules/images/src/ies/metadata-entry.ts"
       ],
       "@loaders.gl/images/exr": [
-        "modules/images/src/exr/metadata-entry.ts"
+        "./modules/images/src/exr/metadata-entry.ts"
       ],
       "@loaders.gl/images/color-lut/bundled": [
-        "modules/images/src/color-lut-bundled-entry.ts"
+        "./modules/images/src/color-lut-bundled-entry.ts"
       ],
       "@loaders.gl/images/texture/bundled": [
-        "modules/images/src/texture-bundled-entry.ts"
+        "./modules/images/src/texture-bundled-entry.ts"
       ],
       "@loaders.gl/images/basis/bundled": [
-        "modules/images/src/basis-bundled-entry.ts"
+        "./modules/images/src/basis-bundled-entry.ts"
       ],
       "@loaders.gl/images/image/bundled": [
-        "modules/images/src/image-bundled.ts"
+        "./modules/images/src/image-bundled.ts"
       ],
       "@loaders.gl/images/video/bundled": [
-        "modules/images/src/video-bundled.ts"
+        "./modules/images/src/video-bundled.ts"
       ],
       "@loaders.gl/images/radiance-hdr/bundled": [
-        "modules/images/src/radiance-hdr-bundled.ts"
+        "./modules/images/src/radiance-hdr-bundled.ts"
       ],
       "@loaders.gl/images/ies/bundled": [
-        "modules/images/src/ies-bundled.ts"
+        "./modules/images/src/ies-bundled.ts"
       ],
       "@loaders.gl/images/exr/bundled": [
-        "modules/images/src/exr-bundled.ts"
+        "./modules/images/src/exr-bundled.ts"
       ],
       "@loaders.gl/arcgis/feature-service": [
-        "modules/arcgis/src/feature-service/metadata-entry.ts"
+        "./modules/arcgis/src/feature-service/metadata-entry.ts"
       ],
       "@loaders.gl/arcgis/image-service": [
-        "modules/arcgis/src/image-service/metadata-entry.ts"
+        "./modules/arcgis/src/image-service/metadata-entry.ts"
       ],
       "@loaders.gl/arcgis/map-service": [
-        "modules/arcgis/src/map-service/metadata-entry.ts"
+        "./modules/arcgis/src/map-service/metadata-entry.ts"
       ],
       "@loaders.gl/arcgis/scene-service": [
-        "modules/arcgis/src/scene-service/metadata-entry.ts"
+        "./modules/arcgis/src/scene-service/metadata-entry.ts"
       ],
       "@loaders.gl/arcgis/vector-tile-service": [
-        "modules/arcgis/src/vector-tile-service/metadata-entry.ts"
+        "./modules/arcgis/src/vector-tile-service/metadata-entry.ts"
       ],
       "@loaders.gl/crypto/hash": [
-        "modules/crypto/src/hash.ts"
+        "./modules/crypto/src/hash.ts"
       ],
       "@loaders.gl/crypto/crc32": [
-        "modules/crypto/src/crc32.ts"
+        "./modules/crypto/src/crc32.ts"
       ],
       "@loaders.gl/crypto/crc32c": [
-        "modules/crypto/src/crc32c.ts"
+        "./modules/crypto/src/crc32c.ts"
       ],
       "@loaders.gl/crypto/md5": [
-        "modules/crypto/src/md5.ts"
+        "./modules/crypto/src/md5.ts"
       ],
       "@loaders.gl/crypto/sha256": [
-        "modules/crypto/src/sha256.ts"
+        "./modules/crypto/src/sha256.ts"
       ],
       "@loaders.gl/crypto/webcrypto": [
-        "modules/crypto/src/webcrypto.ts"
+        "./modules/crypto/src/webcrypto.ts"
       ],
       "@loaders.gl/crypto/node": [
-        "modules/crypto/src/node.ts"
+        "./modules/crypto/src/node.ts"
       ],
       "@loaders.gl/crypto/encoding": [
-        "modules/crypto/src/encoding.ts"
+        "./modules/crypto/src/encoding.ts"
       ],
       "@loaders.gl/graphs/graphml": [
-        "modules/graphs/src/graphml.ts"
+        "./modules/graphs/src/graphml.ts"
       ],
       "@loaders.gl/graphs/graph": [
-        "modules/graphs/src/graph.ts"
+        "./modules/graphs/src/graph.ts"
       ],
       "@loaders.gl/graphs/dot": [
-        "modules/graphs/src/dot.ts"
+        "./modules/graphs/src/dot.ts"
       ],
       "@loaders.gl/graphs/gexf": [
-        "modules/graphs/src/gexf.ts"
+        "./modules/graphs/src/gexf.ts"
       ],
       "@loaders.gl/graphs/swmm": [
-        "modules/graphs/src/swmm.ts"
+        "./modules/graphs/src/swmm.ts"
       ],
       "@loaders.gl/ogc/gml-loader": [
-        "modules/ogc/src/wms/gml-loader.ts"
+        "./modules/ogc/src/wms/gml-loader.ts"
       ],
       "@loaders.gl/ogc/stac-loader": [
-        "modules/ogc/src/stac/stac-loader.ts"
+        "./modules/ogc/src/stac/stac-loader.ts"
       ],
       "@loaders.gl/ogc/csw": [
-        "modules/ogc/src/csw/metadata-entry.ts"
+        "./modules/ogc/src/csw/metadata-entry.ts"
       ],
       "@loaders.gl/ogc/wmts": [
-        "modules/ogc/src/wmts/metadata-entry.ts"
+        "./modules/ogc/src/wmts/metadata-entry.ts"
       ],
       "@loaders.gl/ogc/wfs": [
-        "modules/ogc/src/wfs/metadata-entry.ts"
+        "./modules/ogc/src/wfs/metadata-entry.ts"
       ],
       "@loaders.gl/ogc/gml": [
-        "modules/ogc/src/gml/metadata-entry.ts"
+        "./modules/ogc/src/gml/metadata-entry.ts"
       ],
       "@loaders.gl/scientific/pdb/parser": [
-        "modules/scientific/src/pdb-loader.ts"
+        "./modules/scientific/src/pdb-loader.ts"
       ],
       "@loaders.gl/scientific/pdb/bundled": [
-        "modules/scientific/src/pdb-bundled.ts"
+        "./modules/scientific/src/pdb-bundled.ts"
       ],
       "@loaders.gl/services/authentication": [
-        "modules/services/src/authentication.ts"
+        "./modules/services/src/authentication.ts"
       ],
       "@loaders.gl/sql/adapter": [
-        "modules/sql/src/adapter.ts"
+        "./modules/sql/src/adapter.ts"
       ],
       "@loaders.gl/sql/arrow": [
-        "modules/sql/src/arrow.ts"
+        "./modules/sql/src/arrow.ts"
       ],
       "@loaders.gl/sql/duckdb": [
-        "modules/sql/src/duckdb.ts"
+        "./modules/sql/src/duckdb.ts"
       ],
       "@loaders.gl/sql/snowflake": [
-        "modules/sql/src/snowflake.ts"
+        "./modules/sql/src/snowflake.ts"
       ],
       "@loaders.gl/sql/query": [
-        "modules/sql/src/query.ts"
+        "./modules/sql/src/query.ts"
       ],
       "@loaders.gl/tiles/terrain": [
-        "modules/tiles/src/terrain/index.ts"
+        "./modules/tiles/src/terrain/index.ts"
       ],
       "@loaders.gl/tiles/mlt-loader": [
-        "modules/tiles/src/mlt-loader.ts"
+        "./modules/tiles/src/mlt-loader.ts"
       ],
       "@loaders.gl/tiles/mvt-loader": [
-        "modules/tiles/src/mvt-loader.ts"
+        "./modules/tiles/src/mvt-loader.ts"
       ],
       "@loaders.gl/tiles/mlt/bundled": [
-        "modules/tiles/src/mlt/bundled.ts"
+        "./modules/tiles/src/mlt/bundled.ts"
       ],
       "@loaders.gl/tiles/mvt/tilejson-zod-schema": [
-        "modules/tiles/src/mvt/tilejson-zod-schema.ts"
+        "./modules/tiles/src/mvt/tilejson-zod-schema.ts"
       ],
       "@loaders.gl/tiles/mvt/bundled": [
-        "modules/tiles/src/mvt/bundled.ts"
+        "./modules/tiles/src/mvt/bundled.ts"
       ],
       "@loaders.gl/tiles/pmtiles/bundled": [
-        "modules/tiles/src/pmtiles/bundled.ts"
+        "./modules/tiles/src/pmtiles/bundled.ts"
       ],
       "@loaders.gl/tiles/pmtiles/geoarrow": [
-        "modules/tiles/src/pmtiles/geoarrow.ts"
+        "./modules/tiles/src/pmtiles/geoarrow.ts"
       ],
       "@loaders.gl/tiles/pmtiles/raster": [
-        "modules/tiles/src/pmtiles/raster.ts"
+        "./modules/tiles/src/pmtiles/raster.ts"
       ],
       "@loaders.gl/tiles/tile-matrix": [
-        "modules/tiles/src/tile-matrix.ts"
+        "./modules/tiles/src/tile-matrix.ts"
       ],
       "@loaders.gl/tiles/tileset-2d": [
-        "modules/tiles/src/tileset-2d-api.ts"
+        "./modules/tiles/src/tileset-2d-api.ts"
       ],
       "@loaders.gl/tiles/image-set": [
-        "modules/tiles/src/image-set.ts"
+        "./modules/tiles/src/image-set.ts"
       ],
       "@loaders.gl/tiles/raster-set": [
-        "modules/tiles/src/raster-set.ts"
+        "./modules/tiles/src/raster-set.ts"
       ],
       "@loaders.gl/tiles-3d/potree/bundled": [
-        "modules/tiles-3d/src/potree/bundled.ts"
+        "./modules/tiles-3d/src/potree/bundled.ts"
       ],
       "@loaders.gl/tiles-3d/3d-tiles/tileset-zod-schema": [
-        "modules/tiles-3d/src/3d-tiles/tileset-zod-schema.ts"
+        "./modules/tiles-3d/src/3d-tiles/tileset-zod-schema.ts"
       ],
       "@loaders.gl/tiles-3d/3d-tiles/subtree-zod-schema": [
-        "modules/tiles-3d/src/3d-tiles/subtree-zod-schema.ts"
+        "./modules/tiles-3d/src/3d-tiles/subtree-zod-schema.ts"
       ],
       "@loaders.gl/tiles-3d/3d-tiles/bundled": [
-        "modules/tiles-3d/src/3d-tiles/bundled.ts"
+        "./modules/tiles-3d/src/3d-tiles/bundled.ts"
       ],
       "@loaders.gl/tiles-3d/i3s-lepcc-loader": [
-        "modules/tiles-3d/src/i3s/i3s-lepcc-loader.ts"
+        "./modules/tiles-3d/src/i3s/i3s-lepcc-loader.ts"
       ],
       "@loaders.gl/tiles-3d/i3s-mesh-writer": [
-        "modules/tiles-3d/src/i3s-mesh-writer.ts"
+        "./modules/tiles-3d/src/i3s-mesh-writer.ts"
       ],
       "@loaders.gl/tiles-3d/tileset": [
-        "modules/tiles-3d/src/tileset.ts"
+        "./modules/tiles-3d/src/tileset.ts"
       ],
       "@loaders.gl/tiles-3d/spatial": [
-        "modules/tiles-3d/src/spatial-api.ts"
+        "./modules/tiles-3d/src/spatial-api.ts"
       ],
       "@loaders.gl/tiles-3d/point-cloud": [
-        "modules/tiles-3d/src/point-cloud/metadata-entry.ts"
+        "./modules/tiles-3d/src/point-cloud/metadata-entry.ts"
       ],
       "@loaders.gl/arcgis/api": [
-        "modules/arcgis/src/api.ts"
+        "./modules/arcgis/src/api.ts"
       ],
       "@loaders.gl/arcgis/feature-service/api": [
-        "modules/arcgis/src/feature-service/api.ts"
+        "./modules/arcgis/src/feature-service/api.ts"
       ],
       "@loaders.gl/arcgis/scene-service/api": [
-        "modules/arcgis/src/scene-service/api.ts"
+        "./modules/arcgis/src/scene-service/api.ts"
       ],
       "@loaders.gl/documents/bson/api": [
-        "modules/documents/src/bson-api.ts"
+        "./modules/documents/src/bson-api.ts"
       ],
       "@loaders.gl/geospatial/kml/api": [
-        "modules/geospatial/src/kml/api.ts"
+        "./modules/geospatial/src/kml/api.ts"
       ],
       "@loaders.gl/geospatial/shapefile/api": [
-        "modules/geospatial/src/shapefile/api.ts"
+        "./modules/geospatial/src/shapefile/api.ts"
       ],
       "@loaders.gl/geospatial/flatgeobuf/api": [
-        "modules/geospatial/src/flatgeobuf/api.ts"
+        "./modules/geospatial/src/flatgeobuf/api.ts"
       ],
       "@loaders.gl/geospatial/geopackage/api": [
-        "modules/geospatial/src/geopackage/api.ts"
+        "./modules/geospatial/src/geopackage/api.ts"
       ],
       "@loaders.gl/geospatial/gpx/api": [
-        "modules/geospatial/src/gpx-api.ts"
+        "./modules/geospatial/src/gpx-api.ts"
       ],
       "@loaders.gl/geospatial/tcx/api": [
-        "modules/geospatial/src/tcx-api.ts"
+        "./modules/geospatial/src/tcx-api.ts"
       ],
       "@loaders.gl/geospatial/kmz/api": [
-        "modules/geospatial/src/kmz-api.ts"
+        "./modules/geospatial/src/kmz-api.ts"
       ],
       "@loaders.gl/geospatial/shp/api": [
-        "modules/geospatial/src/shp-api.ts"
+        "./modules/geospatial/src/shp-api.ts"
       ],
       "@loaders.gl/geospatial/wkb/api": [
-        "modules/geospatial/src/wkb-api.ts"
+        "./modules/geospatial/src/wkb-api.ts"
       ],
       "@loaders.gl/ogc/wms/bundled": [
-        "modules/ogc/src/wms/bundled.ts"
+        "./modules/ogc/src/wms/bundled.ts"
       ],
       "@loaders.gl/ogc/wms/api": [
-        "modules/ogc/src/wms/api.ts"
+        "./modules/ogc/src/wms/api.ts"
       ],
       "@loaders.gl/pointclouds/las/api": [
-        "modules/pointclouds/src/las/api.ts"
+        "./modules/pointclouds/src/las/api.ts"
       ],
       "@loaders.gl/raster/geotiff/api": [
-        "modules/raster/src/geotiff/api.ts"
+        "./modules/raster/src/geotiff/api.ts"
       ],
       "@loaders.gl/raster/lerc/api": [
-        "modules/raster/src/lerc/api.ts"
+        "./modules/raster/src/lerc/api.ts"
       ],
       "@loaders.gl/raster/terrain/api": [
-        "modules/raster/src/terrain/api.ts"
+        "./modules/raster/src/terrain/api.ts"
       ],
       "@loaders.gl/scientific/netcdf/api": [
-        "modules/scientific/src/netcdf-api.ts"
+        "./modules/scientific/src/netcdf-api.ts"
       ],
       "@loaders.gl/scientific/zarr/api": [
-        "modules/scientific/src/zarr-api.ts"
+        "./modules/scientific/src/zarr-api.ts"
       ],
       "@loaders.gl/scientific/vtk/api": [
-        "modules/scientific/src/vtk-api.ts"
+        "./modules/scientific/src/vtk-api.ts"
       ],
       "@loaders.gl/services/api": [
-        "modules/services/src/api.ts"
+        "./modules/services/src/api.ts"
       ],
       "@loaders.gl/splats/rad/api": [
-        "modules/splats/src/rad/api.ts"
+        "./modules/splats/src/rad/api.ts"
       ],
       "@loaders.gl/splats/spz/api": [
-        "modules/splats/src/spz/api.ts"
+        "./modules/splats/src/spz/api.ts"
       ],
       "@loaders.gl/tables/csv/api": [
-        "modules/tables/src/csv/api.ts"
+        "./modules/tables/src/csv/api.ts"
       ],
       "@loaders.gl/tables/json/api": [
-        "modules/tables/src/json/api.ts"
+        "./modules/tables/src/json/api.ts"
       ],
       "@loaders.gl/tables/orc/api": [
-        "modules/tables/src/orc/api.ts"
+        "./modules/tables/src/orc/api.ts"
       ],
       "@loaders.gl/tables/lance/api": [
-        "modules/tables/src/lance-api.ts"
+        "./modules/tables/src/lance-api.ts"
       ],
       "@loaders.gl/tiles/mvt/api": [
-        "modules/tiles/src/mvt/api.ts"
+        "./modules/tiles/src/mvt/api.ts"
       ],
       "@loaders.gl/tiles/pmtiles/api": [
-        "modules/tiles/src/pmtiles/api.ts"
+        "./modules/tiles/src/pmtiles/api.ts"
       ],
       "@loaders.gl/tiles-3d/i3s/bundled": [
-        "modules/tiles-3d/src/i3s/bundled.ts"
+        "./modules/tiles-3d/src/i3s/bundled.ts"
       ],
       "@loaders.gl/traces/chrome-trace/api": [
-        "modules/traces/src/chrome-trace-api.ts"
+        "./modules/traces/src/chrome-trace-api.ts"
       ],
       "@loaders.gl/images/api": [
-        "modules/images/src/api.ts"
+        "./modules/images/src/api.ts"
       ],
       "@loaders.gl/images/gif-builder": [
-        "modules/images/src/gif-builder.ts"
+        "./modules/images/src/gif-builder.ts"
       ],
       "@loaders.gl/archives/api": [
-        "modules/archives/src/api.ts"
+        "./modules/archives/src/api.ts"
       ],
       "@loaders.gl/scene/api": [
-        "modules/scene/src/api.ts"
+        "./modules/scene/src/api.ts"
       ],
       "@loaders.gl/tiles-3d/api": [
-        "modules/tiles-3d/src/api.ts"
+        "./modules/tiles-3d/src/api.ts"
       ]
     },
     "plugins": [
