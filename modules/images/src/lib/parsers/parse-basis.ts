@@ -362,8 +362,9 @@ function parseKTX2File(
             transcodeLevel(
               ktx2File,
               {...source, hasAlpha: Boolean(levelInfo.alphaFlag)},
-              levelInfo.width,
-              levelInfo.height,
+              // Basis reports block-aligned dimensions separately from the logical mip size.
+              levelInfo.origWidth ?? levelInfo.width,
+              levelInfo.origHeight ?? levelInfo.height,
               options,
               basisFormat =>
                 ktx2File.getImageTranscodedSizeInBytes(

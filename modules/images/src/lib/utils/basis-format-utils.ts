@@ -155,7 +155,14 @@ export function getSupportedBasisFormats(
     }
   }
 
-  basisFormats.push('rgba32', 'rgb565', 'bgr565', 'rgba4444', 'rgba16f', 'rgb9e5');
+  basisFormats.push('rgba32');
+  if (textureFormats.has('rgb565unorm-webgl')) {
+    basisFormats.push('rgb565', 'bgr565');
+  }
+  if (textureFormats.has('rgba4unorm-webgl')) {
+    basisFormats.push('rgba4444');
+  }
+  basisFormats.push('rgba16f', 'rgb9e5');
   return basisFormats;
 }
 
@@ -181,7 +188,7 @@ function selectGeneralLDRFormat(textureFormats: Set<TextureFormat>): BasisFormat
   if (supportsATC(textureFormats)) {
     return {alpha: 'atc-rgba-interpolated-alpha', noAlpha: 'atc-rgb'};
   }
-  return {alpha: 'rgba32', noAlpha: 'rgb565'};
+  return {alpha: 'rgba32', noAlpha: textureFormats.has('rgb565unorm-webgl') ? 'rgb565' : 'rgba32'};
 }
 
 type LDRFormatFamily = 'bc7' | 'bc' | 'etc2' | 'etc1' | 'pvrtc' | 'atc';
@@ -227,7 +234,8 @@ function selectLDRFallback(
         break;
     }
   }
-  return source.hasAlpha ? 'rgba32' : 'rgb565';
+  // RGB565 is WebGL-only; RGBA32 is portable across WebGL and WebGPU.
+  return !source.hasAlpha && textureFormats.has('rgb565unorm-webgl') ? 'rgb565' : 'rgba32';
 }
 
 function getMatchingASTCFormat(source: BasisTextureInfo): `astc-${BasisASTCBlockSize}` | null {
