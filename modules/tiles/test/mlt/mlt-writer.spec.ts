@@ -7,6 +7,7 @@ import * as arrow from 'apache-arrow';
 import {decodeTile} from '@maplibre/mlt';
 import {encode} from '@loaders.gl/core';
 import {convertFeaturesToGeoArrowTable} from '@loaders.gl/core/arrow-geometry/feature-table';
+import {convertGeoArrowTableToGeoJSON} from '@loaders.gl/core/arrow-geometry/geojson-table';
 import type {Geometry} from '@loaders.gl/core/schema';
 import {MLTWriter} from '../../src/mlt';
 import {MLTLoaderWithParser} from '../../src/mlt/mlt-loader-with-parser';
@@ -153,6 +154,50 @@ test('MLT mixed topology keeps multipolygon hole ownership in upstream topology 
   ]);
   expect(layer.geometryVector.getGeometries()[2]).toHaveLength(2);
   expect(layer.geometryVector.getGeometries()[5]).toHaveLength(3);
+});
+
+test('MLT loader keeps the holes of a multipolygon in every output shape', () => {
+  const reversed = (ring: number[][]) => [...ring].reverse();
+  const island = [
+    [2, 2],
+    [3, 2],
+    [3, 3],
+    [2, 2]
+  ];
+  // Holes have the opposite direction of the outer rings.
+  const geometry: Geometry = {
+    type: 'MultiPolygon',
+    coordinates: [[RING, reversed(HOLE)], [island]]
+  };
+  const data = MLTWriter.encodeSync(makeTable([geometry]), {mlt: {extent: 10}} as any);
+
+  /** Returns the number of vertices of each ring of each polygon. */
+  const parseRings = (options: Record<string, any>) => {
+    const table = MLTLoaderWithParser.parseSync(data, {
+      ...options,
+      mlt: {coordinates: 'local', ...options.mlt}
+    } as any) as any;
+    const {features} =
+      table.shape === 'geojson-table' ? table : (convertGeoArrowTableToGeoJSON(table) as any);
+    expect(features[0].geometry.type).toBe('MultiPolygon');
+    return features[0].geometry.coordinates.map((polygon: number[][][]) =>
+      polygon.map(ring => ring.length)
+    );
+  };
+
+  const expected = [[4, 4], [4]];
+  expect(parseRings({mlt: {shape: 'geojson-table'}}), 'GeoJSON').toEqual(expected);
+  expect(
+    parseRings({
+      mlt: {shape: 'arrow'},
+      geoarrow: {encodingPreference: 'geoarrow.wkb'}
+    }),
+    'WKB'
+  ).toEqual(expected);
+  expect(
+    parseRings({mlt: {shape: 'arrow'}, geoarrow: {encodingPreference: 'optimized'}}),
+    'native GeoArrow'
+  ).toEqual(expected);
 });
 
 test('MLT omits null and collapsed geometry and retains clipped buffer coordinates', () => {

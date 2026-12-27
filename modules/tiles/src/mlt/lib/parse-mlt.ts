@@ -408,14 +408,13 @@ function createGeoArrowGeometryWriter(
         if (encoding === 'geoarrow.multipolygon') builder.beginMultiPolygon(1);
         writeGeoArrowPolygon(builder, coordinates, options, geometry.extent);
         return;
-      case 'MultiPolygon':
-        builder.beginMultiPolygon(coordinates.length);
-        for (const ring of coordinates) {
-          builder.beginPolygon(1);
-          builder.beginLinearRing(ring.length);
-          for (const point of ring) writeGeoArrowPoint(builder, point, options, geometry.extent);
-        }
+      case 'MultiPolygon': {
+        const polygons = groupPolygonRings(coordinates);
+        builder.beginMultiPolygon(polygons.length);
+        for (const rings of polygons)
+          writeGeoArrowPolygon(builder, rings, options, geometry.extent);
         return;
+      }
       default:
         return;
     }
@@ -631,17 +630,18 @@ function createWKBGeometryWriter(
           for (const point of ring) writePoint(builder, point, transform);
         }
         return;
-      case 'MultiPolygon':
-        // The JS MLT decoder exposes multipolygon rings in a flattened representation. The
-        // specification's polygon/ring topology is preserved by treating each decoded ring as
-        // a polygon, matching the legacy GeoJSON path until the decoder exposes polygon offsets.
-        builder.beginMultiPolygon(coordinates.length);
-        for (const ring of coordinates) {
-          builder.beginPolygon(1);
-          builder.beginLinearRing(ring.length);
-          for (const point of ring) writePoint(builder, point, transform);
+      case 'MultiPolygon': {
+        const polygons = groupPolygonRings(coordinates);
+        builder.beginMultiPolygon(polygons.length);
+        for (const rings of polygons) {
+          builder.beginPolygon(rings.length);
+          for (const ring of rings) {
+            builder.beginLinearRing(ring.length);
+            for (const point of ring) writePoint(builder, point, transform);
+          }
         }
         return;
+      }
       default:
         return;
     }
@@ -869,18 +869,55 @@ function convertGeometryToGeoJSON(
       };
     }
     case GEOMETRY_TYPE.MULTIPOLYGON: {
-      // In MLT, multipolygon rings are flattened: [[ring1], [ring2], ...]
-      // Treat each ring as its own polygon (simplified representation)
       return {
         type: 'MultiPolygon',
-        coordinates: coordinates.map(ring => [
-          ring.map(p => projectPoint(p.x, p.y, options, extent))
-        ])
+        coordinates: groupPolygonRings(coordinates).map(rings =>
+          rings.map(ring => ring.map(p => projectPoint(p.x, p.y, options, extent)))
+        )
       };
     }
     default:
       return null;
   }
+}
+
+/**
+ * Groups the rings of a multipolygon into polygons, each with its outer ring first.
+ *
+ * The decoder returns the rings of all polygons in one list. As in MVT, a ring with the direction
+ * of the first ring starts a polygon, and a ring with the opposite direction is a hole of it. Rings
+ * without an area are skipped.
+ */
+function groupPolygonRings(rings: MLTPoint[][]): MLTPoint[][][] {
+  if (rings.length <= 1) {
+    return [rings];
+  }
+  const polygons: MLTPoint[][][] = [];
+  let outerDirection = 0;
+  for (const ring of rings) {
+    const direction = Math.sign(getRingArea(ring));
+    outerDirection ||= direction;
+    if (direction === 0) {
+      continue;
+    }
+    if (direction === outerDirection) {
+      polygons.push([ring]);
+    } else {
+      polygons[polygons.length - 1].push(ring);
+    }
+  }
+  return polygons;
+}
+
+/** Returns twice the signed area of a ring, which can be open or closed. */
+function getRingArea(ring: MLTPoint[]): number {
+  let area = 0;
+  let previous = ring[ring.length - 1];
+  for (const point of ring) {
+    area += previous.x * point.y - point.x * previous.y;
+    previous = point;
+  }
+  return area;
 }
 
 /**
