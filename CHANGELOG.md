@@ -4,6 +4,7 @@
 
 ### Unreleased
 
+- Read and write PCD `rgb` colors with red in the highest byte, as PCL does, and read ASCII `rgb` values that are written as integers. Red and blue were swapped before.
 - Decode all six GeoParquet 1.1 single-geometry encodings in `GeoParquetLoader` GeoJSON output.
 - Read native Parquet `GEOMETRY` and `GEOGRAPHY` columns as GeoArrow WKB even when the `geo` footer entry is absent. Use the logical type's CRS and edge interpretation.
 - Preserve the encoded PNG pixel orientation in `COLMAPSource.loadImage` so decoded photographs align with registered camera observations.

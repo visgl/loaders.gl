@@ -124,9 +124,10 @@ function getComponent(
 /** Return an RGB value packed into the PCD float convention. */
 function getPackedRGB(attribute: MeshAttribute, vertexIndex: number): number {
   const bytes = new Uint8Array(4);
-  bytes[0] = getColorByte(attribute, vertexIndex, 0);
+  // PCD packs colors as (r << 16) | (g << 8) | b
+  bytes[2] = getColorByte(attribute, vertexIndex, 0);
   bytes[1] = getColorByte(attribute, vertexIndex, 1);
-  bytes[2] = getColorByte(attribute, vertexIndex, 2);
+  bytes[0] = getColorByte(attribute, vertexIndex, 2);
   return new DataView(bytes.buffer).getFloat32(0, true);
 }
 

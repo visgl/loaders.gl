@@ -86,7 +86,7 @@ DATA binary
 });
 
 test('parsePCD decodes optional ASCII point attributes', () => {
-  const packedColor = new Float32Array(new Uint8Array([10, 20, 30, 0]).buffer)[0];
+  const packedColor = new Float32Array(new Uint8Array([30, 20, 10, 0]).buffer)[0];
   const data = new TextEncoder().encode(`
 # optional attributes are commonly emitted by PCL
 VERSION .7
@@ -103,6 +103,25 @@ DATA ascii
   expect(Array.from(result.attributes.POSITION.value)).toEqual([1, 2, 3]);
   expect(Array.from(result.attributes.NORMAL.value)).toEqual([0, 1, 0]);
   expect(Array.from(result.attributes.COLOR_0.value)).toEqual([10, 20, 30]);
+});
+
+test('parsePCD decodes ASCII colors that are written as integers', () => {
+  const data = new TextEncoder().encode(`
+VERSION 0.7
+FIELDS x y z rgb
+SIZE 4 4 4 4
+TYPE F F F U
+COUNT 1 1 1 1
+WIDTH 2
+HEIGHT 1
+POINTS 2
+DATA ascii
+1 2 3 ${(10 << 16) | (20 << 8) | 30}
+4 5 6 ${0xffc80a05}
+`);
+  const result = parsePCD(data.buffer);
+
+  expect(Array.from(result.attributes.COLOR_0.value)).toEqual([10, 20, 30, 200, 10, 5]);
 });
 
 test('parsePCD decodes optional binary point attributes', () => {
@@ -122,7 +141,7 @@ DATA binary
   new Uint8Array(buffer).set(headerBytes);
   const view = new DataView(buffer, headerBytes.length);
   [1, 2, 3].forEach((value, index) => view.setFloat32(index * 4, value, true));
-  new Uint8Array(buffer, headerBytes.length + 12, 4).set([10, 20, 30, 255]);
+  new Uint8Array(buffer, headerBytes.length + 12, 4).set([30, 20, 10, 255]);
   [0, 1, 0].forEach((value, index) => view.setFloat32(16 + index * 4, value, true));
   view.setFloat32(28, 0.5, true);
   view.setInt32(32, 7, true);
@@ -149,7 +168,7 @@ DATA binary_compressed
   const decompressed = new Uint8Array(36);
   const view = new DataView(decompressed.buffer);
   [1, 2, 3].forEach((value, index) => view.setFloat32(index * 4, value, true));
-  decompressed.set([10, 20, 30, 255], 12);
+  decompressed.set([30, 20, 10, 255], 12);
   [0, 1, 0].forEach((value, index) => view.setFloat32(16 + index * 4, value, true));
   view.setFloat32(28, 0.5, true);
   view.setInt32(32, 7, true);

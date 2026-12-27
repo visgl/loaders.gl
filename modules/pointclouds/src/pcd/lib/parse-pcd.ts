@@ -276,6 +276,18 @@ export function parsePCDHeader(data: string): PCDHeader {
 }
 
 /**
+ * Append the red, green and blue components of a packed PCD color.
+ * The color is a little endian `(r << 16) | (g << 8) | b`, so blue comes first.
+ */
+function pushPackedColor(color: number[], dataview: DataView, byteOffset: number): void {
+  color.push(
+    dataview.getUint8(byteOffset + 2),
+    dataview.getUint8(byteOffset + 1),
+    dataview.getUint8(byteOffset)
+  );
+}
+
+/**
  * @param pcdHeader
  * @param textData
  * @returns [attributes]
@@ -303,12 +315,11 @@ function parsePCDASCII(pcdHeader: PCDHeader, textData: string): HeaderAttributes
       }
 
       if (offset.rgb !== undefined) {
-        const floatValue = parseFloat(line[offset.rgb]);
-        const binaryColor = new Float32Array([floatValue]);
-        const dataview = new DataView(binaryColor.buffer, 0);
-        color.push(dataview.getUint8(0));
-        color.push(dataview.getUint8(1));
-        color.push(dataview.getUint8(2));
+        const rgb = parseFloat(line[offset.rgb]);
+        // PCL writes the packed color as an integer, older files contain the same bits as a float
+        const isInteger = /^[UI]/.test(pcdHeader.type?.[offset.rgb] || 'F');
+        const packedColor = isInteger ? new Uint32Array([rgb]) : new Float32Array([rgb]);
+        pushPackedColor(color, new DataView(packedColor.buffer), 0);
         // TODO - handle alpha channel / RGBA?
       }
 
@@ -354,9 +365,7 @@ function parsePCDBinary(pcdHeader: PCDHeader, data: ArrayBufferLike): HeaderAttr
     }
 
     if (offset.rgb !== undefined) {
-      color.push(dataview.getUint8(row + offset.rgb + 0));
-      color.push(dataview.getUint8(row + offset.rgb + 1));
-      color.push(dataview.getUint8(row + offset.rgb + 2));
+      pushPackedColor(color, dataview, row + offset.rgb);
     }
 
     if (offset.normal_x !== undefined) {
@@ -417,9 +426,7 @@ function parsePCDBinaryCompressed(pcdHeader: PCDHeader, data: ArrayBufferLike): 
     }
 
     if (offset.rgb !== undefined) {
-      color.push(dataview.getUint8(pcdHeader.points * offset.rgb + pcdHeader.size[3] * i + 0));
-      color.push(dataview.getUint8(pcdHeader.points * offset.rgb + pcdHeader.size[3] * i + 1));
-      color.push(dataview.getUint8(pcdHeader.points * offset.rgb + pcdHeader.size[3] * i + 2));
+      pushPackedColor(color, dataview, pcdHeader.points * offset.rgb + pcdHeader.size[3] * i);
     }
 
     if (offset.normal_x !== undefined) {
