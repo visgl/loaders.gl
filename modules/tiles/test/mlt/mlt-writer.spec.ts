@@ -7,6 +7,7 @@ import * as arrow from 'apache-arrow';
 import {decodeTile} from '@maplibre/mlt';
 import {encode} from '@loaders.gl/core';
 import {convertFeaturesToGeoArrowTable} from '@loaders.gl/core/arrow-geometry/feature-table';
+import {convertGeoArrowTableToGeoJSON} from '@loaders.gl/core/arrow-geometry/geojson-table';
 import type {Geometry} from '@loaders.gl/core/schema';
 import {MLTWriter} from '../../src/mlt';
 import {MLTLoaderWithParser} from '../../src/mlt/mlt-loader-with-parser';
@@ -153,6 +154,23 @@ test('MLT mixed topology keeps multipolygon hole ownership in upstream topology 
   ]);
   expect(layer.geometryVector.getGeometries()[2]).toHaveLength(2);
   expect(layer.geometryVector.getGeometries()[5]).toHaveLength(3);
+});
+
+test('MLT loader writes each point of a multipoint as a WKB point', () => {
+  const geometry: Geometry = {
+    type: 'MultiPoint',
+    coordinates: [
+      [0, 0],
+      [0.5, 0.25]
+    ]
+  };
+  const data = MLTWriter.encodeSync(makeTable([geometry]));
+  const table = MLTLoaderWithParser.parseSync(data, {
+    mlt: {coordinates: 'local', shape: 'arrow'},
+    geoarrow: {encodingPreference: 'geoarrow.wkb'}
+  } as any) as any;
+  const {features} = convertGeoArrowTableToGeoJSON(table) as any;
+  expect(features[0].geometry).toEqual(geometry);
 });
 
 test('MLT omits null and collapsed geometry and retains clipped buffer coordinates', () => {

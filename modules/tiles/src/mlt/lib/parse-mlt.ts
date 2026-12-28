@@ -611,7 +611,10 @@ function createWKBGeometryWriter(
         return;
       case 'MultiPoint':
         builder.beginMultiPoint(coordinates.length);
-        for (const [point] of coordinates) writePoint(builder, point, transform);
+        for (const [point] of coordinates) {
+          builder.beginPoint();
+          writePoint(builder, point, transform);
+        }
         return;
       case 'LineString':
         builder.beginLineString(coordinates[0]?.length || 0);
