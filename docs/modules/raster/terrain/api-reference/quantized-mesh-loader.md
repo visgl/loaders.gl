@@ -74,7 +74,7 @@ const options = {
 };
 const data = await load(url, QuantizedMeshLoader, options);
 const table = await load(url, QuantizedMeshLoader, {
-  worker: false,
+  core: {worker: false},
   'quantized-mesh': {...options['quantized-mesh'], shape: 'arrow'}
 });
 ```

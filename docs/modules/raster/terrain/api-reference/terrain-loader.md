@@ -66,7 +66,7 @@ import {load} from '@loaders.gl/core';
 
 const data = await load(url, TerrainLoader, options);
 const table = await load(url, TerrainLoader, {
-  worker: false,
+  core: {worker: false},
   terrain: {...options.terrain, shape: 'arrow'}
 });
 ```

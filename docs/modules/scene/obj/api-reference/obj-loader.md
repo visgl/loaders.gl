@@ -81,7 +81,7 @@ import {loadInBatches} from '@loaders.gl/core';
 import {OBJLoader} from '@loaders.gl/scene/obj';
 
 const batches = await loadInBatches(url, OBJLoader, {
-  batchSize: 100_000,
+  core: {batchSize: 100_000},
   obj: {shape: 'arrow', pointCloud: true}
 });
 
