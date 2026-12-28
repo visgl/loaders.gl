@@ -53,12 +53,15 @@ type MLTGeometry = {
   type: number;
   coordinates: Array<Array<MLTPoint>>;
   extent: number;
+  /** Number of rings of each polygon of a multipolygon, if the tile gives it. */
+  ringCounts?: number[];
 };
 
 type MLTGeometryVector = {
   numGeometries: number;
   geometryType: (index: number) => number;
   getGeometries: () => Array<Array<Array<MLTPoint>>>;
+  topologyVector?: {geometryOffsets?: Uint32Array; partOffsets?: Uint32Array};
 };
 
 type MLTPropertyVector = {
@@ -145,7 +148,8 @@ function parseToArrowTable(arrayBuffer: ArrayBuffer, options: MLTOptions): arrow
       const geometry: MLTGeometry = {
         type: geometryVector.geometryType(featureIndex),
         coordinates: tableGeometries[featureIndex],
-        extent
+        extent,
+        ringCounts: getPolygonRingCounts(geometryVector, featureIndex)
       };
       // A missing property must stay absent even when its name matches an Object method.
       const properties: Record<string, unknown> = Object.create(null);
@@ -409,7 +413,7 @@ function createGeoArrowGeometryWriter(
         writeGeoArrowPolygon(builder, coordinates, options, geometry.extent);
         return;
       case 'MultiPolygon': {
-        const polygons = groupPolygonRings(coordinates);
+        const polygons = groupPolygonRings(coordinates, geometry.ringCounts);
         builder.beginMultiPolygon(polygons.length);
         for (const rings of polygons)
           writeGeoArrowPolygon(builder, rings, options, geometry.extent);
@@ -631,7 +635,7 @@ function createWKBGeometryWriter(
         }
         return;
       case 'MultiPolygon': {
-        const polygons = groupPolygonRings(coordinates);
+        const polygons = groupPolygonRings(coordinates, geometry.ringCounts);
         builder.beginMultiPolygon(polygons.length);
         for (const rings of polygons) {
           builder.beginPolygon(rings.length);
@@ -711,8 +715,15 @@ function parseToGeojsonFeatures(arrayBuffer: ArrayBuffer, options: MLTOptions): 
     }
 
     const extent = featureTable.extent ?? 4096;
-    for (const mltFeature of getTableFeatures(featureTable)) {
-      const geoJSONFeature = convertFeatureToGeoJSON(mltFeature, options, layerName, extent);
+    for (const [featureIndex, mltFeature] of getTableFeatures(featureTable).entries()) {
+      const ringCounts = getPolygonRingCounts(featureTable.geometryVector, featureIndex);
+      const geoJSONFeature = convertFeatureToGeoJSON(
+        mltFeature,
+        options,
+        layerName,
+        extent,
+        ringCounts
+      );
       if (geoJSONFeature) {
         features.push(geoJSONFeature);
       }
@@ -780,7 +791,8 @@ function convertFeatureToGeoJSON(
   feature: MLTFeature,
   options: MLTOptions,
   layerName: string,
-  extent: number
+  extent: number,
+  ringCounts?: number[]
 ): Feature | null {
   const {geometry, properties, id} = feature;
 
@@ -788,7 +800,7 @@ function convertFeatureToGeoJSON(
     return null;
   }
 
-  const geojsonGeometry = convertGeometryToGeoJSON(geometry, options, extent);
+  const geojsonGeometry = convertGeometryToGeoJSON(geometry, options, extent, ringCounts);
   if (!geojsonGeometry) {
     return null;
   }
@@ -819,7 +831,8 @@ function convertFeatureToGeoJSON(
 function convertGeometryToGeoJSON(
   geometry: MLTFeature['geometry'],
   options: MLTOptions,
-  extent: number
+  extent: number,
+  ringCounts?: number[]
 ): object | null {
   if (!geometry) {
     return null;
@@ -871,7 +884,7 @@ function convertGeometryToGeoJSON(
     case GEOMETRY_TYPE.MULTIPOLYGON: {
       return {
         type: 'MultiPolygon',
-        coordinates: groupPolygonRings(coordinates).map(rings =>
+        coordinates: groupPolygonRings(coordinates, ringCounts).map(rings =>
           rings.map(ring => ring.map(p => projectPoint(p.x, p.y, options, extent)))
         )
       };
@@ -881,15 +894,43 @@ function convertGeometryToGeoJSON(
   }
 }
 
+/** Returns the number of rings of each polygon of a multipolygon, if the tile gives it. */
+function getPolygonRingCounts(
+  geometryVector: MLTGeometryVector | undefined,
+  featureIndex: number
+): number[] | undefined {
+  const {geometryOffsets, partOffsets} = geometryVector?.topologyVector || {};
+  if (
+    !geometryOffsets ||
+    !partOffsets ||
+    geometryVector!.geometryType(featureIndex) !== GEOMETRY_TYPE.MULTIPOLYGON
+  ) {
+    return undefined;
+  }
+  const ringCounts: number[] = [];
+  for (let i = geometryOffsets[featureIndex]; i < geometryOffsets[featureIndex + 1]; i++) {
+    ringCounts.push(partOffsets[i + 1] - partOffsets[i]);
+  }
+  return ringCounts;
+}
+
 /**
  * Groups the rings of a multipolygon into polygons, each with its outer ring first.
  *
- * The decoder returns the rings of all polygons in one list. As in MVT, a ring with the direction
- * of the first ring starts a polygon, and a ring with the opposite direction is a hole of it. Rings
- * without an area are skipped.
+ * The decoder returns the rings of all polygons in one list. `ringCounts` gives the number of rings
+ * of each polygon. Without it, as in MVT, a ring with the direction of the first ring starts a
+ * polygon, and a ring with the opposite direction is a hole of it. Rings without an area are then
+ * skipped.
  */
-function groupPolygonRings(rings: MLTPoint[][]): MLTPoint[][][] {
-  if (rings.length <= 1) {
+export function groupPolygonRings(rings: MLTPoint[][], ringCounts?: number[]): MLTPoint[][][] {
+  if (ringCounts) {
+    let end = 0;
+    return ringCounts.map(count => {
+      end += count;
+      return rings.slice(end - count, end);
+    });
+  }
+  if (rings.length === 1) {
     return [rings];
   }
   const polygons: MLTPoint[][][] = [];
