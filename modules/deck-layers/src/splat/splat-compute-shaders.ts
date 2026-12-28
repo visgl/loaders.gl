@@ -110,14 +110,17 @@ fn getScaledAxis(rotation: vec4<f32>, scale: vec3<f32>, axis: u32) -> vec3<f32> 
 
 fn getCovarianceAxes(covariance00: f32, covariance01: f32, covariance11: f32) -> vec4<f32> {
   let trace = covariance00 + covariance11;
-  let difference = covariance00 - covariance11;
-  let discriminant = sqrt(max(difference * difference * 0.25 + covariance01 * covariance01, 0.0));
+  let halfDifference = (covariance00 - covariance11) * 0.5;
+  let discriminant = sqrt(max(halfDifference * halfDifference + covariance01 * covariance01, 0.0));
   let lambda0 = max(trace * 0.5 + discriminant, 0.0);
   let lambda1 = max(trace * 0.5 - discriminant, 0.0);
-  var eigen = vec2<f32>(covariance01, lambda0 - covariance00);
-  if (length(eigen) <= 0.000001) {
-    eigen = vec2<f32>(lambda0 - covariance11, covariance01);
-  }
+  // Use the eigenvector form without cancellation: subtracting nearly equal terms leaves rounding
+  // noise that can turn the major axis of a near-diagonal covariance by 90 degrees.
+  var eigen = select(
+    vec2<f32>(covariance01, discriminant - halfDifference),
+    vec2<f32>(discriminant + halfDifference, covariance01),
+    halfDifference >= 0.0
+  );
   if (length(eigen) <= 0.000001) {
     eigen = vec2<f32>(1.0, 0.0);
   } else {
