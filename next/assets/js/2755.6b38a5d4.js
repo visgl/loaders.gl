@@ -2155,6 +2155,19 @@ fn picking_getPickingColorFromIndex(objectIndex: u32) -> vec3<f32> {
     f32((encodedIndex / 65536u) % 256u)
   ) / 255.0;
 }
+
+// Returns the fragment output of a picking pass: the picking color, or the rasterized depth in a
+// depth pick. fragmentPosition is the @builtin(position) input of the fragment shader.
+fn picking_getFragmentOutput(
+  pickingColor: vec3<f32>,
+  fragmentPosition: vec4<f32>
+) -> vec4<f32> {
+  if (picking.isAttribute > 0.5) {
+    // Convert WebGPU's [0, 1] depth to the [-1, 1] range that Viewport.unproject expects.
+    return vec4<f32>(fragmentPosition.z * 2.0 - 1.0, 0.0, 0.0, 1.0);
+  }
+  return vec4<f32>(pickingColor, 1.0);
+}
 `,p={...n,vs:`${u(n.vs)}
 ${f}`,fs:u(n.fs),source:d,uniformTypes:{...n.uniformTypes,disabledPickingIndexCount:"f32",disabledPickingIndices0:"vec4<f32>",disabledPickingIndices1:"vec4<f32>",disabledPickingIndices2:"vec4<f32>"},defaultUniforms:{...n.defaultUniforms,useByteColors:!0,disabledPickingIndexCount:0,disabledPickingIndices0:[0,0,0,0],disabledPickingIndices1:[0,0,0,0],disabledPickingIndices2:[0,0,0,0]},getUniforms(e,t){let{highlightColor:i,normalizedHighlightColor:s,...o}=e,a=n.getUniforms(o,t);if(i){let t=!s&&(e.useByteColors??!0);a.highlightColor=(0,r.jI)([i[0],i[1],i[2],i[3]??(t?255:1)],t)}if(e.disabledPickingIndices||void 0!==e.isActive){let t=e.disabledPickingIndices||[];a.disabledPickingIndexCount=t.length,a.disabledPickingIndices0=c(t,0),a.disabledPickingIndices1=c(t,4),a.disabledPickingIndices2=c(t,8)}return a}},h=p,g={name:"picking",module:p,injections:[{stage:"vertex",target:"DECKGL_FILTER_GL_POSITION",glsl:`
     // for picking depth values
