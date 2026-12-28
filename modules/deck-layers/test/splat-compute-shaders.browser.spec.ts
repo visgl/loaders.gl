@@ -5,9 +5,7 @@
 import {expect, test} from 'vitest';
 import {SPLAT_COMPUTE_SHADER} from '../src/splat/splat-compute-shaders';
 
-test('getCovarianceAxes keeps the major axis of a near-diagonal covariance in WGSL', async ({
-  skip
-}) => {
+test('getCovarianceAxes gives axes that reconstruct the covariance in WGSL', async ({skip}) => {
   const adapter = await navigator.gpu?.requestAdapter();
   if (!adapter) {
     skip('WebGPU is unavailable');
@@ -20,7 +18,13 @@ test('getCovarianceAxes keeps the major axis of a near-diagonal covariance in WG
     const major = 8 + ((index * 7919) % 1000) / 10;
     const minor = major * (0.05 + (((index * 104729) % 997) / 997) * 0.9);
     const isMajorX = index % 2 === 0;
-    covariances.set([isMajorX ? major : minor, 0, isMajorX ? minor : major, 0], index * 4);
+    // Half of the splats are parallel to the screen axes. The others are rotated in both directions.
+    const correlation = [0, 0, 0.5, -0.5][(index >> 1) % 4];
+    const covariance01 = correlation * Math.sqrt(major * minor);
+    covariances.set(
+      [isMajorX ? major : minor, covariance01, isMajorX ? minor : major, 0],
+      index * 4
+    );
   }
 
   const device = await adapter.requestDevice();
@@ -76,15 +80,19 @@ fn testCovarianceAxes(@builtin(global_invocation_id) globalId: vec3<u32>) {
 
     const failures: string[] = [];
     for (let index = 0; index < caseCount; index++) {
-      const [covariance00, , covariance11] = covariances.subarray(index * 4);
+      const [covariance00, covariance01, covariance11] = covariances.subarray(index * 4);
       const [axis0X, axis0Y, axis1X, axis1Y] = axes.subarray(index * 4);
       const error = Math.max(
         Math.abs((axis0X ** 2 + axis1X ** 2) / covariance00 - 1),
+        Math.abs(axis0X * axis0Y + axis1X * axis1Y - covariance01) /
+          Math.sqrt(covariance00 * covariance11),
         Math.abs((axis0Y ** 2 + axis1Y ** 2) / covariance11 - 1)
       );
       // The negated form also rejects NaN.
       if (!(error < 1e-3)) {
-        failures.push(`(${covariance00}, ${covariance11}): axis0 (${axis0X}, ${axis0Y})`);
+        failures.push(
+          `(${covariance00}, ${covariance01}, ${covariance11}): axis0 (${axis0X}, ${axis0Y})`
+        );
       }
     }
     expect(failures.slice(0, 5), `${failures.length} of ${caseCount} axes are wrong`).toEqual([]);
