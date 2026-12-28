@@ -48,14 +48,14 @@ async function loadBasisTranscoder(options: LoadLibraryOptions) {
   let wasmBinary = null;
 
   [BASIS, wasmBinary] = await Promise.all([
-    await loadLibrary(
+    loadLibrary(
       BASIS_EXTERNAL_LIBRARIES.TRANSCODER,
       'images',
       options,
       null,
       'basis_transcoder.mjs'
     ),
-    await loadLibrary(BASIS_EXTERNAL_LIBRARIES.TRANSCODER_WASM, 'images', options)
+    loadLibrary(BASIS_EXTERNAL_LIBRARIES.TRANSCODER_WASM, 'images', options)
   ]);
 
   // Depends on how import happened...
@@ -127,14 +127,8 @@ async function loadBasisEncoder(options: LoadLibraryOptions) {
   let wasmBinary = null;
 
   [BASIS_ENCODER, wasmBinary] = await Promise.all([
-    await loadLibrary(
-      BASIS_EXTERNAL_LIBRARIES.ENCODER,
-      'images',
-      options,
-      null,
-      'basis_encoder.mjs'
-    ),
-    await loadLibrary(BASIS_EXTERNAL_LIBRARIES.ENCODER_WASM, 'images', options)
+    loadLibrary(BASIS_EXTERNAL_LIBRARIES.ENCODER, 'images', options, null, 'basis_encoder.mjs'),
+    loadLibrary(BASIS_EXTERNAL_LIBRARIES.ENCODER_WASM, 'images', options)
   ]);
 
   // Depends on how import happened...
