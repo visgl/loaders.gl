@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) vis.gl contributors
 
+import * as arrow from 'apache-arrow';
 import type {Table} from 'apache-arrow';
 import {compressAvro, type AvroCodec} from '../../avro-compression';
 import {getAvroSchemaFingerprint} from '../parsers/parse-avro';
@@ -74,13 +75,13 @@ export async function* encodeAvroInChunks(
 
   yield createAvroHeader(schema, codec, syncMarker, options?.avro?.metadata);
   const fields = schema.fields || [];
-  const columns = fields.map(field => table.getChild(field.name));
+  const readers = fields.map(field => getFieldValueReader(table, field, namedTypes));
   let block = new ByteWriter();
   let blockRowCount = 0;
   for (let rowIndex = 0; rowIndex < table.numRows; rowIndex++) {
     const record: Record<string, unknown> = {};
     for (let fieldIndex = 0; fieldIndex < fields.length; fieldIndex++) {
-      record[fields[fieldIndex].name] = columns[fieldIndex]?.get(rowIndex);
+      record[fields[fieldIndex].name] = readers[fieldIndex](rowIndex);
     }
     const row = new ByteWriter();
     writeValue(row, schema, record, namedTypes);
@@ -105,7 +106,7 @@ function encodeAvroRaw(table: Table, options: AvroWriterOptions): ArrayBuffer {
   const output = new ByteWriter();
   const fields = schema.fields || [];
   const record: Record<string, unknown> = {};
-  for (const field of fields) record[field.name] = table.getChild(field.name)?.get(0);
+  for (const field of fields) record[field.name] = getFieldValueReader(table, field, namedTypes)(0);
   writeValue(output, schema, record, namedTypes);
   return output.finish().buffer as ArrayBuffer;
 }
@@ -116,15 +117,73 @@ function encodeAvroSingleObject(table: Table, options: AvroWriterOptions): Array
     throw new Error('Avro single-object encoding requires exactly one table row');
   const schema = options.avro?.schema || deriveRecordSchema(table);
   if (!isRecordSchema(schema)) throw new Error('AvroWriter requires a root record schema');
+  const namedTypes = collectNamedTypes(schema);
   const record: Record<string, unknown> = {};
-  for (const field of schema.fields || []) record[field.name] = table.getChild(field.name)?.get(0);
+  for (const field of schema.fields || []) {
+    record[field.name] = getFieldValueReader(table, field, namedTypes)(0);
+  }
   const writer = new ByteWriter();
-  writeValue(writer, schema, record, collectNamedTypes(schema));
+  writeValue(writer, schema, record, namedTypes);
   const output = new Uint8Array(10 + writer.length);
   output.set([0xc3, 0x01]);
   new DataView(output.buffer).setBigUint64(2, getAvroSchemaFingerprint(schema), true);
   output.set(writer.finish(), 10);
   return output.buffer;
+}
+
+/** Arrow units of the Avro timestamp logical types. */
+const AVRO_TIMESTAMP_UNITS: Partial<Record<string, arrow.TimeUnit>> = {
+  'timestamp-millis': arrow.TimeUnit.MILLISECOND,
+  'timestamp-micros': arrow.TimeUnit.MICROSECOND,
+  'timestamp-nanos': arrow.TimeUnit.NANOSECOND,
+  'local-timestamp-millis': arrow.TimeUnit.MILLISECOND,
+  'local-timestamp-micros': arrow.TimeUnit.MICROSECOND,
+  'local-timestamp-nanos': arrow.TimeUnit.NANOSECOND
+};
+
+/**
+ * Returns a reader of one top-level field's values. An Arrow timestamp column in the unit of the
+ * field's Avro timestamp type gives its stored counts unchanged, because `Vector.get()` returns
+ * epoch milliseconds. Other columns give their `Vector.get()` values.
+ */
+function getFieldValueReader(
+  table: Table,
+  field: {name: string; type: AvroSchema},
+  namedTypes: Map<string, AvroSchema>
+): (rowIndex: number) => unknown {
+  const column = table.getChild(field.name);
+  if (!column) return () => undefined;
+  const unit = getAvroTimestampUnit(field.type, namedTypes);
+  if (unit === undefined || !arrow.DataType.isTimestamp(column.type) || column.type.unit !== unit) {
+    return rowIndex => column.get(rowIndex);
+  }
+  const counts = column.data.flatMap(data =>
+    Array.from({length: data.length}, (_, index) =>
+      data.getValid(index) ? (data.values[index] as bigint) : null
+    )
+  );
+  return rowIndex => counts[rowIndex];
+}
+
+/**
+ * Returns the Arrow unit of an Avro timestamp type, given alone or as the only non-null branch
+ * of a union, or `undefined` for other schemas.
+ */
+function getAvroTimestampUnit(
+  inputSchema: AvroSchema,
+  namedTypes: Map<string, AvroSchema>
+): arrow.TimeUnit | undefined {
+  const schema = resolveSchema(inputSchema, namedTypes);
+  if (Array.isArray(schema)) {
+    const branches = schema.filter(branch => resolveSchema(branch, namedTypes) !== 'null');
+    return branches.length === 1 ? getAvroTimestampUnit(branches[0], namedTypes) : undefined;
+  }
+  if (typeof schema === 'string') return undefined;
+  if (schema.logicalType) return AVRO_TIMESTAMP_UNITS[schema.logicalType];
+  // A field type can wrap its schema, as in `{type: {type: 'long', logicalType}}`.
+  return typeof schema.type === 'string'
+    ? undefined
+    : getAvroTimestampUnit(schema.type, namedTypes);
 }
 
 /** Encodes the OCF header and metadata map. */

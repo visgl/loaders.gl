@@ -458,8 +458,10 @@ describe('Avro boundary coverage', () => {
     expect(decoded.date).toBe(Date.UTC(2025, 1, 3));
     expect(decoded.timestampMillis).toBe(instant.getTime());
     expect(decoded.timestampMicros).toBe(instant.getTime());
-    expect(decoded.timestampNanos).toBeTypeOf('bigint');
-    expect(decoded.localNanos).toBeTypeOf('bigint');
+    // Every timestamp reads as an Arrow timestamp, which returns epoch milliseconds.
+    expect(decoded.timestampNanos).toBe(instant.getTime());
+    expect(decoded.localMillis).toBe(instant.getTime());
+    expect(decoded.localNanos).toBe(instant.getTime());
   });
 
   test('validates reader records, defaults, unions, enums, fixed values, and promotions', async () => {

@@ -179,6 +179,16 @@ function convertFieldToParquetFieldDefinition(
           values,
           int96AsTimestamp
         );
+      case 'timestamp':
+        // Written like a timestamp without a timezone, as before schemas kept timezones.
+        return convertFieldToParquetFieldDefinition(
+          {...field, type: `timestamp-${dataType.unit}`},
+          rows,
+          geoParquetVersion,
+          geoColumnMetadata,
+          values,
+          int96AsTimestamp
+        );
       case 'struct':
         return {
           optional: nullable,

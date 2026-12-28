@@ -71,6 +71,7 @@ test.each([
   ['binary', 'bytes', 'binary'],
   ['date-day', 1, 'Date'],
   ['timestamp-second', '2020-01-01', 'Date'],
+  [{type: 'timestamp', unit: 'microsecond', timezone: 'UTC'}, '2020-01-01', 'Date'],
   ['null', 1, 'null'],
   ['utf8', false, 'string'],
   [{type: 'list', children: [{name: 'item', type: 'float64', nullable: true}]}, null, 'list'],
@@ -86,6 +87,16 @@ test.each([
       {schema: createSchema(fieldType)}
     )
   ).toThrow(`expected ${expected}`);
+});
+
+test('JSON Arrow writes dates to timestamp fields with a timezone', () => {
+  const table = convertRowTableToArrowTable(
+    {shape: 'object-row-table', data: [{value: new Date(1_234)}, {value: null}]},
+    {schema: createSchema({type: 'timestamp', unit: 'microsecond', timezone: 'UTC'}, true)}
+  );
+  expect(String(table.getChild('value')!.type)).toBe('Timestamp<MICROSECOND, UTC>');
+  expect(table.getChild('value')!.data[0].values[0]).toBe(1_234_000n);
+  expect(table.getChild('value')!.get(1)).toBeNull();
 });
 
 test('JSON Arrow validates nested struct values and reports child paths', () => {

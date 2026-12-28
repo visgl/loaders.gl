@@ -915,6 +915,18 @@ function normalizeValueForArrow(
   }
 
   switch (field.type.type) {
+    case 'timestamp':
+      // Timestamps with a timezone accept the same Date values as `timestamp-*` fields.
+      return value instanceof Date
+        ? value
+        : recoverTypeMismatch(
+            field,
+            path,
+            conversionOptions,
+            conversionLogger,
+            `JSONLoader: incompatible Arrow field at ${path}, expected Date`
+          );
+
     case 'list':
       const listFieldType = field.type as Extract<Field['type'], {type: 'list'}>;
       if (!Array.isArray(value)) {

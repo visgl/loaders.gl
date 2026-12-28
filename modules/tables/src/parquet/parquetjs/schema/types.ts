@@ -624,10 +624,15 @@ function fromPrimitive_DATE(value: any): Date {
   return new Date(value * kMillisPerDay);
 }
 
-function toPrimitive_TIMESTAMP_MILLIS(value: any): number {
+function toPrimitive_TIMESTAMP_MILLIS(value: any): number | bigint {
   /* convert from date */
   if (value instanceof Date) {
     return value.getTime();
+  }
+
+  /* keep exact Int64 counts, as numbers while they are safe integers */
+  if (typeof value === 'bigint') {
+    return Number.isSafeInteger(Number(value)) ? Number(value) : value;
   }
 
   /* convert from integer */

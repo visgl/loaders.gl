@@ -264,6 +264,11 @@ function validateFeatureValue(field: Field, value: unknown, fieldPath: string): 
       }
       return;
     }
+    if (dataType.type === 'timestamp') {
+      // Timestamps with a timezone take the same Date values as `timestamp-*` fields.
+      validateDateValue(value, fieldPath);
+      return;
+    }
     if (dataType.type === 'fixed-size-binary') {
       const byteLength = getByteLength(value);
       if (byteLength !== dataType.byteWidth) {
@@ -323,15 +328,20 @@ function validateFeatureValue(field: Field, value: unknown, fieldPath: string): 
     dataType === 'date-millisecond' ||
     dataType.startsWith('timestamp-')
   ) {
-    if (!(value instanceof Date) || !Number.isFinite(value.getTime())) {
-      throw createFeatureValueTypeError(fieldPath, 'a valid Date');
-    }
+    validateDateValue(value, fieldPath);
     return;
   }
   throw new TileConversionError(
     'FEATURE_VALUE_MAPPING_UNSUPPORTED',
     `Arrow schema type "${dataType}" has no feature value mapping for "${fieldPath}"`
   );
+}
+
+/** Rejects a value that is not a valid Date for a date or timestamp field. */
+function validateDateValue(value: unknown, fieldPath: string): void {
+  if (!(value instanceof Date) || !Number.isFinite(value.getTime())) {
+    throw createFeatureValueTypeError(fieldPath, 'a valid Date');
+  }
 }
 
 /** Checks whether a feature identifier is exact enough for an integer Arrow field. */
