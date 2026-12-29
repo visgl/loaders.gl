@@ -1695,6 +1695,58 @@ function validateChunkTableEntry(chunk: LAZChunkTableEntry): void {
   }
 }
 
+/** LASzip Point10 base item descriptor for legacy point formats 0-5. */
+const POINT10_ITEM: LASzipItem = {type: 6, size: 20};
+/** LASzip GPSTime11 item descriptor for legacy point formats with GPS timestamps. */
+const GPSTIME11_ITEM: LASzipItem = {type: 7, size: 8};
+/** LASzip RGB12 item descriptor for legacy point formats with RGB colors. */
+const RGB12_ITEM: LASzipItem = {type: 8, size: 6};
+/** LASzip WavePacket13 item descriptor for legacy point formats with waveform packets. */
+const WAVEPACKET13_ITEM: LASzipItem = {type: 9, size: 29, version: 1};
+/** LASzip Point14 base item descriptor for LAS 1.4 point formats 6-10. */
+const POINT14_ITEM: LASzipItem = {type: 10, size: 30};
+/** LASzip RGB14 item descriptor for LAS 1.4 point format 7. */
+const RGB14_ITEM: LASzipItem = {type: 11, size: 6};
+/** LASzip RGBNIR14 item descriptor for LAS 1.4 point formats 8 and 10. */
+const RGBNIR14_ITEM: LASzipItem = {type: 12, size: 8};
+/** LASzip WavePacket14 item descriptor for LAS 1.4 point formats 9 and 10. */
+const WAVEPACKET14_ITEM: LASzipItem = {type: 13, size: 29};
+
+/** Base LASzip item lists for legacy LAS point data record formats 0-5. */
+const LEGACY_POINT_FORMAT_ITEMS: Record<number, readonly LASzipItem[]> = {
+  0: [POINT10_ITEM],
+  1: [POINT10_ITEM, GPSTIME11_ITEM],
+  2: [POINT10_ITEM, RGB12_ITEM],
+  3: [POINT10_ITEM, GPSTIME11_ITEM, RGB12_ITEM],
+  4: [POINT10_ITEM, GPSTIME11_ITEM, WAVEPACKET13_ITEM],
+  5: [POINT10_ITEM, GPSTIME11_ITEM, RGB12_ITEM, WAVEPACKET13_ITEM]
+};
+
+/** Base LASzip item lists for LAS 1.4 point data record formats 6-10. */
+const MODERN_POINT_FORMAT_ITEMS: Record<number, readonly LASzipItem[]> = {
+  6: [POINT14_ITEM],
+  7: [POINT14_ITEM, RGB14_ITEM],
+  8: [POINT14_ITEM, RGBNIR14_ITEM],
+  9: [POINT14_ITEM, WAVEPACKET14_ITEM],
+  10: [POINT14_ITEM, RGBNIR14_ITEM, WAVEPACKET14_ITEM]
+};
+
+/** Return the base LASzip item descriptors for a legacy or LAS 1.4 point format. */
+function getBaseLASzipItems(pointDataRecordFormat: number): readonly LASzipItem[] {
+  if (pointDataRecordFormat <= 5) {
+    return LEGACY_POINT_FORMAT_ITEMS[pointDataRecordFormat] ?? [POINT10_ITEM];
+  }
+  return MODERN_POINT_FORMAT_ITEMS[pointDataRecordFormat] ?? [POINT14_ITEM];
+}
+
+/** Return the LASzip extra-bytes item type code for a point format. */
+function getExtraByteItemType(pointDataRecordFormat: number): number {
+  if (pointDataRecordFormat <= 5) {
+    return 0;
+  }
+  return 14;
+}
+
 /** Return LASzip item descriptors for one supported point format. */
 function getLASzipItems(
   pointDataRecordFormat: number,
@@ -1706,42 +1758,10 @@ function getLASzipItems(
       `Invalid point record length ${pointDataRecordLength} for point format ${pointDataRecordFormat}`
     );
   }
-  if (pointDataRecordFormat <= 5) {
-    const legacyItems: LASzipItem[] = [{type: 6, size: 20}];
-    if (
-      pointDataRecordFormat === 1 ||
-      pointDataRecordFormat === 3 ||
-      pointDataRecordFormat === 4 ||
-      pointDataRecordFormat === 5
-    ) {
-      legacyItems.push({type: 7, size: 8});
-    }
-    if (pointDataRecordFormat === 2 || pointDataRecordFormat === 3 || pointDataRecordFormat === 5) {
-      legacyItems.push({type: 8, size: 6});
-    }
-    if (pointDataRecordFormat === 4 || pointDataRecordFormat === 5) {
-      legacyItems.push({type: 9, size: 29, version: 1});
-    }
-    const legacyExtraByteCount = pointDataRecordLength - baseLength;
-    if (legacyExtraByteCount > 0) {
-      legacyItems.push({type: 0, size: legacyExtraByteCount});
-    }
-    return legacyItems;
-  }
-  const items: LASzipItem[] = [{type: 10, size: 30}];
-  if (pointDataRecordFormat === 7) {
-    items.push({type: 11, size: 6});
-  } else if (pointDataRecordFormat === 8) {
-    items.push({type: 12, size: 8});
-  } else if (pointDataRecordFormat === 10) {
-    items.push({type: 12, size: 8});
-  }
-  if (pointDataRecordFormat === 9 || pointDataRecordFormat === 10) {
-    items.push({type: 13, size: 29});
-  }
+  const items: LASzipItem[] = [...getBaseLASzipItems(pointDataRecordFormat)];
   const extraByteCount = pointDataRecordLength - baseLength;
   if (extraByteCount > 0) {
-    items.push({type: 14, size: extraByteCount});
+    items.push({type: getExtraByteItemType(pointDataRecordFormat), size: extraByteCount});
   }
   return items;
 }
