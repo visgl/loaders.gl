@@ -7,7 +7,7 @@ import {validateLoader} from 'test/common/conformance';
 import {registerLoaders, load, parse, parseSync, fetchFile, encodeSync} from '@loaders.gl/core';
 import {GLTFLoader, type GLTFLoaderOptions} from '@loaders.gl/scene/gltf';
 import {GLTFWriter} from '@loaders.gl/scene/gltf/bundled';
-import {getGLTFAccessorValue} from '@loaders.gl/scene/api';
+import {getGLTFAccessorValue, _getMemoryUsageGLTF} from '@loaders.gl/scene/api';
 import {encodeArrayBufferToBase64} from '@loaders.gl/core/loader-utils';
 import {DracoLoader} from '@loaders.gl/scene/draco';
 import {ImageLoader} from '@loaders.gl/images/image';
@@ -338,6 +338,30 @@ test('GLTFLoader preserves texture channels and respects bitmap overrides', () =
   );
   const browserDefaults = {premultiplyAlpha: 'default', colorSpaceConversion: 'default'} as const;
   expect(getGLTFImageOptions({imagebitmap: browserDefaults}).imagebitmap).toEqual(browserDefaults);
+});
+
+test('GLTFLoader exposes the base dimensions and mip levels of a KTX2 texture', async () => {
+  const response = await fetchFile('@loaders.gl/images/test/textures/data/test_etc1s.ktx2');
+  const uri = `data:image/ktx2;base64,${encodeArrayBufferToBase64(await response.arrayBuffer())}`;
+  const source = {
+    asset: {version: '2.0'},
+    extensionsUsed: ['KHR_texture_basisu'],
+    images: [{uri, mimeType: 'image/ktx2'}],
+    textures: [{extensions: {KHR_texture_basisu: {source: 0}}}]
+  };
+  const gltf = await parse(JSON.stringify(source), GLTFLoader, {
+    core: {worker: false},
+    basis: {format: 'bc1'}
+  });
+  expect(gltf.images![0]).toMatchObject({
+    compressed: true,
+    mipmaps: true,
+    width: 256,
+    height: 256,
+    data: expect.objectContaining({length: 9})
+  });
+  // BC1 uses one 8-byte block even for the 2x2 and 1x1 levels.
+  expect(_getMemoryUsageGLTF(gltf)).toBe(43704);
 });
 
 test('GLTFLoader#Basis image options', () => {

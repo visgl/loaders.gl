@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) vis.gl contributors
 
+import type {TextureLevel} from '@loaders.gl/core/schema';
 import {assert} from '../utils/assert';
 
 import type {GLTFWithBuffers, GLTFAccessor} from '../types/gltf-types';
@@ -109,7 +110,7 @@ export function getAccessorArrayTypeAndLength(accessor, bufferView) {
 }
 
 /**
- * Calculate the GPU memory used by a GLTF tile, for both buffer and texture memory
+ * Estimate GPU memory for live geometry and textures, counting supplied mip levels by byte length.
  * @param gltf - the gltf content of a GLTF tile
  * @returns - total memory usage in bytes
  */
@@ -154,9 +155,31 @@ export function getMemoryUsageGLTF(gltf: GLTFWithBuffers): number {
       total + (imageBufferViews.has(index) ? 0 : gltf.json.bufferViews?.[index]?.byteLength || 0),
     materializedMemory
   );
-  const pixelCount = (gltf.images || []).reduce(
-    (total, image) => total + ((image as any)?.width || 0) * ((image as any)?.height || 0),
-    0
-  );
-  return bufferMemory + Math.ceil(4 * pixelCount * MIPMAP_FACTOR);
+  /** Bytes for textures with explicit storage, including uncompressed Basis output. */
+  let textureMemory = 0;
+  /** Estimate ordinary images together so rounding happens only once. */
+  let pixelCount = 0;
+  for (const image of gltf.images || []) {
+    if (!image) continue;
+    /** Bitmap and HTML image elements expose dimensions without a data buffer. */
+    const data = 'data' in image ? image.data : undefined;
+    if (Array.isArray(data)) {
+      for (const level of data) {
+        textureMemory += getTextureLevelByteLength(level);
+      }
+    } else if (ArrayBuffer.isView(data) && 'compressed' in image && image.compressed) {
+      textureMemory += data.byteLength;
+    } else {
+      pixelCount += (image.width || 0) * (image.height || 0);
+    }
+  }
+  return bufferMemory + textureMemory + Math.ceil(4 * pixelCount * MIPMAP_FACTOR);
+}
+
+/** Bitmap-backed levels use an empty placeholder view. Estimate only this level, without extra mips. */
+function getTextureLevelByteLength(level: TextureLevel): number {
+  if (level?.imageBitmap && !level.data?.byteLength) {
+    return level.levelSize || 4 * level.width * level.height;
+  }
+  return ArrayBuffer.isView(level?.data) ? level.data.byteLength : (level?.levelSize ?? 0);
 }

@@ -74,6 +74,10 @@ Materialized runtime headers for visited subtree levels remain part of the live 
 
 `gpuMemoryUsageInBytes` tracks the runtime's best estimate for loaded tile content. Geometry, textures, batch-table textures, and point metadata contribute when their loaders report byte lengths. The value does not include every allocation made by the application, browser, renderer, decoder, or network stack.
 
+For glTF textures, the estimate counts the bytes in a single compressed buffer or sums the sizes of the supplied mip levels.
+If a level stores its pixels in an `ImageBitmap` and has an empty data view, the estimate uses `levelSize` when available or four bytes per pixel for that level.
+For ordinary images, the estimate uses four bytes per pixel with a 1.33 multiplier for mipmaps.
+
 Use it to compare tileset configurations and diagnose cache behavior, not as an exact measurement of total device memory.
 
 ## Recency and Frame Protection
