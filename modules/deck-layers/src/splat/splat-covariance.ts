@@ -132,13 +132,13 @@ export function getCovarianceEllipseAxes(
   }
 
   const trace = covariance00 + covariance11;
-  const difference = covariance00 - covariance11;
+  const halfDifference = (covariance00 - covariance11) * 0.5;
   const discriminant = Math.sqrt(
-    Math.max(difference * difference * 0.25 + covariance01 * covariance01, 0)
+    Math.max(halfDifference * halfDifference + covariance01 * covariance01, 0)
   );
   const lambda0 = Math.max(trace * 0.5 + discriminant, 0);
   const lambda1 = Math.max(trace * 0.5 - discriminant, 0);
-  const vector0 = getEigenVector(covariance00, covariance01, covariance11, lambda0);
+  const vector0 = getEigenVector(halfDifference, covariance01, discriminant);
   const vector1: [number, number] = [-vector0[1], vector0[0]];
   const length0 = Math.max(Math.sqrt(lambda0), MIN_AXIS_PIXELS);
   const length1 = Math.max(Math.sqrt(lambda1), MIN_AXIS_PIXELS);
@@ -181,17 +181,14 @@ function normalizeQuaternion(
 
 /** Returns the dominant eigenvector for a two-dimensional symmetric matrix. */
 function getEigenVector(
-  covariance00: number,
+  halfDifference: number,
   covariance01: number,
-  covariance11: number,
-  eigenvalue: number
+  discriminant: number
 ): [number, number] {
-  let x = covariance01;
-  let y = eigenvalue - covariance00;
-  if (Math.hypot(x, y) <= Number.EPSILON) {
-    x = eigenvalue - covariance11;
-    y = covariance01;
-  }
+  // Use the eigenvector form without cancellation: subtracting nearly equal terms leaves rounding
+  // noise that can turn the major axis of a near-diagonal covariance by 90 degrees.
+  const x = halfDifference >= 0 ? discriminant + halfDifference : covariance01;
+  const y = halfDifference >= 0 ? covariance01 : discriminant - halfDifference;
   const length = Math.hypot(x, y);
   if (!Number.isFinite(length) || length <= Number.EPSILON) {
     return [1, 0];
