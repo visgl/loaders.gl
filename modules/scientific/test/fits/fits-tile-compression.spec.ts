@@ -571,3 +571,67 @@ test('FITS applies BZERO 32768 and BSCALE to a compressed int16 image', async ()
   expect(scaledImage.data).toBeInstanceOf(Float32Array);
   expect(Array.from(scaledImage.data as Float32Array)).toEqual(values.map(value => value * 2 + 1));
 });
+
+/** Returns the constructor name and the bytes of a typed array, to compare two outputs. */
+function bytesOf(data: ArrayBufferView): [string, number[]] {
+  return [
+    data.constructor.name,
+    Array.from(new Uint8Array(data.buffer, data.byteOffset, data.byteLength))
+  ];
+}
+
+test('FITS fits.blankToNaN false keeps compressed integer output byte-equal', async () => {
+  const values = [1, -1, 3, 4, 5, -2, -1, 8, -3, 10, 11, 12];
+  for (const integerBlank of [-1, [-1, -2, -3]]) {
+    const file = await buildFile({cmp: 'GZIP_2', bitpix: 16, values, integerBlank});
+    const plain = (await parseFITS(file)).hdus[1].image!.data;
+    const off = (await parseFITS(file, {fits: {blankToNaN: false}})).hdus[1].image!.data;
+    expect(bytesOf(off)).toEqual(bytesOf(plain));
+  }
+});
+
+test.each([
+  [8, Float32Array, [1, 250, 3, 4, 5, 6, 7, 8, 250, 10, 11, 12], 250],
+  [16, Float32Array, [1, -5, 3, 4, 5, 6, 7, 8, -5, 10, 11, -32768], -5],
+  [32, Float64Array, [1, -5, 3, 4, 5, 6, 7, 8, -5, 10, 11, 2147483647], -5]
+] as const)('FITS fits.blankToNaN maps a ZBLANK keyword to NaN for compressed BITPIX %s', async (bitpix, ArrayType, values, integerBlank) => {
+  const file = await buildFile({cmp: 'GZIP_1', bitpix, values, integerBlank});
+  const decoded = (await parseFITS(file, {fits: {blankToNaN: true}})).hdus[1];
+  expect(decoded.image!.data).toBeInstanceOf(ArrayType);
+  expect(decoded.image!.compressed).toBe(true);
+  expect(decoded.header.get('BLANK')).toBe(integerBlank);
+  expect(Array.from(decoded.image!.data as ArrayLike<number>)).toEqual(
+    values.map(value => (value === integerBlank ? NaN : value))
+  );
+});
+
+test('FITS fits.blankToNaN maps per-tile ZBLANK values to NaN', async () => {
+  // Row 2 has a valid -1 (index 6) that equals the ZBLANK of row 1. It stays a number.
+  const values = [1, -1, 3, 4, 5, -2, -1, 8, -3, 10, 11, 12];
+  const file = await buildFile({cmp: 'GZIP_2', bitpix: 16, values, integerBlank: [-1, -2, -3]});
+  const data = (await parseFITS(file, {fits: {blankToNaN: true}})).hdus[1].image!.data;
+  expect(data).toBeInstanceOf(Float32Array);
+  expect(Array.from(data as Float32Array)).toEqual([1, NaN, 3, 4, 5, NaN, -1, 8, NaN, 10, 11, 12]);
+});
+
+test('FITS fits.blankToNaN maps BLANK to NaN in a compressed image with BZERO 32768', async () => {
+  const values = [-32768, 7, -32761, 32767, 0, 1, 2, 3, 4, 5, 6, 7];
+  const file = await buildFile({cmp: 'GZIP_1', bitpix: 16, values, integerBlank: 7}, cards => [
+    ...cards,
+    card('BZERO', 32768)
+  ]);
+  const plain = (await parseFITS(file)).hdus[1].image!.data;
+  expect(plain).toBeInstanceOf(Uint16Array);
+  const data = (await parseFITS(file, {fits: {blankToNaN: true}})).hdus[1].image!.data;
+  expect(data).toBeInstanceOf(Float32Array);
+  expect(Array.from(data as Float32Array)).toEqual(
+    values.map(value => (value === 7 ? NaN : value + 32768))
+  );
+});
+
+test('FITS fits.blankToNaN does not change a compressed float image', async () => {
+  const file = await buildFile({cmp: 'GZIP_1'}, cards => [...cards, card('BLANK', 0)]);
+  const plain = (await parseFITS(file)).hdus[1].image!.data;
+  const data = (await parseFITS(file, {fits: {blankToNaN: true}})).hdus[1].image!.data;
+  expect(bytesOf(data)).toEqual(bytesOf(plain));
+});

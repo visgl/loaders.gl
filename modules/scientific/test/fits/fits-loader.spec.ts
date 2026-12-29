@@ -263,13 +263,15 @@ test('FITS rejects files of only zeros or spaces', async () => {
 });
 
 test('FITS options validate without a "not recognized" warning', async () => {
-  expect(FITSLoader.options.fits).toEqual({hdus: undefined, maxPixels: 2 ** 28});
+  expect(FITSLoader.options.fits).toEqual({hdus: undefined, maxPixels: 2 ** 28, blankToNaN: false});
   const level = log.level;
   const warn = vi.spyOn(log, 'warn');
   try {
     log.level = 1;
     const file = buildFITS([image3x2(8, new Uint8Array([1, 2, 3, 4, 5, 6]))]);
-    const result = await parse(file, FITSLoader, {fits: {hdus: [0], maxPixels: 100}});
+    const result = await parse(file, FITSLoader, {
+      fits: {hdus: [0], maxPixels: 100, blankToNaN: true}
+    });
     expect(result.hdus[0].image).not.toBeNull();
     const messages = warn.mock.calls.map(call => String(call[0]));
     expect(messages.filter(message => message.includes('not recognized'))).toEqual([]);

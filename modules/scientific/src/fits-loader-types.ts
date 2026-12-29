@@ -30,7 +30,8 @@ export const FITSLoader = {
   options: {
     fits: {
       hdus: undefined,
-      maxPixels: DEFAULT_FITS_MAX_PIXELS
+      maxPixels: DEFAULT_FITS_MAX_PIXELS,
+      blankToNaN: false
     }
   },
   preload

@@ -245,6 +245,8 @@ export function mapFITSCompressedImageHeader(header: FITSHeader, hduIndex: numbe
  * @param header The header of the BINTABLE HDU with `ZIMAGE = T`.
  * @param hduIndex Index of the HDU, used in error messages.
  * @param maxPixels Largest pixel count of the image. Larger images throw before allocation.
+ * @param blankToNaN When true, an integer image with BLANK returns float pixels with NaN for
+ * each BLANK pixel. Default false.
  * @returns The image header and the image.
  * @throws Error when a value is not valid or not supported, when a tile is damaged, or when the
  * image is larger than `maxPixels` or than the compressed data allows.
@@ -254,7 +256,8 @@ export async function decodeCompressedImage(
   heapBytes: Uint8Array,
   header: FITSHeader,
   hduIndex: number = 0,
-  maxPixels: number = DEFAULT_FITS_MAX_PIXELS
+  maxPixels: number = DEFAULT_FITS_MAX_PIXELS,
+  blankToNaN: boolean = false
 ): Promise<{header: FITSHeader; image: FITSImage}> {
   const prefix = `FITS HDU ${hduIndex}`;
   let imageHeader = mapFITSCompressedImageHeader(header, hduIndex);
@@ -505,14 +508,16 @@ export async function decodeCompressedImage(
   }
 
   if (rawBytes) {
-    const data = viewBigEndianImage(rawBytes, layout.bitpix, imageHeader);
+    // With blankToNaN, an integer image with BLANK needs the float output of decodeFITSImage.
+    const isBlankToNaN = blankToNaN && isIntegerImage && imageHeader.has('BLANK');
+    const data = isBlankToNaN ? null : viewBigEndianImage(rawBytes, layout.bitpix, imageHeader);
     if (data) {
       return {
         header: imageHeader,
         image: {shape: [...layout.axes].reverse(), data, bitpix: layout.bitpix, compressed: true}
       };
     }
-    const image = decodeFITSImage(rawBytes, imageHeader, {hduIndex, maxPixels});
+    const image = decodeFITSImage(rawBytes, imageHeader, {hduIndex, maxPixels, blankToNaN});
     return {header: imageHeader, image: {...image, compressed: true}};
   }
   return {
