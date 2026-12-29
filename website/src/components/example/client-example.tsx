@@ -21,6 +21,7 @@ export type ClientExampleKind =
   | 'gtfs'
   | 'home'
   | 'fsq-places'
+  | 'i3s-arcgis'
   | 'i3s-building-scene-layer'
   | 'i3s-colorization-by-attributes'
   | 'i3s-profile-gallery'
@@ -62,6 +63,7 @@ const CLIENT_EXAMPLE_COMPONENTS: Record<ClientExampleKind, ClientExampleComponen
   gtfs: React.lazy(() => import('examples/website/gtfs/app')),
   home: React.lazy(() => import('../../examples/home-demo')),
   'fsq-places': React.lazy(() => import('examples/website/fsq-places/app')),
+  'i3s-arcgis': React.lazy(() => import('examples/website/i3s-arcgis/app')),
   'i3s-building-scene-layer': React.lazy(
     () => import('examples/website/i3s-building-scene-layer/src/app')
   ),
