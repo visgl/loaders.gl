@@ -69,10 +69,11 @@ test('parsePMTilesHeader#extracts TileJSON metadata', () => {
 
 test('parsePMTilesHeader#retains format data when requested', () => {
   const header = createHeader(1 as TileType);
-  const metadata = parsePMTilesHeader(header, null, {includeFormatHeader: true});
+  const rawMetadata = {vector_layers: [], custom_key: 'custom value'};
+  const metadata = parsePMTilesHeader(header, rawMetadata, {includeFormatHeader: true});
 
   expect(metadata.formatHeader).toBe(header);
-  expect(metadata.formatMetadata).toBe(metadata);
+  expect(metadata.formatMetadata).toBe(rawMetadata);
 });
 
 test('parsePMTilesHeader#tolerates invalid TileJSON metadata', () => {

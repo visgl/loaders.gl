@@ -289,3 +289,20 @@ describe('PMTiles packaging', () => {
     );
   });
 });
+
+test('PMTiles source returns the raw JSON metadata when requested', async () => {
+  const metadata = {...OPTIONS.metadata, custom_key: {value: 'custom value'}};
+  const bytes = await encodePMTiles([TILE], {...OPTIONS, metadata});
+
+  const defaultSource = PMTilesLoaderWithParser.createDataSourceSync(new Blob([bytes]), {});
+  const defaultMetadata = await defaultSource.getMetadata();
+  expect(defaultMetadata.formatHeader).toBeUndefined();
+  expect(defaultMetadata.formatMetadata).toBeUndefined();
+
+  const source = PMTilesLoaderWithParser.createDataSourceSync(new Blob([bytes]), {
+    pmtiles: {includeFormatHeader: true}
+  });
+  const sourceMetadata = await source.getMetadata();
+  expect(sourceMetadata.formatHeader).toMatchObject({specVersion: 3, tileType: 1});
+  expect(sourceMetadata.formatMetadata).toEqual(metadata);
+});
