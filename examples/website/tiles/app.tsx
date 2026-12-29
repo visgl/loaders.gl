@@ -47,6 +47,9 @@ const TILE_LOADERS = [
 
 const INITIAL_VIEW_STATE = {latitude: 47.65, longitude: 7, zoom: 2, maxZoom: 20};
 
+/** One view object for all renders. */
+const MAP_VIEW = new MapView({repeat: true});
+
 type AppProps = {
   format?: string;
   hideChrome?: boolean;
@@ -134,30 +137,34 @@ export default function App(props: AppProps = {}) {
     [currentExample]
   );
 
-  const tileLayer =
-    currentExample &&
-    sourceOptions &&
-    new SourceLayer({
-      id: 'tiles-example',
-      data: currentExample.data,
-      loaders: TILE_LOADERS,
-      sourceOptions,
-      showTileBorders: props.showTileBorders ?? true,
-      onTileError: onTileLoadError,
-      onTilesLoad: props.onTilesLoad as any,
-      onMetadataLoad: (metadata) => {
-        setState((currentState) => ({
-          ...currentState,
-          metadata: JSON.stringify(metadata, null, 2),
-          viewState: adjustViewStateToMetadata(currentState.viewState, metadata as Record<string, any>)
-        }));
-      },
-      onSourceError: (error) => {
-        setState((currentState) => ({...currentState, error: error.message}));
-      },
-      pickable: true,
-      autoHighlight: true
-    });
+  // Each view change renders the app. The same layer objects let deck.gl skip the layer update.
+  const layers = useMemo(() => {
+    const tileLayer =
+      currentExample &&
+      sourceOptions &&
+      new SourceLayer({
+        id: 'tiles-example',
+        data: currentExample.data,
+        loaders: TILE_LOADERS,
+        sourceOptions,
+        showTileBorders: props.showTileBorders ?? true,
+        onTileError: onTileLoadError,
+        onTilesLoad: props.onTilesLoad as any,
+        onMetadataLoad: (metadata) => {
+          setState((currentState) => ({
+            ...currentState,
+            metadata: JSON.stringify(metadata, null, 2),
+            viewState: adjustViewStateToMetadata(currentState.viewState, metadata as Record<string, any>)
+          }));
+        },
+        onSourceError: (error) => {
+          setState((currentState) => ({...currentState, error: error.message}));
+        },
+        pickable: true,
+        autoHighlight: true
+      });
+    return [basemap, tileLayer];
+  }, [basemap, currentExample, sourceOptions, props.showTileBorders, props.onTilesLoad]);
 
   const widgets = useMemo(() => {
     if (props.hideChrome) {
@@ -228,8 +235,8 @@ export default function App(props: AppProps = {}) {
     <div style={{position: 'relative', height: '100%'}}>
       <DeckGL
         useDevicePixels={getExampleDevicePixelRatio()}
-        layers={[basemap, tileLayer]}
-        views={new MapView({repeat: true})}
+        layers={layers}
+        views={MAP_VIEW}
         viewState={state.viewState as any}
         controller={true}
         getTooltip={getTooltip as any}
