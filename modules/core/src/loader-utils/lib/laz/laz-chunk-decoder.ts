@@ -4730,23 +4730,24 @@ function hasLayeredChunkSizeHeaders(pointDataRecordFormat: number): boolean {
   return pointDataRecordFormat >= 6 && pointDataRecordFormat <= 10;
 }
 
+/** Base layered chunk size-header counts for LAS 1.4 point formats 6-10 before extra bytes. */
+const LAYERED_CHUNK_HEADER_BASE_COUNTS: Record<number, number> = {
+  6: 9,
+  7: 10,
+  8: 11,
+  9: 10,
+  10: 12
+};
+
+/** Return the total layered chunk size-header count for a LAS 1.4 point format. */
 function getChunkSizeHeaderCount(pointDataRecordFormat: number, extraByteCount: number): number {
-  switch (pointDataRecordFormat) {
-    case 6:
-      return 9 + extraByteCount;
-    case 7:
-      return 10 + extraByteCount;
-    case 8:
-      return 11 + extraByteCount;
-    case 9:
-      return 10 + extraByteCount;
-    case 10:
-      return 12 + extraByteCount;
-    default:
-      throw new Error(
-        `TypeScript LAZ decoder does not support point format ${pointDataRecordFormat}`
-      );
+  const baseCount = LAYERED_CHUNK_HEADER_BASE_COUNTS[pointDataRecordFormat];
+  if (baseCount === undefined) {
+    throw new Error(
+      `TypeScript LAZ decoder does not support point format ${pointDataRecordFormat}`
+    );
   }
+  return baseCount + extraByteCount;
 }
 
 function createPoint14(): Point14 {
