@@ -82,7 +82,7 @@ These resources provide background on the format and practical examples:
 Apache Arrow project links:
 
 - [Apache Arrow Home](https://arrow.apache.org/)
-- [Apache Arrow JS on github](https://github.com/apache/arrow/tree/master/js)
+- [Apache Arrow JS on github](https://github.com/apache/arrow-js)
 - [Apache Arrow JS on npm](https://www.npmjs.com/package/apache-arrow)
 
 ## Why this reference lives here

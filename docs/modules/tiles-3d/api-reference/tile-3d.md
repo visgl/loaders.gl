@@ -150,7 +150,7 @@ Parent of this tile.
 
 ### `refine` (TILE_REFINEMENT)
 
-Specifies the type of refine that is used when traversing this tile for rendering. [`Reference`](https://github.com/AnalyticalGraphicsInc/3d-tiles/blob/master/specification/README.md#refinement)
+Specifies the type of refine that is used when traversing this tile for rendering. [`Reference`](https://github.com/CesiumGS/3d-tiles/blob/main/specification/README.adoc#core-refinement)
 
 - `ADD` (1): high-resolution children render in addition to lower-resolution parents when the parent does not meet the current LOD target.
 - `REPLACE` (2): high-resolution children replace parents once the required coverage is ready.
