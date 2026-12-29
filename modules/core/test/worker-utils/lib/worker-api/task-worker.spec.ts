@@ -454,12 +454,52 @@ test('worker reuse requires loader support and respects the caller opt-out', asy
     await processOnWorker(worker, 'one');
     await processOnWorker(reusableWorker, 'two', {reuseWorkers: false});
     await processOnWorker(reusableWorker, 'three', {core: {reuseWorkers: false}});
-    await processOnWorker(reusableWorker, 'four', {null: {workerUrl: url}});
     const loadWorker = vi.fn(() => new Worker(url, {type: 'module'}));
-    await processOnWorker({...reusableWorker, loadWorker}, 'five');
+    await processOnWorker({...reusableWorker, loadWorker}, 'four');
     expect(loadWorker).toHaveBeenCalledOnce();
-    expect(terminate).toHaveBeenCalledTimes(5);
+    expect(terminate).toHaveBeenCalledTimes(4);
   } finally {
     terminate.mockRestore();
+  }
+});
+
+test('reusable workers are pooled separately for each custom worker URL', async () => {
+  const reusableWorker = {...worker, workerReusable: true};
+  const firstOptions = {null: {workerUrl: `${url}?worker=first`}};
+  const secondOptions = {null: {workerUrl: `${url}?worker=second`}};
+  const postMessage = vi.spyOn(Worker.prototype, 'postMessage');
+  const terminate = vi.spyOn(Worker.prototype, 'terminate');
+  try {
+    await processOnWorker(reusableWorker, 'first', firstOptions);
+    await processOnWorker(reusableWorker, 'same URL', firstOptions);
+    expect(new Set(postMessage.mock.contexts).size).toBe(1);
+
+    await processOnWorker(reusableWorker, 'different URL', secondOptions);
+    expect(new Set(postMessage.mock.contexts).size).toBe(2);
+    expect(terminate).not.toHaveBeenCalled();
+    await destroyWorkerTasks();
+    expect(terminate).toHaveBeenCalledTimes(2);
+  } finally {
+    postMessage.mockRestore();
+    terminate.mockRestore();
+  }
+});
+
+test('a relative worker URL is resolved again when the document base changes', async () => {
+  const reusableWorker = {...worker, workerReusable: true};
+  const fixture = new URL(url);
+  const options = {null: {workerUrl: `./${fixture.pathname.split('/').pop()}`}};
+  const base = document.createElement('base');
+  const postMessage = vi.spyOn(Worker.prototype, 'postMessage');
+  try {
+    base.href = new URL('.', fixture).href;
+    document.head.prepend(base);
+    await processOnWorker(reusableWorker, 'first', options);
+    base.href = new URL('./missing/', fixture).href;
+    await expect(processOnWorker(reusableWorker, 'second', options)).rejects.toThrow();
+    expect(new Set(postMessage.mock.contexts).size).toBe(2);
+  } finally {
+    base.remove();
+    postMessage.mockRestore();
   }
 });
