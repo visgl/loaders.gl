@@ -94,7 +94,7 @@ selective field decoding, direct typed output, memory copies, and module startup
 | Option                   | Type                 | Default    | Description                                                                                                                                                      |
 | ------------------------ | -------------------- | ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `options.las.shape`      | `string`             | `arrow` | Format of parsed data, e.g: `'mesh'`, `'columnar-table'`, `'arrow'`.                                                                                   |
-| `options.las.fp64`       | `number`             | `false`    | If `true`, positions are stored in 64-bit floats instead of 32-bit.                                                                                              |
+| `options.las.fp64`       | `boolean`            | `false`    | If `true`, positions are stored in 64-bit floats instead of 32-bit. See [Position precision](#position-precision).                                              |
 | `options.las.colorDepth` | `number` or `string` | `8`        | Whether colors encoded using 8 or 16 bits? Can be set to `'auto'`. Note: LAS specification recommends 16 bits.                                                   |
 | `options.las.columns`    | `string[]`           | all        | Arrow columns to decode: `POSITION`, `intensity`, `classification`, `synthetic`, `keyPoint`, `withheld`, `overlap`, `COLOR_0`, `GPS_TIME`, `NIR`, `scanAngle`, `userData`, `pointSourceId`, `returnNumber`, `numberOfReturns`, `scannerChannel`, `scanDirectionFlag`, `edgeOfFlightLine`, `WAVEFORM`, and `EXTRA_BYTES`. `POSITION` is always returned; an empty array requests positions only. |
 | `options.las.extraBytes` | `'raw'` or `'typed'` | `raw`      | Controls `EXTRA_BYTES` output. `raw` returns the fixed-width byte payload; `typed` returns one `EXTRA_BYTES_<descriptor-name>` numeric Arrow attribute per supported scalar or vector descriptor, applying descriptor scale/offset values per component. Raw Extra Bytes require `EXTRA_BYTES` in `columns`; with `typed` and no `columns` list, Extra Bytes are included by default. 64-bit integer descriptors use exact Arrow Uint64/Int64 values. Nonidentity scale/offset transforms use Float64 and may lose precision; identity transforms preserve BigInt. |
@@ -104,6 +104,16 @@ selective field decoding, direct typed output, memory copies, and module startup
 For streamed LAS/LAZ batches, `core.batchSize` controls the number of points per
 batch. Set `core.batchMaxRowsPerSecond` to pace delivery by point count. The
 first batch is immediate. The default of zero delivers batches as they become ready.
+
+### Position precision
+
+By default, `LASLoader` stores positions in a `Float32Array`. Float32 has 24 significand bits,
+so absolute projected coordinates lose precision. For example, UTM northings near 4.9 million
+meters round to 0.5 m steps. When the header bounds show that the Float32 step is larger than
+the header scale, `LASLoader` logs a warning once.
+
+For projected or other large coordinates, set `las.fp64: true`. Then subtract an origin from
+the positions before you upload them to the GPU.
 
 ### Interrupted LAZ writers
 

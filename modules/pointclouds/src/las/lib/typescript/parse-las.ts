@@ -27,6 +27,7 @@ import type {
 } from '@loaders.gl/core/loader-utils';
 import type {LASLoaderOptions} from '../../las-loader-types';
 import {getLASSchema} from '../get-las-schema';
+import {warnIfLASFloat32PositionsLosePrecision} from '../las-position-precision';
 import {
   getLASCompatibilityLayout,
   populateLASCompatibilityPoint,
@@ -190,6 +191,7 @@ type LAZChunkByteLengthMetadata = {
 /** Parse LAS data with the TypeScript loader variant. */
 export function parseLAS(arrayBuffer: ArrayBuffer, options: LASLoaderOptions = {}): LASArrowTable {
   const header = parseLASHeader(arrayBuffer);
+  warnIfLASFloat32PositionsLosePrecision(header, options);
   if (header.isCompressed) {
     const bytes = new Uint8Array(arrayBuffer);
     const laszip = parseLASZipVLR(bytes, header);
@@ -397,6 +399,7 @@ export async function* parseLASInBatches(
       if (header && pending.byteLength < header.pointsOffset) header = null;
       if (header) {
         header.totalToRead = header.pointsCount;
+        warnIfLASFloat32PositionsLosePrecision(header, options);
       }
     }
     if (!header) {
