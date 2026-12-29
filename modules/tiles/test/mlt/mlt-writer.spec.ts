@@ -7,10 +7,12 @@ import * as arrow from 'apache-arrow';
 import {decodeTile} from '@maplibre/mlt';
 import {encode} from '@loaders.gl/core';
 import {convertFeaturesToGeoArrowTable} from '@loaders.gl/core/arrow-geometry/feature-table';
+import {convertGeoArrowTableToGeoJSON} from '@loaders.gl/core/arrow-geometry/geojson-table';
 import type {Geometry} from '@loaders.gl/core/schema';
 import {MLTWriter} from '../../src/mlt';
 import {MLTLoaderWithParser} from '../../src/mlt/mlt-loader-with-parser';
 import {encodeBooleanStream} from '../../src/mlt/lib/encode-mlt-streams';
+import {groupPolygonRings} from '../../src/mlt/lib/parse-mlt';
 
 /** Builds tiny WKB tables with explicit scalar Arrow types and no geographic CRS declaration. */
 function makeTable(geometries: (Geometry | null)[], columns: Record<string, arrow.Vector> = {}) {
@@ -153,6 +155,74 @@ test('MLT mixed topology keeps multipolygon hole ownership in upstream topology 
   ]);
   expect(layer.geometryVector.getGeometries()[2]).toHaveLength(2);
   expect(layer.geometryVector.getGeometries()[5]).toHaveLength(3);
+});
+
+/** Returns the number of vertices of each ring of each polygon, for each output shape. */
+function parseMultiPolygonRings(geometry: Geometry): Record<string, number[][]> {
+  const data = MLTWriter.encodeSync(makeTable([geometry]), {mlt: {extent: 10}} as any);
+  const parseRings = (options: Record<string, any>) => {
+    const table = MLTLoaderWithParser.parseSync(data, {
+      ...options,
+      mlt: {coordinates: 'local', ...options.mlt}
+    } as any) as any;
+    const {features} =
+      table.shape === 'geojson-table' ? table : (convertGeoArrowTableToGeoJSON(table) as any);
+    expect(features[0].geometry.type).toBe('MultiPolygon');
+    return features[0].geometry.coordinates.map((polygon: number[][][]) =>
+      polygon.map(ring => ring.length)
+    );
+  };
+  return {
+    GeoJSON: parseRings({mlt: {shape: 'geojson-table'}}),
+    WKB: parseRings({
+      mlt: {shape: 'arrow'},
+      geoarrow: {encodingPreference: 'geoarrow.wkb'}
+    }),
+    'native GeoArrow': parseRings({
+      mlt: {shape: 'arrow'},
+      geoarrow: {encodingPreference: 'optimized'}
+    })
+  };
+}
+
+const ISLAND = [
+  [2, 2],
+  [3, 2],
+  [3, 3],
+  [2, 2]
+];
+
+/** Returns the same ring with the opposite direction. */
+const reversed = (ring: number[][]) => [...ring].reverse();
+
+test('MLT loader keeps the holes of a multipolygon in every output shape', () => {
+  // Holes have the opposite direction of the outer rings.
+  const rings = [[4, 4], [4]];
+  expect(
+    parseMultiPolygonRings({
+      type: 'MultiPolygon',
+      coordinates: [[RING, reversed(HOLE)], [ISLAND]]
+    })
+  ).toEqual({GeoJSON: rings, WKB: rings, 'native GeoArrow': rings});
+});
+
+test('MLT loader groups the rings of a multipolygon by topology, not by direction', () => {
+  // MLT does not specify ring directions: the tile stores the number of rings of each polygon.
+  const separate = [[4], [4]];
+  expect(
+    parseMultiPolygonRings({type: 'MultiPolygon', coordinates: [[RING], [reversed(ISLAND)]]}),
+    'two polygons with opposite directions'
+  ).toEqual({GeoJSON: separate, WKB: separate, 'native GeoArrow': separate});
+  const withHole = [[4, 4], [4]];
+  expect(
+    parseMultiPolygonRings({type: 'MultiPolygon', coordinates: [[RING, HOLE], [ISLAND]]}),
+    'a hole with the direction of its outer ring'
+  ).toEqual({GeoJSON: withHole, WKB: withHole, 'native GeoArrow': withHole});
+});
+
+test('MLT multipolygon without rings has no polygons', () => {
+  expect(groupPolygonRings([])).toEqual([]);
+  expect(groupPolygonRings([], [])).toEqual([]);
 });
 
 test('MLT omits null and collapsed geometry and retains clipped buffer coordinates', () => {
