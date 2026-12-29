@@ -309,7 +309,10 @@ Specifies that a material should not be affected by light. Useful for pre-lit ma
 
 This extension adds the ability to specify textures using KTX v2 images with Basis Universal supercompression.
 
-The `GLTFLoader` by default fully decompresses compressed textures, removing the basisu extension and the compressed data from the parsed glTF data structure.
+`GLTFLoader` resolves the extension to the KTX2 image and transcodes it to the selected target format.
+The loaded image reports the width and height of the first mip level and stores the levels in `data`.
+The image has `compressed: true` and `mipmaps: true` even for an uncompressed Basis fallback.
+Check each level's `compressed` field to see whether its pixel data is compressed.
 
 [KHR_texture_basisu](https://github.com/KhronosGroup/glTF/tree/main/extensions/2.0/Khronos/KHR_texture_basisu)
 

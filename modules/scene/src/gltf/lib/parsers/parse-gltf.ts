@@ -802,6 +802,7 @@ async function loadImage(
     throw new Error('glTF image has no data');
   }
 
+  gltf.images ||= [];
   const ddsLoader = getDDSLoader(context);
   const ddsSelected = Boolean(
     ddsLoader &&
@@ -819,15 +820,7 @@ async function loadImage(
       context
     )) as TextureLevel[];
     signal?.throwIfAborted();
-    assert(levels.length > 0, 'MSFT_texture_dds parser returned no texture levels');
-    gltf.images = gltf.images || [];
-    gltf.images[index] = {
-      compressed: true,
-      mipmaps: true,
-      width: levels[0].width,
-      height: levels[0].height,
-      data: levels
-    };
+    gltf.images[index] = createMipmappedImage(levels, 'MSFT_texture_dds');
     return;
   }
 
@@ -857,8 +850,8 @@ async function loadImage(
     }
   }
 
-  // Call `parse`
-  let parsedImage = (await parseFromContext(
+  /** ImageLoader returns one image. BasisLoader groups mip levels by image. */
+  const parsedImage = (await parseFromContext(
     arrayBuffer,
     [ImageLoader, BasisLoader],
     gltfOptions,
@@ -866,21 +859,21 @@ async function loadImage(
   )) as ImageType | TextureLevel[][];
 
   signal?.throwIfAborted();
-  if (parsedImage && parsedImage[0]) {
-    parsedImage = {
-      compressed: true,
-      // @ts-expect-error
-      mipmaps: false,
-      width: parsedImage[0].width,
-      height: parsedImage[0].height,
-      data: parsedImage[0]
-    };
-  }
-  // TODO making sure ImageLoader is overridable by using array of loaders
-  // const parsedImage = await parse(arrayBuffer, [ImageLoader]);
+  gltf.images[index] = Array.isArray(parsedImage)
+    ? createMipmappedImage(parsedImage[0], 'Basis')
+    : parsedImage;
+}
 
-  // Store the loaded image
-  gltf.images = gltf.images || [];
-  // @ts-expect-error TODO - sort out image typing asap
-  gltf.images[index] = parsedImage;
+/** Wrap a mip chain using its base dimensions, even when Basis transcodes to uncompressed pixels. */
+function createMipmappedImage(levels: TextureLevel[] | undefined, source: string) {
+  if (!levels?.length) {
+    throw new Error(`${source} parser returned no texture levels`);
+  }
+  return {
+    compressed: true,
+    mipmaps: true,
+    width: levels[0].width,
+    height: levels[0].height,
+    data: levels
+  } as const;
 }

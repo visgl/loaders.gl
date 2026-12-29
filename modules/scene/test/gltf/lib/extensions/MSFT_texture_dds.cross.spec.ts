@@ -6,6 +6,7 @@ import {describe, expect, test, vi} from 'vitest';
 import {load, parse} from '@loaders.gl/core';
 import {encodeArrayBufferToBase64} from '@loaders.gl/core/loader-utils';
 import {CompressedTextureLoader} from '@loaders.gl/images/texture';
+import {_getMemoryUsageGLTF} from '@loaders.gl/scene/api';
 import {GLBWriter} from '../../../../src/gltf/glb-writer';
 import {GLTFLoaderWithParser} from '../../../../src/gltf/gltf-loader';
 import {GLTFLoader} from '../../../../src/gltf/gltf-loader-types';
@@ -71,6 +72,7 @@ describe('MSFT_texture_dds', () => {
       height: 4,
       data: [{textureFormat: 'bc1-rgb-unorm-webgl', data: new Uint8Array([1, 2, 3, 4, 5, 6, 7, 8])}]
     });
+    expect(_getMemoryUsageGLTF(result)).toBe(8);
     expect(result.json.extensionsRequired).not.toContain('MSFT_texture_dds');
   });
 
