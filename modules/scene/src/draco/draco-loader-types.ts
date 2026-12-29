@@ -59,6 +59,7 @@ export const DracoLoader = {
   version: VERSION,
   fetchBeforePreload: true,
   worker: true,
+  workerReusable: true,
   /** Node test workers live with the Draco implementation. */
   workerSourceNode: 'draco/workers/draco-worker-node.ts',
   serializeWorkerResult: serializeArrowWorkerResult,

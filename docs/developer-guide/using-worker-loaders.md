@@ -205,10 +205,11 @@ an option such as `shape: 'arrow'` changes transport or hydration requirements.
 ## Releasing worker state
 
 Each atomic loader call or complete batch stream owns an initialized task handle.
-The handle closes its task state on completion. The MVT loader can retain idle
-browser workers for up to 120 seconds and reuse them for later requests. Set
-`core.reuseWorkers: false` to disable reuse. Other loaders, Node workers, custom
-worker URL overrides and worker factories still terminate workers after the task.
+The handle closes its task state on completion. The MVT and Draco loaders can retain idle
+browser workers for up to 120 seconds and reuse them for later requests, including workers
+from custom URLs, which are pooled per resolved URL. Set `core.reuseWorkers: false` to disable
+reuse, for example when a custom worker does not reset its state between requests. Other
+loaders, Node workers and worker factories still terminate workers after the task.
 
 To cancel active and queued loader tasks and terminate idle workers during application shutdown:
 

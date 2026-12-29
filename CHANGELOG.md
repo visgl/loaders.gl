@@ -14,6 +14,7 @@
 - Bake `KHR_texture_transform` rotations in the direction the extension defines. Before, `GLTFLoader` turned the UVs the opposite way.
 - Bake I3S mesh writer texture rotations in the same direction as `GLTFLoader`. Before, `encodeI3SMeshLayer` and SLPK conversion turned the UVs the opposite way.
 - Read FlatGeobuf `DateTime` columns as their ISO 8601 text. Before, `FlatGeobufLoader` threw `Cannot convert ... to a BigInt` for any file with a `DateTime` column.
+- Reuse idle browser workers in `DracoLoader`, as `MVTLoader` does. Both loaders now also reuse workers from a custom `workerUrl`. Set `core.reuseWorkers: false` if a custom worker needs a new worker for each request.
 
 ### v5.0.0
 

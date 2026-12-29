@@ -177,10 +177,9 @@ function getTask(worker: WorkerObject, options: WorkerOptions): WorkerTask {
     worker: {
       ...(create
         ? {create: () => create() ?? createModuleWorker(getWorkerURL(worker, options))}
-        : {url: getWorkerURL(worker, options)}),
+        : {url: resolveWorkerURL(getWorkerURL(worker, options))}),
       ...(isBrowser &&
       !create &&
-      !getConfiguredWorkerURL(worker, options) &&
       worker.workerReusable &&
       options.reuseWorkers !== false &&
       options.core?.reuseWorkers !== false
@@ -189,6 +188,12 @@ function getTask(worker: WorkerObject, options: WorkerOptions): WorkerTask {
       capabilities: {atomic: true, streaming: true}
     }
   };
+}
+
+/** Makes a browser worker URL absolute, so idle workers are keyed on the script they run. */
+function resolveWorkerURL(url: string): string {
+  const baseURL = globalThis.document?.baseURI ?? globalThis.location?.href;
+  return isBrowser && baseURL ? new URL(url, baseURL).href : url;
 }
 
 /** Maps only supported lifecycle controls; parser options stay separate. */
