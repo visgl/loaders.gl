@@ -100,6 +100,12 @@ DATA ascii
 `);
   const result = parsePCD(data.buffer);
 
+  expect(result.attributes.intensity).toEqual({value: new Float32Array([0.5]), size: 1});
+  expect(result.attributes.label).toEqual({value: new Int32Array([7]), size: 1});
+  expect(result.schema.fields.slice(-2)).toMatchObject([
+    {name: 'intensity', type: 'float32'},
+    {name: 'label', type: 'int32'}
+  ]);
   expect(Array.from(result.attributes.POSITION.value)).toEqual([1, 2, 3]);
   expect(Array.from(result.attributes.NORMAL.value)).toEqual([0, 1, 0]);
   expect(Array.from(result.attributes.COLOR_0.value)).toEqual([10, 20, 30]);
@@ -173,6 +179,8 @@ DATA binary_compressed
   for await (const batch of iterator) batches.push(batch);
   expect(batches).toHaveLength(1);
   const result = batches[0];
+  expect(Array.from(result.attributes.intensity.value)).toEqual([0.5]);
+  expect(Array.from(result.attributes.label.value)).toEqual([7]);
   expect(Array.from(result.attributes.POSITION.value)).toEqual([1, 2, 3]);
   expect(Array.from(result.attributes.NORMAL.value)).toEqual([0, 1, 0]);
   expect(Array.from(result.attributes.COLOR_0.value)).toEqual([10, 20, 30]);

@@ -142,14 +142,12 @@ function getMeshAttributes(
     normalizedAttributes.COLOR_0 = makeColorAttribute(attributes.color, colorFormat);
   }
 
-  if (attributes.intensity && attributes.intensity.length > 0) {
-    // TODO - RGBA
-    normalizedAttributes.COLOR_0 = makeColorAttribute(attributes.color, colorFormat);
+  if (attributes.intensity.length > 0) {
+    normalizedAttributes.intensity = {value: new Float32Array(attributes.intensity), size: 1};
   }
 
-  if (!normalizedAttributes.COLOR_0 && attributes.label && attributes.label.length > 0) {
-    // TODO - RGBA
-    normalizedAttributes.COLOR_0 = makeColorAttribute(attributes.label, colorFormat);
+  if (attributes.label.length > 0) {
+    normalizedAttributes.label = {value: new Int32Array(attributes.label), size: 1};
   }
 
   return normalizedAttributes;
@@ -328,7 +326,7 @@ function parsePCDASCII(pcdHeader: PCDHeader, textData: string): HeaderAttributes
     }
   }
 
-  return {position, normal, color};
+  return {position, normal, color, intensity, label};
 }
 
 /**
