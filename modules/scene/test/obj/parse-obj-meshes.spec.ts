@@ -97,6 +97,25 @@ test('parseOBJ uses white for vertices without a color', () => {
   ]);
 });
 
+test('parseOBJ uses white for faces before the first vertex color', () => {
+  const text = [
+    'v 0 0 0',
+    'v 1 0 0',
+    'v 0 1 0',
+    'f 1 2 3',
+    'v 0 0 1 1 0 0',
+    'v 1 0 1 0 1 0',
+    'v 0 1 1 0 0 1',
+    'f 4 5 6'
+  ].join('\n');
+
+  const {attributes} = parseOBJ(text);
+
+  expect(Array.from(attributes.COLOR_0.value)).toEqual([
+    1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 1, 0, 0, 0, 1
+  ]);
+});
+
 test('parseOBJMeshes rejects unknown statements after tolerating empty input', () => {
   expect(parseOBJMeshes('')).toEqual({meshes: [], materials: []});
   expect(() => parseOBJMeshes('v 0 0 0\nunsupported value')).toThrow(

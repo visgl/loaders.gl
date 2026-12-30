@@ -253,6 +253,14 @@ class ParserState {
     let ib = this.parseVertexIndex(b, vLen);
     let ic = this.parseVertexIndex(c, vLen);
 
+    if (this.colors.length > 0) {
+      // Faces added before the first color are white, to keep colors aligned with positions
+      const {vertices, colors} = this.object.geometry;
+      while (colors.length < vertices.length) {
+        colors.push(1);
+      }
+    }
+
     this.addVertex(ia, ib, ic);
 
     // Colors use the vertex index. Below, ia, ib and ic become UV and normal indices.
