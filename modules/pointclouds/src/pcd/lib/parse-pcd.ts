@@ -426,25 +426,33 @@ function parsePCDBinaryCompressed(pcdHeader: PCDHeader, data: ArrayBufferLike): 
     }
 
     if (offset.rgb !== undefined) {
-      pushPackedColor(color, dataview, pcdHeader.points * offset.rgb + pcdHeader.size[3] * i);
+      const rgbIndex = pcdHeader.fields.indexOf('rgb');
+      pushPackedColor(
+        color,
+        dataview,
+        pcdHeader.points * offset.rgb + pcdHeader.size[rgbIndex] * i
+      );
     }
 
     if (offset.normal_x !== undefined) {
+      const normalXIndex = pcdHeader.fields.indexOf('normal_x');
+      const normalYIndex = pcdHeader.fields.indexOf('normal_y');
+      const normalZIndex = pcdHeader.fields.indexOf('normal_z');
       normal.push(
         dataview.getFloat32(
-          pcdHeader.points * offset.normal_x + pcdHeader.size[4] * i,
+          pcdHeader.points * offset.normal_x + pcdHeader.size[normalXIndex] * i,
           LITTLE_ENDIAN
         )
       );
       normal.push(
         dataview.getFloat32(
-          pcdHeader.points * offset.normal_y + pcdHeader.size[5] * i,
+          pcdHeader.points * offset.normal_y + pcdHeader.size[normalYIndex] * i,
           LITTLE_ENDIAN
         )
       );
       normal.push(
         dataview.getFloat32(
-          pcdHeader.points * offset.normal_z + pcdHeader.size[6] * i,
+          pcdHeader.points * offset.normal_z + pcdHeader.size[normalZIndex] * i,
           LITTLE_ENDIAN
         )
       );
