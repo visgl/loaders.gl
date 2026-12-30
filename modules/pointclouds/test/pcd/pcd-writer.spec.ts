@@ -37,3 +37,18 @@ test('PCDWriter#encode plain and Arrow mesh data', async () => {
     9
   );
 });
+test('PCDWriter#encode packs colors with red in the highest byte', async () => {
+  const colorMesh = {
+    ...mesh,
+    attributes: {
+      POSITION: {value: new Float32Array([0, 0, 0]), size: 3},
+      COLOR_0: {value: new Uint8Array([200, 20, 5]), size: 3}
+    }
+  };
+  const arrayBuffer = await encode(colorMesh, PCDWriter);
+  const lastRow = new TextDecoder().decode(arrayBuffer).trim().split('\n').pop() || '';
+  const rgb = new Uint32Array(new Float32Array([Number(lastRow.split(' ')[3])]).buffer)[0];
+  expect(rgb).toBe((200 << 16) | (20 << 8) | 5);
+  const data = await parse(arrayBuffer, PCDLoader, {core: {worker: false}, pcd: {shape: 'mesh'}});
+  expect(Array.from(data.attributes.COLOR_0.value)).toEqual([200, 20, 5]);
+});

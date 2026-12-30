@@ -24,13 +24,14 @@ test('parsePCD#colorFormat float16', () => {
   });
   const colors = mesh.attributes.COLOR_0;
   expect(colors.componentType).toBe('float16');
-  expect(getFloat16Value(colors.value, 0)).toBeCloseTo(0, 3);
-  expect(getFloat16Value(colors.value, 2)).toBeCloseTo(0.498, 3);
+  expect(getFloat16Value(colors.value, 0)).toBeCloseTo(1, 3);
+  expect(getFloat16Value(colors.value, 2)).toBeCloseTo(0, 3);
 });
 
 test('parsePCD#colorFormat uint8norm remains the default', () => {
   const mesh = parsePCD(new TextEncoder().encode(PCD_WITH_COLORS));
   expect(mesh.attributes.COLOR_0.value).toBeInstanceOf(Uint8Array);
+  expect(Array.from(mesh.attributes.COLOR_0.value)).toEqual([255, 0, 0, 0, 0, 255]);
 });
 
 test('parsePCD#colorFormat float32 returns normalized colors', () => {
@@ -39,7 +40,7 @@ test('parsePCD#colorFormat float32 returns normalized colors', () => {
   });
   const colors = mesh.attributes.COLOR_0;
   expect(colors.value).toBeInstanceOf(Float32Array);
-  expect(colors.value[2]).toBeCloseTo(0.498, 3);
+  expect(Array.from(colors.value)).toEqual([1, 0, 0, 0, 0, 1]);
 });
 
 test('PCDLoader#colorFormat float16 works for Arrow batches', async () => {

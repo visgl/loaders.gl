@@ -86,7 +86,7 @@ DATA binary
 });
 
 test('parsePCD decodes optional ASCII point attributes', () => {
-  const packedColor = new Float32Array(new Uint8Array([10, 20, 30, 0]).buffer)[0];
+  const packedColor = new Float32Array(new Uint8Array([30, 20, 10, 0]).buffer)[0];
   const data = new TextEncoder().encode(`
 # optional attributes are commonly emitted by PCL
 VERSION .7
@@ -103,6 +103,25 @@ DATA ascii
   expect(Array.from(result.attributes.POSITION.value)).toEqual([1, 2, 3]);
   expect(Array.from(result.attributes.NORMAL.value)).toEqual([0, 1, 0]);
   expect(Array.from(result.attributes.COLOR_0.value)).toEqual([10, 20, 30]);
+});
+
+test('parsePCD decodes ASCII colors that are written as integers', () => {
+  const data = new TextEncoder().encode(`
+VERSION 0.7
+FIELDS x y z rgb
+SIZE 4 4 4 4
+TYPE F F F U
+COUNT 1 1 1 1
+WIDTH 2
+HEIGHT 1
+POINTS 2
+DATA ascii
+1 2 3 ${(10 << 16) | (20 << 8) | 30}
+4 5 6 ${0xffc80a05}
+`);
+  const result = parsePCD(data.buffer);
+
+  expect(Array.from(result.attributes.COLOR_0.value)).toEqual([10, 20, 30, 200, 10, 5]);
 });
 
 test('parsePCD decodes optional binary point attributes', () => {
@@ -122,7 +141,7 @@ DATA binary
   new Uint8Array(buffer).set(headerBytes);
   const view = new DataView(buffer, headerBytes.length);
   [1, 2, 3].forEach((value, index) => view.setFloat32(index * 4, value, true));
-  new Uint8Array(buffer, headerBytes.length + 12, 4).set([10, 20, 30, 255]);
+  new Uint8Array(buffer, headerBytes.length + 12, 4).set([30, 20, 10, 255]);
   [0, 1, 0].forEach((value, index) => view.setFloat32(16 + index * 4, value, true));
   view.setFloat32(28, 0.5, true);
   view.setInt32(32, 7, true);
@@ -149,7 +168,7 @@ DATA binary_compressed
   const decompressed = new Uint8Array(36);
   const view = new DataView(decompressed.buffer);
   [1, 2, 3].forEach((value, index) => view.setFloat32(index * 4, value, true));
-  decompressed.set([10, 20, 30, 255], 12);
+  decompressed.set([30, 20, 10, 255], 12);
   [0, 1, 0].forEach((value, index) => view.setFloat32(16 + index * 4, value, true));
   view.setFloat32(28, 0.5, true);
   view.setInt32(32, 7, true);
@@ -176,6 +195,46 @@ DATA binary_compressed
   expect(Array.from(result.attributes.POSITION.value)).toEqual([1, 2, 3]);
   expect(Array.from(result.attributes.NORMAL.value)).toEqual([0, 1, 0]);
   expect(Array.from(result.attributes.COLOR_0.value)).toEqual([10, 20, 30]);
+});
+
+test('parsePCD decodes compressed colors and normals after fields of other sizes', () => {
+  const headerBytes = new TextEncoder().encode(`
+VERSION .7
+FIELDS x y z ring time rgb normal_x normal_y normal_z
+SIZE 4 4 4 2 8 4 4 4 4
+TYPE F F F U F U F F F
+COUNT 1 1 1 1 1 1 1 1 1
+WIDTH 2
+HEIGHT 1
+POINTS 2
+DATA binary_compressed
+`);
+  // All values of a field are stored together: x, y, z, ring, time, rgb, normal_x, ...
+  const decompressed = new Uint8Array(76);
+  const view = new DataView(decompressed.buffer);
+  [1, 4, 2, 5, 3, 6].forEach((value, index) => view.setFloat32(index * 4, value, true));
+  [7, 8].forEach((value, index) => view.setUint16(24 + index * 2, value, true));
+  [0.5, 1.5].forEach((value, index) => view.setFloat64(28 + index * 8, value, true));
+  view.setUint32(44, (10 << 16) | (20 << 8) | 30, true);
+  view.setUint32(48, (200 << 16) | (10 << 8) | 5, true);
+  [1, 0, 0, 1, 0, 0].forEach((value, index) => view.setFloat32(52 + index * 4, value, true));
+  // Literal LZF blocks of up to 32 bytes
+  const compressed: number[] = [];
+  for (let start = 0; start < decompressed.length; start += 32) {
+    const block = decompressed.subarray(start, start + 32);
+    compressed.push(block.length - 1, ...block);
+  }
+  const buffer = new ArrayBuffer(headerBytes.length + 8 + compressed.length);
+  new Uint8Array(buffer).set(headerBytes);
+  const sizes = new DataView(buffer, headerBytes.length, 8);
+  sizes.setUint32(0, compressed.length, true);
+  sizes.setUint32(4, decompressed.length, true);
+  new Uint8Array(buffer, headerBytes.length + 8).set(compressed);
+
+  const result = parsePCD(buffer);
+  expect(Array.from(result.attributes.POSITION.value)).toEqual([1, 2, 3, 4, 5, 6]);
+  expect(Array.from(result.attributes.COLOR_0.value)).toEqual([10, 20, 30, 200, 10, 5]);
+  expect(Array.from(result.attributes.NORMAL.value)).toEqual([1, 0, 0, 0, 1, 0]);
 });
 
 test('parsePCD rejects unsupported encodings and preserves unorganized bounds', () => {
