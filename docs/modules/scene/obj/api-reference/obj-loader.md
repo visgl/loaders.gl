@@ -99,7 +99,7 @@ for await (const batch of batches) {
 
 Remarks:
 
-- vertex colors are parsed as a `COLOR_0` attribute when red, green and blue values are included after x y and z (this precludes specifying w). The color values range from 0 to 1.
+- vertex colors are parsed as a `COLOR_0` attribute when red, green and blue values are included after x y and z (this precludes specifying w). The color values range from 0 to 1. When only some vertices have a color, the others are white.
 
 ## Attribution
 

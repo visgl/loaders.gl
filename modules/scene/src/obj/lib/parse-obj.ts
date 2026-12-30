@@ -60,7 +60,8 @@ function mergeAttributes(meshes, vertexCount): MeshAttributes {
       normals.set(NORMAL.value, i * 3);
     }
     if (COLOR_0) {
-      colors = colors || new Float32Array(vertexCount * 3);
+      // Objects without colors are white
+      colors = colors || new Float32Array(vertexCount * 3).fill(1);
       colors.set(COLOR_0.value, i * 3);
     }
     if (TEXCOORD_0) {
