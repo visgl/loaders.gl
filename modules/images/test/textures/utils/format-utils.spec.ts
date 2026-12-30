@@ -42,7 +42,7 @@ test('selectSupportedBasisFormat', () => {
   expect(
     selectSupportedBasisFormat(['bc5-rg-unorm']),
     'RGTC-only texture formats do not infer BC1/BC3 support'
-  ).toEqual({alpha: 'rgba32', noAlpha: 'rgb565'});
+  ).toEqual({alpha: 'rgba32', noAlpha: 'rgba32'});
   expect(
     selectSupportedBasisFormat(['etc2-rgba8unorm']),
     'ETC2 texture formats select ETC2 format'
@@ -51,9 +51,13 @@ test('selectSupportedBasisFormat', () => {
     selectSupportedBasisFormat(['etc1-rgb-unorm-webgl']),
     'ETC1 extension texture formats select ETC1 format'
   ).toEqual({alpha: 'rgba32', noAlpha: 'etc1'});
-  expect(selectSupportedBasisFormat([]), 'fallback preserves alpha').toEqual({
+  expect(selectSupportedBasisFormat(['rgb565unorm-webgl'])).toEqual({
     alpha: 'rgba32',
     noAlpha: 'rgb565'
+  });
+  expect(selectSupportedBasisFormat([]), 'fallback preserves alpha').toEqual({
+    alpha: 'rgba32',
+    noAlpha: 'rgba32'
   });
 });
 test('getSupportedBasisFormats', () => {
@@ -66,8 +70,8 @@ test('getSupportedBasisFormats', () => {
   expect(supportedBasisFormats.includes('bc7'), 'BC7 formats are reported').toBeTruthy();
   expect(supportedBasisFormats.includes('etc2'), 'ETC2 formats are reported').toBeTruthy();
   expect(
-    supportedBasisFormats.includes('rgb565'),
-    'fallback CPU format is always reported'
+    supportedBasisFormats.includes('rgba32'),
+    'portable fallback CPU format is always reported'
   ).toBeTruthy();
 });
 test('texture format maps are reversible for known WebGL extension formats', () => {

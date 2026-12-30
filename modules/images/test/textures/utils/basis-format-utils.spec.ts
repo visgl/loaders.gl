@@ -40,8 +40,34 @@ describe('source-aware Basis format selection', () => {
   });
 
   test('uses alpha-safe portable fallbacks', () => {
-    expect(selectSupportedBasisFormat([], ETC1S_OPAQUE)).toBe('rgb565');
+    expect(selectSupportedBasisFormat([], ETC1S_OPAQUE)).toBe('rgba32');
     expect(selectSupportedBasisFormat([], {...ETC1S_OPAQUE, hasAlpha: true})).toBe('rgba32');
+    expect(selectSupportedBasisFormat(['rgba8unorm'], ETC1S_OPAQUE)).toBe('rgba32');
+    expect(
+      selectSupportedBasisFormat(['rgba8unorm'], {...ETC1S_OPAQUE, codec: 'uastc-ldr-4x4'})
+    ).toBe('rgba32');
+  });
+
+  test('only advertises and auto-selects packed WebGL formats with explicit support', () => {
+    expect(selectSupportedBasisFormat(['rgb565unorm-webgl'], ETC1S_OPAQUE)).toBe('rgb565');
+    expect(
+      selectSupportedBasisFormat(['rgb565unorm-webgl'], {...ETC1S_OPAQUE, hasAlpha: true})
+    ).toBe('rgba32');
+    expect(getSupportedBasisFormats([])).toEqual(['rgba32', 'rgba16f', 'rgb9e5']);
+    expect(getSupportedBasisFormats(['rgb565unorm-webgl'])).toEqual([
+      'rgba32',
+      'rgb565',
+      'bgr565',
+      'rgba16f',
+      'rgb9e5'
+    ]);
+    expect(getSupportedBasisFormats(['rgba4unorm-webgl'])).toEqual([
+      'rgba32',
+      'rgba4444',
+      'rgba16f',
+      'rgb9e5'
+    ]);
+    expect(getSupportedBasisFormats(['rgba8unorm'])).toEqual(['rgba32', 'rgba16f', 'rgb9e5']);
   });
 
   test('requires explicit ASTC HDR profile support', () => {

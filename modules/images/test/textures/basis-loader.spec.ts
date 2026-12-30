@@ -85,6 +85,22 @@ test('BasisLoader#auto-selects format from supportedTextureFormats', async () =>
     expect(image.format, 'BasisLoader selects the matching WebGL format').toBe(GL_COMPRESSED_RGBA_S3TC_DXT5_EXT);
     expect(image.textureFormat, 'BasisLoader sets the selected texture format').toBe('bc3-rgba-unorm');
 });
+test.each(['kodim20.basis', 'kodim23.ktx2'])('BasisLoader#portable auto fallback for %s', async (file) => {
+    const images = await load(`@loaders.gl/images/test/textures/data/${file}`, BasisLoader, {
+        core: {worker: false},
+        basis: {format: 'auto', supportedTextureFormats: []}
+    });
+    const levels = images[0];
+    expect(levels.length).toBeGreaterThan(0);
+    for (const [index, level] of levels.entries()) {
+        expect(level.textureFormat).toMatch(/^rgba8unorm(-srgb)?$/);
+        expect(level.compressed).toBe(false);
+        expect(level.width).toBe(Math.max(1, levels[0].width >> index));
+        expect(level.height).toBe(Math.max(1, levels[0].height >> index));
+        expect(level.data.byteLength).toBe(level.width * level.height * 4);
+    }
+});
+
 test('BasisLoader#auto-select a decoder format', async () => {
     const images = await load(BASIS_TEST_URL, BasisLoader, {core: {worker: true}, basis: {
             format: 'astc-4x4',
