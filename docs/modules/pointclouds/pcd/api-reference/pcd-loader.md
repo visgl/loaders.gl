@@ -53,7 +53,7 @@ Set `pcd.shape: 'mesh'` when a legacy [PointCloud](/docs/specifications/category
 | `arrow` | `Mesh Arrow table` | You want columnar point cloud attributes. |
 | `mesh`        | `PointCloud`       | You need the legacy point cloud object.   |
 
-Note: Currently supports `ascii`, `binary` and compressed binary files.
+`PCDLoader` reads `ascii`, `binary` and `binary_compressed` files. It returns `intensity` (float32) and `label` (int32) as separate scalar attributes when present. Only `rgb` produces a `COLOR_0` attribute.
 
 ## Usage
 

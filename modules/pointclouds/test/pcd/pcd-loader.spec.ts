@@ -88,6 +88,33 @@ test('PCDLoader#parse defaults to Arrow table', async () => {
     schemaName: 'PCDLoader default table'
   });
 });
+test.each([
+  ['intensity', 'F', 0.5],
+  ['label', 'I', -7]
+] as const)('PCDLoader reads binary %s without rgb', async (field, type, value) => {
+  const header = new TextEncoder().encode(`VERSION .7
+FIELDS x y z ${field}
+SIZE 4 4 4 4
+TYPE F F F ${type}
+WIDTH 1
+HEIGHT 1
+POINTS 1
+DATA binary
+`);
+  const bytes = new Uint8Array(header.length + 16);
+  bytes.set(header);
+  const point = new DataView(bytes.buffer, header.length);
+  if (type === 'F') {
+    point.setFloat32(12, value, true);
+  } else {
+    point.setInt32(12, value, true);
+  }
+
+  const table = await parse(bytes.buffer, PCDLoader, {core: {worker: false}});
+  expect(table.numRows).toBe(1);
+  expect(table.getChild(field)?.get(0)).toBe(value);
+  expect(table.getChild('COLOR_0')).toBeNull();
+});
 test('PCDLoader#Arrow output supports workers', () => {
   expect(canParseWithWorker(PCDLoader, {core: {worker: true}, pcd: {shape: 'arrow'}})).toBe(true);
 });

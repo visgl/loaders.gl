@@ -57,6 +57,13 @@ export function getPCDSchema(
         });
         break;
 
+      case 'intensity':
+        fields.push({name: key, type: 'float32'});
+        break;
+      case 'label':
+        fields.push({name: key, type: 'int32'});
+        break;
+
       default:
       // TODO - push fields
     }
