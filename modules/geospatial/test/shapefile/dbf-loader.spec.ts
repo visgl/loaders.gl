@@ -38,3 +38,18 @@ test('Shapefile JS DBF tests', async () => {
     }
   }
 });
+
+test.each([
+  ['rows', '        '],
+  ['rows', '00000000'],
+  ['arrow', '        '],
+  ['arrow', '00000000']
+] as const)('DBFLoader#%s output reads empty date "%s" as null', async (shape, emptyDate) => {
+  const response = await fetchFile(`${SHAPEFILE_JS_DATA_FOLDER}/date-property.dbf`);
+  const body = await response.arrayBuffer();
+  // The second date follows a 65 byte header, a 9 byte record and a 1 byte deletion flag.
+  new Uint8Array(body).set(new TextEncoder().encode(emptyDate), 65 + 9 + 1);
+  const output = await parse(body, DBFLoader, {core: {worker: false}, dbf: {shape}});
+  const rows = shape === 'arrow' ? output.toArray().map(row => row.toJSON()) : output;
+  expect(rows).toEqual([{date: 1357084800000}, {date: null}, {date: 1357171200000}]);
+});

@@ -355,11 +355,15 @@ function parseField(text: string, dataType: string): string | number | boolean |
 
 /**
  * Parse YYYYMMDD to date in milliseconds
- * @param str YYYYMMDD
- * @returns new Date as a number
+ * @param str YYYYMMDD. Null dates are blank or, in files written by GDAL, filled with zeros
+ * @returns new Date as a number | null
  */
-function parseDate(str: any): number {
-  return Date.UTC(str.slice(0, 4), parseInt(str.slice(4, 6), 10) - 1, str.slice(6, 8));
+function parseDate(str: any): number | null {
+  if (Number(str) === 0) {
+    return null;
+  }
+  const date = Date.UTC(str.slice(0, 4), parseInt(str.slice(4, 6), 10) - 1, str.slice(6, 8));
+  return Number.isNaN(date) ? null : date;
 }
 
 /**

@@ -14,6 +14,7 @@
 - Bake `KHR_texture_transform` rotations in the direction the extension defines. Before, `GLTFLoader` turned the UVs the opposite way.
 - Bake I3S mesh writer texture rotations in the same direction as `GLTFLoader`. Before, `encodeI3SMeshLayer` and SLPK conversion turned the UVs the opposite way.
 - Read FlatGeobuf `DateTime` columns as their ISO 8601 text. Before, `FlatGeobufLoader` threw `Cannot convert ... to a BigInt` for any file with a `DateTime` column.
+- Read empty DBF dates as `null`. Before, a blank date made `DBFLoader` and `ShapefileLoader` Arrow output drop the attributes of all later records, and a date of `00000000` was read as 1899-11-30.
 
 ### v5.0.0
 
