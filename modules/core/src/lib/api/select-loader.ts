@@ -2,17 +2,21 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) vis.gl contributors
 
+import type {Logger} from 'probe.gl/log';
 import type {LoaderContext, LoaderOptions, Loader, DataType} from '@loaders.gl/core/loader-utils';
 import {
   compareArrayBuffers,
   path,
   log,
+  getLoaderLog,
   isBlob,
   ensureArrayBuffer,
   isArrayBufferLike
 } from '@loaders.gl/core/loader-utils';
 import {TypedArray} from '@loaders.gl/core/schema';
 import {normalizeLoader} from '../loader-utils/normalize-loader';
+import {NullLog} from '../loader-utils/loggers';
+import {getGlobalLoaderOptions} from '../loader-utils/option-utils';
 import {getResourceUrl, getResourceMIMEType} from '../utils/resource-utils';
 import {compareMIMETypes} from '../utils/mime-type-utils';
 import {getRegisteredLoaders} from './register-loaders';
@@ -28,18 +32,32 @@ const V4_LOADER_IMPORTS = new Map([
   ['i3s', 'tiles-3d/i3s'],
   ['csv', 'tables/csv']
 ]);
-const warnedV4Loaders = new Set<string>();
+/** Tracks warned package versions separately for each operation logger. */
+const warnedV4Loaders = new WeakMap<Logger, Set<string>>();
 
 /** Warn only about selected loaders from known legacy packages, not custom loader versions. */
-function warnIfLegacyLoader(loader: Loader | null): Loader | null {
+function warnIfLegacyLoader(loader: Loader | null, options?: LoaderOptions): Loader | null {
   if (loader && typeof loader.version === 'string' && loader.version.startsWith('4.')) {
     const replacement = V4_LOADER_IMPORTS.get(loader.module);
-    const key = `${loader.module}@${loader.version}`;
-    if (replacement && !warnedV4Loaders.has(key)) {
-      warnedV4Loaders.add(key);
-      log.warn(
-        `${loader.name} is from @loaders.gl/${key} and may be incompatible with loaders.gl 5. Use @loaders.gl/${replacement} instead.`
-      )();
+    if (replacement) {
+      const operationLog = getLoaderLog({
+        core: {...getGlobalLoaderOptions().core, ...options?.core}
+      });
+      if (operationLog instanceof NullLog) {
+        return loader;
+      }
+      let warnedLoaders = warnedV4Loaders.get(operationLog);
+      if (!warnedLoaders) {
+        warnedLoaders = new Set<string>();
+        warnedV4Loaders.set(operationLog, warnedLoaders);
+      }
+      const key = `${loader.module}@${loader.version}`;
+      if (!warnedLoaders.has(key)) {
+        warnedLoaders.add(key);
+        operationLog.warn(
+          `${loader.name} is from @loaders.gl/${key} and may be incompatible with loaders.gl 5. Use @loaders.gl/${replacement} instead.`
+        )();
+      }
     }
   }
   return loader;
@@ -71,7 +89,7 @@ export async function selectLoader(
   }
 
   if (loaders && !Array.isArray(loaders)) {
-    return warnIfLegacyLoader(normalizeLoader(loaders));
+    return warnIfLegacyLoader(normalizeLoader(loaders), options);
   }
 
   const text = data instanceof Response && mayContainText(data) ? await data.clone().text() : null;
@@ -99,7 +117,7 @@ export async function selectLoader(
     throw new Error(getNoValidLoaderMessage(data));
   }
 
-  return warnIfLegacyLoader(loader);
+  return warnIfLegacyLoader(loader, options);
 }
 
 function mayContainText(response: Response): boolean {
@@ -138,7 +156,7 @@ export function selectLoaderSync(
   // TODO - Should this behavior be kept and documented?
   if (loaders && !Array.isArray(loaders)) {
     // TODO - remove support for legacy loaders
-    return warnIfLegacyLoader(normalizeLoader(loaders));
+    return warnIfLegacyLoader(normalizeLoader(loaders), options);
   }
 
   const candidates = loaders || [];
@@ -153,7 +171,7 @@ export function selectLoaderSync(
     throw new Error(getNoValidLoaderMessage(data));
   }
 
-  return warnIfLegacyLoader(loader);
+  return warnIfLegacyLoader(loader, options);
 }
 
 /** Implements loaders selection logic */
