@@ -20,6 +20,31 @@ import {stripQueryString} from '../utils/url-utils';
 
 const EXT_PATTERN = /\.([^.]+)$/;
 
+// These v4 packages still install from npm under their old, ungrouped names.
+const V4_LOADER_IMPORTS = new Map([
+  ['mvt', 'tiles/mvt'],
+  ['las', 'pointclouds/las'],
+  ['3d-tiles', 'tiles-3d/3d-tiles'],
+  ['i3s', 'tiles-3d/i3s'],
+  ['csv', 'tables/csv']
+]);
+const warnedV4Loaders = new Set<string>();
+
+/** Warn only about selected loaders from known legacy packages, not custom loader versions. */
+function warnIfLegacyLoader(loader: Loader | null): Loader | null {
+  if (loader && typeof loader.version === 'string' && loader.version.startsWith('4.')) {
+    const replacement = V4_LOADER_IMPORTS.get(loader.module);
+    const key = `${loader.module}@${loader.version}`;
+    if (replacement && !warnedV4Loaders.has(key)) {
+      warnedV4Loaders.add(key);
+      log.warn(
+        `${loader.name} is from @loaders.gl/${key} and may be incompatible with loaders.gl 5. Use @loaders.gl/${replacement} instead.`
+      )();
+    }
+  }
+  return loader;
+}
+
 // TODO - Need a variant that peeks at streams for parseInBatches
 // TODO - Detect multiple matching loaders? Use heuristics to grade matches?
 // TODO - Allow apps to pass context to disambiguate between multiple matches (e.g. multiple .json formats)?
@@ -46,7 +71,7 @@ export async function selectLoader(
   }
 
   if (loaders && !Array.isArray(loaders)) {
-    return normalizeLoader(loaders);
+    return warnIfLegacyLoader(normalizeLoader(loaders));
   }
 
   const text = data instanceof Response && mayContainText(data) ? await data.clone().text() : null;
@@ -74,7 +99,7 @@ export async function selectLoader(
     throw new Error(getNoValidLoaderMessage(data));
   }
 
-  return loader;
+  return warnIfLegacyLoader(loader);
 }
 
 function mayContainText(response: Response): boolean {
@@ -113,7 +138,7 @@ export function selectLoaderSync(
   // TODO - Should this behavior be kept and documented?
   if (loaders && !Array.isArray(loaders)) {
     // TODO - remove support for legacy loaders
-    return normalizeLoader(loaders);
+    return warnIfLegacyLoader(normalizeLoader(loaders));
   }
 
   const candidates = loaders || [];
@@ -128,7 +153,7 @@ export function selectLoaderSync(
     throw new Error(getNoValidLoaderMessage(data));
   }
 
-  return loader;
+  return warnIfLegacyLoader(loader);
 }
 
 /** Implements loaders selection logic */
